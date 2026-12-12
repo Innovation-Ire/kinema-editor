@@ -29,7 +29,7 @@ import ts from "typescript";
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const BASELINE_PATH = fileURLToPath(new URL("./ui-primitive-baseline.json", import.meta.url));
 const RAW = new Set(["button", "input", "select", "textarea"]);
-const EXEMPT = /^src\/components\/(?:ui|kit)\//;
+const EXEMPT = /^apps\/web\/src\/components\/(?:ui|kit)\//;
 const EXCEPTION = /primitive-exception:\s*\S/;
 
 function sources() {
@@ -40,7 +40,7 @@ function sources() {
 		.split("\0")
 		.filter(
 			(file) =>
-				file.startsWith("src/") &&
+				file.startsWith("apps/web/src/") &&
 				file.endsWith(".tsx") &&
 				!EXEMPT.test(file) &&
 				!/(?:^|\/)__tests__\/|\.test\.tsx$/.test(file),

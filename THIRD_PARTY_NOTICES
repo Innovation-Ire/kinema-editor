@@ -27,7 +27,7 @@ SOFTWARE.
 
 Kinema's icons are Phosphor Icons (https://github.com/phosphor-icons/react),
 used under the MIT License reproduced below. Icons drawn for Kinema in
-Phosphor's style (src/components/icons/phosphor-drawn.tsx) are Kinema's own,
+Phosphor's style (apps/web/src/components/icons/phosphor-drawn.tsx) are Kinema's own,
 under Kinema's MIT License.
 
 MIT License

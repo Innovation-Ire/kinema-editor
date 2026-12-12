@@ -9,7 +9,7 @@ import { experimental_readRawConfig } from "wrangler";
 // Phosphor's per-icon modules (@phosphor-icons/react 2.x, dist/defs/<Name>.es.js)
 // hold all six weights in one `new Map([["bold", …], ["duotone", …], …])`.
 // The app draws only regular, bold and fill (GlyphWeight,
-// src/components/icons/phosphor-drawn.tsx), so the build drops the other
+// apps/web/src/components/icons/phosphor-drawn.tsx), so the build drops the other
 // three entries. The kept entries are left byte for byte, so those weights
 // render exactly as before. A module that isn't in that shape fails the build
 // rather than shipping an icon with a missing weight.
@@ -75,7 +75,7 @@ function phosphorWeights(): Plugin {
 // their static imports) and, for routes whose loader starts it, the player,
 // so they download alongside the entry. Player routes also preconnect to
 // Mux's stream and image hosts.
-const ROUTES_DIR = "/src/routes/";
+const ROUTES_DIR = "/apps/web/src/routes/";
 /** The player chunk, which a route's loader starts at once when it calls loadPlayerSurface(). */
 const PLAYER_MODULE = /[\\/]player-surface\.tsx$/;
 const STARTS_PLAYER = /\bloadPlayerSurface\(/;
@@ -184,16 +184,22 @@ const deploy = existsSync(DEPLOY_CONFIG)
 	? experimental_readRawConfig({ config: DEPLOY_CONFIG }).rawConfig
 	: {};
 
-// The SPA's API host (src/components/developer/format.ts): VITE_API_ORIGIN, else the deployment's API_ORIGIN.
+// The SPA's API host (apps/web/src/components/developer/format.ts): VITE_API_ORIGIN, else the deployment's API_ORIGIN.
 const deployApiOrigin = deploy.vars?.API_ORIGIN;
 if (!process.env.VITE_API_ORIGIN && typeof deployApiOrigin === "string" && deployApiOrigin) {
 	process.env.VITE_API_ORIGIN = deployApiOrigin;
 }
 
 export default defineConfig({
+	publicDir: "apps/web/public",
 	plugins: [
 		// Must run before the React plugin.
-		tanstackRouter({ target: "react", autoCodeSplitting: true }),
+		tanstackRouter({
+			target: "react",
+			autoCodeSplitting: true,
+			routesDirectory: "./apps/web/src/routes",
+			generatedRouteTree: "./apps/web/src/routeTree.gen.ts",
+		}),
 		react(),
 		tailwindcss(),
 		phosphorWeights(),

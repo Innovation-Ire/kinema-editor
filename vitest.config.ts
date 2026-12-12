@@ -34,15 +34,15 @@ export default defineConfig(async () => {
 					],
 					test: {
 						name: "worker",
-						include: ["worker/**/*.test.ts"],
-						setupFiles: ["./worker/test/apply-migrations.ts"],
+						include: ["apps/worker/**/*.test.ts"],
+						setupFiles: ["./apps/worker/test/apply-migrations.ts"],
 					},
 				},
 				// The web app's pure tests (no DOM, no bindings) run in plain Node.
 				{
 					test: {
 						name: "web",
-						include: ["src/**/*.test.ts"],
+						include: ["apps/web/src/**/*.test.ts"],
 						environment: "node",
 					},
 				},

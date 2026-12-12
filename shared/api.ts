@@ -266,7 +266,7 @@ export type WhoAmIResponse = z.infer<typeof whoAmISchema>;
 //
 // The list below is the union of every operation's `events` in
 // shared/operations.ts plus the SYSTEM_EVENT_TYPES the Worker emits on its
-// own; worker/test/registry.test.ts fails if they differ.
+// own; apps/worker/test/registry.test.ts fails if they differ.
 
 export const SYSTEM_EVENT_TYPES = [
 	"video.upload.completed", // data.role: source | proxy (also after a PUT upload or an import)

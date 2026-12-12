@@ -1,9 +1,9 @@
 // Built-in sign-in: the shapes of Kinema's own /auth/* glue (config, setup,
-// invite accept; worker/signin/routes.ts) and of the invite resource managed
+// invite accept; apps/worker/signin/routes.ts) and of the invite resource managed
 // through the API registry (/api/team/invites, shared/operations/identity.ts).
 // Sign-in, sign-out, sessions and passwords are Better Auth's endpoints under
-// /auth/* (worker/signin/better-auth.ts). /auth/* sits outside the API
-// registry on purpose; worker/signin/routes.ts says why.
+// /auth/* (apps/worker/signin/better-auth.ts). /auth/* sits outside the API
+// registry on purpose; apps/worker/signin/routes.ts says why.
 import { z } from "zod";
 import { ROLES, userSchema } from "./contract.ts";
 import { lazySchema } from "./lazy.ts";

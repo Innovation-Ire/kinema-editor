@@ -2,7 +2,7 @@
 // relinks to, with their camera names, source timecode and checksums) plus a
 // signed proxy URL per clip, for a folder or a selection of videos, as JSON,
 // CSV or an Avid ALE; and asking Mux for MP4 review renditions for clips
-// that have no proxy file. Routes: worker/api/conform.ts.
+// that have no proxy file. Routes: apps/worker/api/conform.ts.
 
 import { z } from "zod";
 import { FILE_STATUSES, STORAGE_CLASSES, VIDEO_KINDS } from "../contract.ts";

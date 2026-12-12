@@ -7,10 +7,10 @@ import ts from "typescript";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const MANIFEST_PATH = fileURLToPath(new URL("./font-size-exceptions.json", import.meta.url));
-const SOURCE_PREFIX = "src/";
+const SOURCE_PREFIX = "apps/web/src/";
 /* The type system's own definitions: the scale tokens and the @font-face
    declarations (whose weight ranges are the variable fonts' axes). */
-const CENTRAL_SCALE_FILES = new Set(["src/styles/tokens.css", "src/styles/fonts.css"]);
+const CENTRAL_SCALE_FILES = new Set(["apps/web/src/styles/tokens.css", "apps/web/src/styles/fonts.css"]);
 /* Kinema's type system.
    The type scale is eight roles (see docs/design/typography.md): text-micro, mini,
    small, regular, large, title3, title2, title1 in class names, and

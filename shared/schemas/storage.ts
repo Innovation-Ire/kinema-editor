@@ -313,7 +313,7 @@ export const timelineExportQuery = lazySchema(() =>
 	}),
 );
 
-/** The OTIO document, loosely (worker/timeline/otio.ts writes it). */
+/** The OTIO document, loosely (apps/worker/timeline/otio.ts writes it). */
 export const otioDocumentSchema = lazySchema(() =>
 	z
 		.object({ OTIO_SCHEMA: z.string().regex(/^Timeline\.\d+$/) })

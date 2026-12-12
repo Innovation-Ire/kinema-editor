@@ -1,8 +1,8 @@
 // Registry entries for a video's files (the original and the review copy),
 // the three ways to get bytes in (multipart, one PUT, import from a URL),
 // downloads, and the media an agent reads instead of downloading: playback
-// sessions, frames, storyboards and transcripts. Routes: worker/api/files.ts,
-// worker/api/imports.ts, worker/api/playback.ts, worker/api/agent-media.ts.
+// sessions, frames, storyboards and transcripts. Routes: apps/worker/api/files.ts,
+// apps/worker/api/imports.ts, apps/worker/api/playback.ts, apps/worker/api/agent-media.ts.
 
 import { z } from "zod";
 import {

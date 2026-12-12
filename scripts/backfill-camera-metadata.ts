@@ -2,7 +2,7 @@
 // reel/clip name, UMID) for footage uploaded before the CLI sent it, so the
 // conform map (GET /api/folders/:id/conform) has Start timecodes and cameras
 // to relink by. For each file on the drive it reads the same metadata the CLI
-// now sends (cli/lib/camera.ts: the Sony XML sidecar plus ffprobe's tags),
+// now sends (apps/cli/lib/camera.ts: the Sony XML sidecar plus ffprobe's tags),
 // finds the Kinema video whose original has that file name in that folder,
 // and PATCHes /api/videos/:id/files/:role { camera } on the files already
 // uploaded (the original, and an uploaded review copy).
@@ -28,8 +28,8 @@
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, extname, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { describeCamera, type FfprobeTagsJson, readCamera } from "../cli/lib/camera.ts";
-import { probeJson } from "../cli/lib/proxy.ts";
+import { describeCamera, type FfprobeTagsJson, readCamera } from "../apps/cli/lib/camera.ts";
+import { probeJson } from "../apps/cli/lib/proxy.ts";
 import { type CameraMetadata, normalizeCamera } from "../shared/camera.ts";
 import type { FileRole, ListResponse, Video, VideoFile } from "../shared/contract.ts";
 

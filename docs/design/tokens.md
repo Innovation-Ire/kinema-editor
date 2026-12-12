@@ -1,9 +1,9 @@
 # Design tokens
 
 Radii, spacing, motion, shadows and colours come from tokens, not
-hand-written values. Tokens are CSS variables in `src/styles/tokens.css` and
-`src/styles/ui-corners.css`; the ones that need utilities are mapped in
-`src/styles/theme.css`. Type has its own rules in
+hand-written values. Tokens are CSS variables in `apps/web/src/styles/tokens.css` and
+`apps/web/src/styles/ui-corners.css`; the ones that need utilities are mapped in
+`apps/web/src/styles/theme.css`. Type has its own rules in
 [typography.md](typography.md). `pnpm lint:design-tokens` stops new drift.
 
 ## Radius
@@ -42,7 +42,7 @@ Spacing roles name an inset that recurs across primitives:
 
 A role names today's value, so adopting one never moves a pixel. Retune the
 role, not its call sites. The roles are registered with tailwind-merge
-(`src/lib/utils.ts`), so a caller's `px-3` still replaces `px-field-inline`.
+(`apps/web/src/lib/utils.ts`), so a caller's `px-3` still replaces `px-field-inline`.
 
 ## Page gutters
 
@@ -66,7 +66,7 @@ Easings are in `theme.css`: `ease-out` (enter, hover, exit), `ease-in-out`
 (on-screen move), `ease-settle` (sheets, thumbs, switches), `ease-swap`
 (icon cross-fades) and `ease-entrance` (staged entrances).
 `--ease-spring-snappy` and `--ease-spring-soft` are CSS springs. In Motion
-(JS), use `EASE_*` and `DURATION_*` from `src/lib/motion-tokens.ts`.
+(JS), use `EASE_*` and `DURATION_*` from `apps/web/src/lib/motion-tokens.ts`.
 
 ## Shadow and elevation
 
@@ -98,7 +98,7 @@ surface means failure or destruction (`--destructive`).
 Light builds depth downward (a recess is darker). Dark builds depth by lift
 (a recess is less lifted). `--control` goes the right way in each theme.
 Surface recipes (`surface-well`, `surface-button` …) are in
-`src/styles/components.css`.
+`apps/web/src/styles/components.css`.
 
 ## Control boundaries
 
@@ -159,7 +159,7 @@ class (`components.css`) keeps it invisible for `--loading-reveal-delay`
 ## What the lint checks
 
 `scripts/lint-design-tokens.mjs` scans `.ts`, `.tsx` and `.css` under
-`src/`, minus tests, and counts ten kinds of drift per file:
+`apps/web/src/`, minus tests, and counts ten kinds of drift per file:
 
 | Kind | Flagged | Use instead |
 | --- | --- | --- |
@@ -176,7 +176,7 @@ class (`components.css`) keeps it invisible for `--loading-reveal-delay`
 
 Width, height and size are geometry, not rhythm, so they are not checked.
 em values and comments are ignored. Custom property declarations in
-`src/styles.css` and `src/styles/` are the token definitions, so they are
+`apps/web/src/styles.css` and `apps/web/src/styles/` are the token definitions, so they are
 skipped.
 
 ## The ratchet
@@ -191,6 +191,6 @@ it refuses and lists the findings. `--list [path-prefix]` prints every
 finding and `--print-counts` prints the counts as JSON.
 
 **Never raise the baseline**, by hand or by adding a file entry. Use the
-token. If no token fits, add one to `src/styles/tokens.css`, or agree in
+token. If no token fits, add one to `apps/web/src/styles/tokens.css`, or agree in
 review that the scale needs a new step. When you move a file with drift,
 move its entry to the new path with the counts unchanged.

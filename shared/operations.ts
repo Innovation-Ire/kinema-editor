@@ -1,9 +1,9 @@
 // The operation registry: every API endpoint, once. It is the single source
-// for routing checks, scope and constraint enforcement (worker/api/enforce.ts),
+// for routing checks, scope and constraint enforcement (apps/worker/api/enforce.ts),
 // the audit log's operation names, event types, the MCP tools (/mcp), the
 // OpenAPI document (/openapi.json) and the agent docs (/llms.txt, /docs.md).
 // An endpoint that isn't here doesn't exist: an API key calling it gets 403,
-// and worker/test/registry.test.ts fails if a Hono route has no entry or an
+// and apps/worker/test/registry.test.ts fails if a Hono route has no entry or an
 // entry lacks a schema, description, example or event list.
 //
 // Entries live in one file per area (shared/operations/*.ts) so they sit next
@@ -33,7 +33,7 @@ export type HttpMethod = "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
 /**
  * How a key's folder and kind constraints apply:
  * - "path": a path parameter names a folder, video, comment or upload
- *   (worker/api/enforce.ts PATH_RESOLVERS); one outside the key's folders or
+ *   (apps/worker/api/enforce.ts PATH_RESOLVERS); one outside the key's folders or
  *   kinds is 404, like a missing one.
  * - "filtered": team-wide, and the handler filters its results to the key.
  * - "refused": team-wide and not filterable: constrained keys get 403.

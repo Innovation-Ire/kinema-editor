@@ -3,7 +3,7 @@
 // clip export (review MP4 or original with byte-range hints) and timeline
 // interchange (comments out as markers; an edit's OTIO/EDL in as links).
 // Schemas: shared/schemas/storage.ts. Rates: shared/storage-rates.ts. Routes:
-// worker/api/storage.ts (the dashboard), storage-classes.ts,
+// apps/worker/api/storage.ts (the dashboard), storage-classes.ts,
 // storage-policy.ts, clips.ts and video-timeline.ts.
 
 import { z } from "zod";

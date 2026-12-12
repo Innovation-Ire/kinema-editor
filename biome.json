@@ -8,11 +8,11 @@
 	"files": {
 		"includes": [
 			"**",
-			"!src/routeTree.gen.ts",
-			"!worker/worker-configuration.d.ts",
+			"!apps/web/src/routeTree.gen.ts",
+			"!apps/worker/worker-configuration.d.ts",
 			"!migrations",
 			"!docs/design/mockups",
-			"!desktop/out",
+			"!apps/desktop/out",
 			"!bench/results"
 		]
 	},
@@ -44,7 +44,7 @@
 	},
 	"overrides": [
 		{
-			"includes": ["worker/index.ts"],
+			"includes": ["apps/worker/index.ts"],
 			"linter": {
 				"rules": {
 					"performance": {

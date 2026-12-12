@@ -1,7 +1,7 @@
 // Registry entries for comment attachments: images, PDFs and short reference
 // clips on a comment. Upload first (start, PUT to storage, complete), then post
 // the comment with attachmentIds, or attach to an existing comment when
-// completing. Handlers: worker/api/attachments.ts.
+// completing. Handlers: apps/worker/api/attachments.ts.
 import { z } from "zod";
 import {
 	ATTACHMENT_CONTENT_TYPES,

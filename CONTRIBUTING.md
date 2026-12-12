@@ -7,8 +7,8 @@ pass, and the few rules that keep the codebase consistent. Read
 ## Set up
 
 Follow "Develop" in the [README](README.md). The CLI and the desktop app have
-their own setup in [cli/README.md](cli/README.md) and
-[desktop/README.md](desktop/README.md).
+their own setup in [apps/cli/README.md](apps/cli/README.md) and
+[apps/desktop/README.md](apps/desktop/README.md).
 
 ## Checks
 
@@ -16,10 +16,10 @@ Every change must pass:
 
 ```sh
 pnpm check                              # web app, Worker, shared, scripts
-bun test cli                            # the CLI
+bun test apps/cli                       # the CLI
 bun test scripts                        # the setup script, if you touched it
-pnpm --dir desktop test                 # the desktop app, if you touched it
-pnpm --dir desktop exec tsc --noEmit
+pnpm --dir apps/desktop test            # the desktop app, if you touched it
+pnpm --dir apps/desktop exec tsc --noEmit
 ```
 
 The repo sets `minimum-release-age` in `.npmrc`: pnpm won't install a package
@@ -36,15 +36,15 @@ Vitest suites. If you changed an operation in `shared/operations/`, also run
 
 - **Every API endpoint is declared in the registry** (`shared/operations/`)
   with its scopes, schemas, an example and a description, before the route
-  exists. `worker/test/registry.test.ts` fails otherwise.
+  exists. `apps/worker/test/registry.test.ts` fails otherwise.
 - **Types come from `shared/`.** Don't redefine a request or response shape
   in the Worker, the web app or the CLI.
-- **Database changes are migrations.** Change the schema in `worker/db/`,
+- **Database changes are migrations.** Change the schema in `apps/worker/db/`,
   run `pnpm db:generate` (or write the SQL by hand for a data migration), and
   add it as the next numbered file in `migrations/`. Never edit a migration
   that has shipped.
-- **UI is composed from the design system.** Use `src/components/ui` and
-  `src/components/kit`; if neither fits, add a variant there rather than a raw
+- **UI is composed from the design system.** Use `apps/web/src/components/ui` and
+  `apps/web/src/components/kit`; if neither fits, add a variant there rather than a raw
   `<button>` or `<input>`. Use tokens and type roles, never raw sizes or
   colours. The lints enforce this; [docs/design/](docs/design/) explains the
   rules.

@@ -1,5 +1,5 @@
 // Example objects for the registry's request/response examples, shared so
-// every example uses the same ids and names. worker/test/registry.test.ts
+// every example uses the same ids and names. apps/worker/test/registry.test.ts
 // parses every example against its operation's schemas, so these must stay
 // valid instances of shared/contract.ts and shared/api.ts.
 

@@ -1,5 +1,5 @@
 // Registry entries for videos, versions and variants, links and bulk update.
-// Routes: worker/api/videos.ts, worker/api/versions.ts, worker/api/links.ts.
+// Routes: apps/worker/api/videos.ts, apps/worker/api/versions.ts, apps/worker/api/links.ts.
 import { z } from "zod";
 import {
 	bulkUpdateVideosBody,

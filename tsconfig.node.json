@@ -13,5 +13,13 @@
 		"types": ["bun"],
 		"paths": { "#shared/*": ["./shared/*"] }
 	},
-	"include": ["vite.config.ts", "vitest.config.ts", "drizzle.config.ts", "cli", "shared", "scripts/setup.ts", "scripts/setup"]
+	"include": [
+		"vite.config.ts",
+		"vitest.config.ts",
+		"drizzle.config.ts",
+		"apps/cli",
+		"shared",
+		"scripts/setup.ts",
+		"scripts/setup"
+	]
 }

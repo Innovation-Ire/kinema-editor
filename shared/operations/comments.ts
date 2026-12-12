@@ -1,5 +1,5 @@
 // Registry entries for comments: the team-wide list, create, read, edit and
-// resolve, delete, and bulk. Handlers: worker/api/comments.ts.
+// resolve, delete, and bulk. Handlers: apps/worker/api/comments.ts.
 import { z } from "zod";
 import type { Annotation } from "../annotations.ts";
 import {

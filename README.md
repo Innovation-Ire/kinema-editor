@@ -51,7 +51,7 @@ kinema login --key --server https://kinema.example.com
 kinema upload C0040.MP4 --folder f_waterfront
 ```
 
-The [CLI](cli/README.md) also handles camera metadata, source timecode, checksums and conform maps. [Kinema Desktop](desktop/README.md) can offload camera cards and open local renders for review before you upload them.
+The [CLI](apps/cli/README.md) also handles camera metadata, source timecode, checksums and conform maps. [Kinema Desktop](apps/desktop/README.md) can offload camera cards and open local renders for review before you upload them.
 
 ## Develop
 

@@ -19,7 +19,7 @@ regexes = ['''keys: "(Shift|Alt|Mod|Meta|Control)\+''']
 
 [[allowlists]]
 description = "Test fixtures (fake keys)"
+regexes = ['''^knm_new1_s3cret$''']
 paths = [
   '''(^|/)[^/]+\.test\.ts$''',
-  '''^cli/test/fake-server\.ts$''',
 ]

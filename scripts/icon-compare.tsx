@@ -19,12 +19,12 @@ import { join, relative } from "node:path";
 import * as Ph from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import * as Icons from "../src/components/icons/icons.tsx";
+import * as Icons from "../apps/web/src/components/icons/icons.tsx";
 
 type Weight = "fill" | "regular" | "bold";
 
 const ROOT = join(import.meta.dir, "..");
-const ICON_DIR = join(ROOT, "src/components/icons");
+const ICON_DIR = join(ROOT, "apps/web/src/components/icons");
 const SNAPSHOT = process.argv[2];
 const OUT = process.argv[3] ?? join(ROOT, "icon-compare.html");
 const WEIGHTS: Weight[] = ["fill", "regular", "bold"];
@@ -314,7 +314,7 @@ function sourceFiles(dir: string): string[] {
    the 16px base font). */
 const usedBy = new Map<string, Set<string>>();
 const sizeVotes = new Map<string, Map<number, number>>();
-for (const file of sourceFiles(join(ROOT, "src"))) {
+for (const file of sourceFiles(join(ROOT, "apps/web/src"))) {
 	const text = readFileSync(file, "utf8");
 	for (const match of text.matchAll(/\b([A-Z]\w*Icon)\b/g)) {
 		const name = aliases.get(match[1] as string) ?? (match[1] as string);

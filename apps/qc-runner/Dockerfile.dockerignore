@@ -1,0 +1,4 @@
+# Build context is the repo root; the image needs two files.
+*
+!shared/qc.ts
+!apps/qc-runner/server.ts

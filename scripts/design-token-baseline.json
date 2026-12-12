@@ -1,16 +1,16 @@
 {
 	"version": 1,
 	"files": {
-		"src/components/kit/sheet-dialog-classes.ts": {
+		"apps/web/src/components/kit/sheet-dialog-classes.ts": {
 			"duration": 2
 		},
-		"src/styles/components.css": {
+		"apps/web/src/styles/components.css": {
 			"duration": 1
 		},
-		"src/styles/motion.css": {
+		"apps/web/src/styles/motion.css": {
 			"duration": 1
 		},
-		"src/styles/utilities.css": {
+		"apps/web/src/styles/utilities.css": {
 			"duration": 13
 		}
 	}

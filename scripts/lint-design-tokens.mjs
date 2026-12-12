@@ -1,6 +1,6 @@
 /*
- * Design-token drift gate for Kinema's src/ (the
- * contract is the token set in src/styles/tokens.css).
+ * Design-token drift gate for Kinema's apps/web/src/ (the
+ * contract is the token set in apps/web/src/styles/tokens.css).
  *
  * Counts hand-written values that bypass the design tokens, per file and per
  * kind, and compares them with scripts/design-token-baseline.json. It is a
@@ -65,13 +65,13 @@ import ts from "typescript";
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const BASELINE_PATH = fileURLToPath(new URL("./design-token-baseline.json", import.meta.url));
 const FONT_SIZE_MANIFEST = fileURLToPath(new URL("./font-size-exceptions.json", import.meta.url));
-const SOURCE_PREFIX = "src/";
-const TOKEN_FILE = "src/styles/tokens.css";
+const SOURCE_PREFIX = "apps/web/src/";
+const TOKEN_FILE = "apps/web/src/styles/tokens.css";
 /* The global design-system sheets (styles.css and the styles/ files it
    imports): their custom-property declarations are token definitions,
    including recipe-local ones like `--tw-shadow` and the @theme eases. */
-const TOKEN_SHEETS = "src/styles/";
-const isTokenSheet = (file) => file === "src/styles.css" || file.startsWith(TOKEN_SHEETS);
+const TOKEN_SHEETS = "apps/web/src/styles/";
+const isTokenSheet = (file) => file === "apps/web/src/styles.css" || file.startsWith(TOKEN_SHEETS);
 const KINDS = [
 	"radius",
 	"spacing",

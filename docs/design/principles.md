@@ -1,11 +1,11 @@
 # Kinema layout principles
 
-The primitives in `src/components/ui` and `src/components/kit` are good. These
+The primitives in `apps/web/src/components/ui` and `apps/web/src/components/kit` are good. These
 rules govern how they compose into molecules and pages. They distil how Linear
 and Vercel lay out a page: one calm header, a thin toolbar, content that owns
 the space, and every control in exactly one place. They copy the philosophy,
 not the look. Kinema keeps its design system's keys, surfaces, type roles and
-motion tokens (src/styles/tokens.css and the lint scripts enforce them).
+motion tokens (apps/web/src/styles/tokens.css and the lint scripts enforce them).
 
 Every rule is testable. The **Check** line says how a reviewer or a script
 verifies it. Token values are given for the default text size; type roles
@@ -15,7 +15,7 @@ step up one notch below 768px on their own (typography rule 6).
 
 ## Layout tokens this spec adds
 
-Add these to `src/styles/theme.css` (workstream A). Everything else already
+Add these to `apps/web/src/styles/theme.css` (workstream A). Everything else already
 exists.
 
 | Token | Value | Job |

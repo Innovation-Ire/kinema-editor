@@ -2,6 +2,6 @@ import { defineConfig } from "drizzle-kit";
 
 export default defineConfig({
 	dialect: "sqlite",
-	schema: ["./worker/db/schema.ts", "./worker/db/schema/*.ts"],
+	schema: ["./apps/worker/db/schema.ts", "./apps/worker/db/schema/*.ts"],
 	out: "./migrations",
 });

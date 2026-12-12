@@ -1,8 +1,8 @@
 // Storage rates: what Cloudflare R2 and Mux charge, in one place. The
-// storage dashboard (worker/api/storage.ts) multiplies by these, GET /storage
-// returns them and the agent guide quotes them (worker/storage/recipes.ts).
+// storage dashboard (apps/worker/api/storage.ts) multiplies by these, GET /storage
+// returns them and the agent guide quotes them (apps/worker/storage/recipes.ts).
 // Also R2's single-copy size limit, which decides how a class move copies
-// (worker/storage/jobs.ts).
+// (apps/worker/storage/jobs.ts).
 //
 // R2 (Cloudflare R2 pricing, checked 2026-12-10): Standard
 // is $0.015/GB-month for existing pay-as-you-go accounts until 2027-03-15 and

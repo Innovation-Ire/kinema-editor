@@ -1,7 +1,7 @@
 // Registry entries for automatic quality checks (QC): a video's latest report,
 // re-running it, the team-wide list of results and the team's QC profile
 // (thresholds). Check definitions, measuring and judging: shared/qc.ts.
-// Routes: worker/api/qc.ts. The run itself: worker/qc/ and qc-runner/.
+// Routes: apps/worker/api/qc.ts. The run itself: apps/worker/qc/ and apps/qc-runner/.
 
 import { z } from "zod";
 import { FILE_ROLES, listOf, VIDEO_KINDS, videoSummarySchema } from "../contract.ts";

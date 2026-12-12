@@ -15,9 +15,9 @@
 		"noEmit": true,
 		"types": ["vite/client"],
 		"paths": {
-			"#/*": ["./src/*"],
+			"#/*": ["./apps/web/src/*"],
 			"#shared/*": ["./shared/*"]
 		}
 	},
-	"include": ["src", "shared"]
+	"include": ["apps/web/src", "shared"]
 }

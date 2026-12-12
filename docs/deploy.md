@@ -86,7 +86,7 @@ add it as a custom domain, point `APP_ORIGIN` and `API_ORIGIN` at it, and
 allow it in the bucket's CORS rule. The Mux webhook stays on workers.dev.
 
 **Quality checks** run ffmpeg in a Cloudflare Container, and a container
-needs an image. `wrangler deploy` builds `qc-runner/Dockerfile` only with
+needs an image. `wrangler deploy` builds `apps/qc-runner/Dockerfile` only with
 Docker running locally; Cloudflare doesn't build it for you. `--qc` picks
 one of:
 
@@ -98,11 +98,11 @@ one of:
   `registry.cloudflare.com`. No Docker on the machine running setup. To make
   one on any machine with Docker:
   ```sh
-  docker build --platform linux/amd64 -f qc-runner/Dockerfile -t kinema-qc-runner:1 .
+  docker build --platform linux/amd64 -f apps/qc-runner/Dockerfile -t kinema-qc-runner:1 .
   pnpm exec wrangler containers push kinema-qc-runner:1
   pnpm run setup --qc image --qc-image registry.cloudflare.com/<account id>/kinema-qc-runner:1
   ```
-- `dockerfile`: builds `qc-runner/Dockerfile` during the deploy, as
+- `dockerfile`: builds `apps/qc-runner/Dockerfile` during the deploy, as
   `wrangler.jsonc` does. Needs Docker running.
 
 Docker Hub images work only with the containers' `default` scheduling
@@ -299,18 +299,18 @@ later release.
 ```sh
 brew install cloudflared ffmpeg
 export KINEMA_SERVER=https://<web app hostname>
-bun cli/kinema.ts login
-bun cli/kinema.ts upload /Volumes/…/C0143.MP4 --folder <folderId>
+bun apps/cli/kinema.ts login
+bun apps/cli/kinema.ts upload /Volumes/…/C0143.MP4 --folder <folderId>
 ```
 
 With an API key the CLI talks to the API host instead: `--server`,
-`KINEMA_SERVER`, or the default built in with `KINEMA_API_SERVER=… bun cli/build.ts`.
-See `cli/README.md`.
+`KINEMA_SERVER`, or the default built in with `KINEMA_API_SERVER=… bun apps/cli/build.ts`.
+See `apps/cli/README.md`.
 
 ## Desktop app
 
 The desktop app wraps one hosted deployment. Build it with
 `KINEMA_DESKTOP_APP_ORIGIN`, `KINEMA_DESKTOP_API_ORIGIN`,
 `KINEMA_DESKTOP_ACCESS_ORIGIN` (the Access team domain) and
-`KINEMA_DESKTOP_TEAM_SLUG` set (`desktop/src/shared/origins.ts`). Unset, it
+`KINEMA_DESKTOP_TEAM_SLUG` set (`apps/desktop/src/shared/origins.ts`). Unset, it
 wraps the hosted deployment it was written for.

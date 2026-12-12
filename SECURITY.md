@@ -24,15 +24,15 @@ by re-running `pnpm run setup` (see `docs/deploy.md`).
 - **Files** go straight between clients and R2 through short-lived presigned
   URLs. Playback uses short-lived signed Mux tokens.
 - **Webhooks** Kinema sends are signed with HMAC-SHA256, and only go to public
-  https URLs (`worker/events/url-safety.ts`). Webhooks Kinema receives from Mux
+  https URLs (`apps/worker/events/url-safety.ts`). Webhooks Kinema receives from Mux
   are verified the same way.
 - **Audit log.** Every change (any non-GET API request, from a person or a key)
   is recorded with who made it, the path and the resource ids, never the body.
 
 ## Scope
 
-In scope: the Worker (`worker/`), the web app (`src/`), the CLI (`cli/`), the
-desktop app (`desktop/`), the QC runner (`qc-runner/`) and the setup script.
+In scope: the Worker (`apps/worker/`), the web app (`apps/web/src/`), the CLI (`apps/cli/`), the
+desktop app (`apps/desktop/`), the QC runner (`apps/qc-runner/`) and the setup script.
 
 Out of scope: misconfigurations of a particular deployment (for example a weak
 `SETUP_TOKEN`), and vulnerabilities in Cloudflare, Mux or other dependencies

@@ -5,7 +5,11 @@ dist
 .dev.vars*
 !.env.example
 *.tsbuildinfo
-src/routeTree.gen.ts
-cli/.state
+routeTree.gen.ts
+apps/cli/.state
+# Local state left by checkouts predating apps/.
+/cli/.state
+/desktop/out
+/desktop/.vite
 bench/.cache
 wrangler.deploy.jsonc

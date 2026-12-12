@@ -1,8 +1,8 @@
 // Registry entries and schemas for the media index: the shots of a video
 // (Mux shot detection) with their tags and person tags, and the indexing
 // status behind visual and spoken search (GET /search types=frames,speech,shots,
-// in shared/operations/folders.ts). Routes: worker/api/media-index.ts; the
-// pipeline: worker/media/index.
+// in shared/operations/folders.ts). Routes: apps/worker/api/media-index.ts; the
+// pipeline: apps/worker/media/index.
 
 import { z } from "zod";
 import { epochMs, listOf } from "../contract.ts";

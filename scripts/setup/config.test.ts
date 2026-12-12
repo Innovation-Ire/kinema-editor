@@ -30,7 +30,7 @@ const BASE = {
 	containers: [
 		{
 			class_name: "QcContainer",
-			image: "./qc-runner/Dockerfile",
+			image: "./apps/qc-runner/Dockerfile",
 			image_build_context: ".",
 			instance_type: "standard-4",
 		},

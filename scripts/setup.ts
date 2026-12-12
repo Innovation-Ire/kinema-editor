@@ -41,10 +41,10 @@ const BASE_CONFIG = join(ROOT, "wrangler.jsonc");
 const DEPLOY_CONFIG = join(ROOT, "wrangler.deploy.jsonc");
 /** First line of a generated wrangler.deploy.jsonc; setup never overwrites a file without it. */
 const MARKER = "// Written by scripts/setup.ts (pnpm run setup).";
-/** worker/media/index/deps.ts: EMBEDDING_DIMENSIONS of @cf/google/embeddinggemma-2, compared by cosine. */
+/** apps/worker/media/index/deps.ts: EMBEDDING_DIMENSIONS of @cf/google/embeddinggemma-2, compared by cosine. */
 const VECTOR_DIMENSIONS = 768;
 const VECTOR_METRIC = "cosine";
-/** worker/media/index: the VectorMetadata properties the search filters on (`t` isn't filtered). */
+/** apps/worker/media/index: the VectorMetadata properties the search filters on (`t` isn't filtered). */
 const VECTOR_METADATA_INDEXES = ["kind", "folderId", "videoId", "source"];
 /** docs/deploy.md, R2 CORS: browser uploads PUT parts straight to R2 and read the ETag. */
 const CORS_METHODS = ["GET", "PUT", "HEAD"];
@@ -52,7 +52,7 @@ const CORS_METHODS = ["GET", "PUT", "HEAD"];
 const RAW_IA =
 	DEFAULT_STORAGE_POLICY.rules.find((rule) => rule.kind === "raw") ??
 	fail("The default storage policy has no raw rule.");
-/** Kinema's own lifecycle rule ids start with "kinema-" (worker/storage/tiering.ts KINEMA_RULE_PREFIX). */
+/** Kinema's own lifecycle rule ids start with "kinema-" (apps/worker/storage/tiering.ts KINEMA_RULE_PREFIX). */
 const RAW_IA_RULE = `kinema-${RAW_IA.id}`;
 const RAW_IA_DAYS = RAW_IA.infrequentAccessAfterDays;
 const ABORT_MULTIPART_DAYS = 7;
@@ -85,7 +85,7 @@ Options:
                         (default: workers.dev only)
   --qc <mode>           Quality checks: off (default), image (a prebuilt
                         qc-runner image, see --qc-image) or dockerfile (builds
-                        qc-runner/Dockerfile; needs Docker running locally)
+                        apps/qc-runner/Dockerfile; needs Docker running locally)
   --qc-image <ref>      The qc-runner image for --qc image, e.g.
                         docker.io/<user>/kinema-qc-runner:<tag>
   --team-name <name>    Name of the team created on first sign-in (default Kinema)
@@ -743,7 +743,7 @@ async function chooseDeployment(flags: Flags, subdomain: string): Promise<Deploy
 			info("Quality checks (QC) run ffmpeg in a Cloudflare Container, which needs an image:");
 			info("  off        no QC for now (re-run setup to turn it on)");
 			info("  image      a prebuilt qc-runner image (Docker Hub or registry.cloudflare.com)");
-			info("  dockerfile build qc-runner/Dockerfile here (needs Docker running)");
+			info("  dockerfile build apps/qc-runner/Dockerfile here (needs Docker running)");
 		}
 		qc = (await ask("Quality checks", existingQc)) as QcMode;
 	}

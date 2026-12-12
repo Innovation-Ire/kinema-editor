@@ -1,22 +1,22 @@
 // Automatic quality checks (QC): one definition of every check, shared by the
 // three places that run or read them, so they measure and judge identically:
-// - qc-runner/ (the Cloudflare Container): probes and analyses a file with
+// - apps/qc-runner/ (the Cloudflare Container): probes and analyses a file with
 //   ffprobe + ffmpeg and posts the raw measurements back to the Worker;
-// - worker/qc/ (the Worker): judges those measurements against the team's QC
+// - apps/worker/qc/ (the Worker): judges those measurements against the team's QC
 //   profile and stores the report;
-// - cli/lib/qc.ts (the CLI): runs the same ffmpeg commands locally as an
+// - apps/cli/lib/qc.ts (the CLI): runs the same ffmpeg commands locally as an
 //   advisory pre-flight before a large upload.
 //
 // No dependencies on purpose (no zod, no node:*): the container image copies
 // this file alone and runs it with Bun. Validation of what crosses the wire
-// lives in worker/qc/ and shared/operations/qc.ts.
+// lives in apps/worker/qc/ and shared/operations/qc.ts.
 //
 // Measuring is one ffprobe call (streams, colour tags, fps, channels) and one
 // ffmpeg pass over the whole file with every filter in a single graph:
 //   video: scale (small) -> blackdetect (d=0) -> freezedetect -> signalstats
 //          -> metadata=print (per-frame YAVG, for the flash heuristic)
 //   audio: ebur128=peak=true (integrated loudness, LRA, true peak)
-// The parsers read ffmpeg's log lines; the fixtures in worker/qc/fixtures/
+// The parsers read ffmpeg's log lines; the fixtures in apps/worker/qc/fixtures/
 // are real ffmpeg 9.1 output.
 
 // ---------------------------------------------------------------------------
@@ -59,7 +59,7 @@ export const QC_MAX_EVENTS = 100;
 export const QC_MAX_MEASURED_EVENTS = 5000;
 
 // ---------------------------------------------------------------------------
-// Profiles: the thresholds, stored per team (worker/qc), defaults below.
+// Profiles: the thresholds, stored per team (apps/worker/qc), defaults below.
 
 export const QC_LOUDNESS_PRESETS = {
 	/** Streaming and social: -14 LUFS integrated, true peak at most -1 dBTP. */

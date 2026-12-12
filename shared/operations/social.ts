@@ -1,8 +1,8 @@
 // Registry entries for the social area: seen-by (views), reactions on
 // comments, the notifications inbox and notification settings. Schemas for
 // these resources live here too (they belong to this area, not the core
-// contract). Handlers: worker/api/social.ts; the inbox is filled by
-// worker/notify/fanout.ts from the event log.
+// contract). Handlers: apps/worker/api/social.ts; the inbox is filled by
+// apps/worker/notify/fanout.ts from the event log.
 import { z } from "zod";
 import { listOf, timeRangeSchema, userSummarySchema, videoSummarySchema } from "../contract.ts";
 import { lazySchema } from "../lazy.ts";

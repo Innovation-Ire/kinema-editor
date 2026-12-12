@@ -12,14 +12,14 @@
 		"skipLibCheck": true,
 		"noEmit": true,
 		"types": [
-			"./worker/worker-configuration.d.ts",
+			"./apps/worker/worker-configuration.d.ts",
 			"@cloudflare/vitest-plugin/types",
 			"vite/types/importMeta.d.ts"
 		],
 		"paths": {
-			"#worker/*": ["./worker/*"],
+			"#worker/*": ["./apps/worker/*"],
 			"#shared/*": ["./shared/*"]
 		}
 	},
-	"include": ["worker", "shared"]
+	"include": ["apps/worker", "shared"]
 }

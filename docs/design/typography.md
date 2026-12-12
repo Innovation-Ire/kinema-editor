@@ -2,8 +2,8 @@
 
 Kinema has eight type roles. Each role has one job. Emphasis inside a role
 comes from weight, not from a nearby size. The scale is defined in
-`src/styles/tokens.css` and exposed as `text-<role>` utilities in
-`src/styles/utilities.css`. `pnpm lint:font-sizes` enforces it.
+`apps/web/src/styles/tokens.css` and exposed as `text-<role>` utilities in
+`apps/web/src/styles/utilities.css`. `pnpm lint:font-sizes` enforces it.
 
 ## Roles
 
@@ -25,7 +25,7 @@ together. Plain CSS uses `var(--type-<role>)`,
 `var(--type-<role>-leading)` and `var(--type-<role>-tracking)`. `body`
 uses the regular role, so unclassed text matches `text-regular`.
 
-The roles are registered with tailwind-merge (`src/lib/utils.ts`), so
+The roles are registered with tailwind-merge (`apps/web/src/lib/utils.ts`), so
 `cn("text-regular", "text-micro")` keeps only the last one.
 
 ## How the sizes are derived
@@ -40,7 +40,7 @@ height. The inputs change in four cases:
 | Phone width | `@media (max-width: 767px)` | meta 12, body 15, title 19.3px: one notch up |
 | 1x display | `@media (max-resolution: 1.5dppx)` | meta 11.25, body 16.1, title 20.7px |
 | Text size preference | `:root[data-text-size]` (`small`, `large`, `extra-large`) | Overrides both rules above |
-| Phone form controls | `src/styles/global.css` | `input`, `textarea` and `select` never render below 16px, so iOS does not zoom |
+| Phone form controls | `apps/web/src/styles/global.css` | `input`, `textarea` and `select` never render below 16px, so iOS does not zoom |
 
 At phone width the roles land near micro 12, mini 13, small 14, regular 15,
 large 17, title3 19, title2 24 and title1 28.
@@ -56,13 +56,13 @@ Titles sit at −0.015 to −0.02em. Headings take tracking from their role,
 not from the tag.
 
 Don't restate a role's tracking. The one extra tracking is `tracking-caps`
-(0.04em, `src/styles/theme.css`) for uppercase labels such as mono tags.
+(0.04em, `apps/web/src/styles/theme.css`) for uppercase labels such as mono tags.
 Never write a `tracking-[…]` literal.
 
 ## Weights
 
 The only weights are 400, 500 and 600 (`font-normal`, `font-medium`,
-`font-semibold`). Headings `h1`–`h6` default to 600 (`src/styles/base.css`).
+`font-semibold`). Headings `h1`–`h6` default to 600 (`apps/web/src/styles/base.css`).
 Geist and Geist Mono are variable fonts, but no other weight is allowed.
 
 ## Rules
@@ -115,8 +115,8 @@ string (`""`) is data too.
 `pnpm lint:font-sizes` runs `scripts/lint-font-sizes.sh`, which calls
 `scripts/lint-font-sizes.mjs`. `pnpm check` runs it. It first runs a
 self-test of its detector, then scans every `.ts`, `.tsx` and `.css` file
-under `src/`. It skips tests and the files that define the scale
-(`src/styles/tokens.css`, `src/styles/fonts.css`). Comments are ignored.
+under `apps/web/src/`. It skips tests and the files that define the scale
+(`apps/web/src/styles/tokens.css`, `apps/web/src/styles/fonts.css`). Comments are ignored.
 
 It reports:
 

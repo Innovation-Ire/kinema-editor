@@ -1,7 +1,7 @@
 // Selects, stringouts and collections: the registry entries and their
 // examples. The schemas, limits and enums are in shared/schemas/selects.ts.
-// Handlers: worker/api/selects.ts, worker/api/stringouts.ts and
-// worker/api/collections.ts; exports: worker/api/selects-export.ts.
+// Handlers: apps/worker/api/selects.ts, apps/worker/api/stringouts.ts and
+// apps/worker/api/collections.ts; exports: apps/worker/api/selects-export.ts.
 import { z } from "zod";
 import { listOf, videoSchema } from "../contract.ts";
 import { lazySchema } from "../lazy.ts";
