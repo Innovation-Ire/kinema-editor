@@ -1,0 +1,9 @@
+/* Mux Video is a bare <video> in a shadow root (custom-media-element), so
+   there is no player chrome to hide: HLS, signed tokens, native captions
+   rendering and Mux Data work without it. The picture letterboxes inside
+   the box. The page draws the one control bar and the one timeline itself
+   (docs/design/principles.md, principle 3). */
+
+mux-video.kinema-player {
+	--media-object-fit: contain;
+}

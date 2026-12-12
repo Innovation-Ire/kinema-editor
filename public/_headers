@@ -1,0 +1,9 @@
+# Vite fingerprints everything under /assets/, so it never changes in place.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# The fonts aren't fingerprinted: a week fresh, then served from cache while
+# it revalidates, so a warm load never waits on a font round trip. Replace a
+# font under a new file name, or browsers keep the old one for up to a week.
+/fonts/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=2592000

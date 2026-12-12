@@ -1,0 +1,34 @@
+/* biome-ignore-all lint/complexity/noImportantStyles: reduced motion must beat every component transition and animation */
+/* Reduced motion removes MOVEMENT, not change: a cross-fade replaces a slide,
+   and nothing should pop in or out. Keyframes and smooth scroll stop
+   everywhere. Transitions stop too, except on surfaces marked
+   [data-reduced-fade] (dialog, popover, menu, select, hover card, tooltip,
+   sheet popups and backdrops) and Sonner toasts (toast.css), which keep their opacity fade and gate their
+   scale or translate start values behind motion-safe:. Motion (JS) animations follow
+   <MotionConfig reducedMotion="user">.
+
+   Transitions go to 0s, not 0.01ms: a non-zero duration still starts a real
+   transition (events, style work) for every computed-style change on every
+   `transition: all` element, a storm on each popup open. Base UI waits on
+   getAnimations(), which is simply empty at 0s. */
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		scroll-behavior: auto !important;
+	}
+	*:not([data-reduced-fade], [data-sonner-toast]),
+	*:not([data-reduced-fade])::before,
+	*:not([data-reduced-fade])::after {
+		transition-duration: 0s !important;
+	}
+
+	/* The shimmer utility's band goes entirely; the text paints solid. */
+	.shimmer {
+		animation: none;
+		background-image: none;
+		-webkit-text-fill-color: currentColor;
+	}
+}

@@ -1,0 +1,37 @@
+/* biome-ignore-all lint/correctness/noUnknownProperty: corner-shape is a new CSS property, gated by @supports */
+/* biome-ignore-all lint/correctness/noUnknownFunction: superellipse() is corner-shape's value, gated by @supports */
+@layer base {
+	:root {
+		--corner-radius-micro: 2px;
+		--corner-radius-xs: 4px;
+		--corner-radius-sm: 6px;
+		--corner-radius-md: 8px;
+		--corner-radius-lg: 12px;
+		/* Control radii on the height ladder (r = (h - 12) / 2): 32px keys and
+		   fields take control-sm, 40px take control-lg, 44px touch tracks take
+		   track-touch. */
+		--corner-radius-control-sm: 10px;
+		--corner-radius-control-lg: 14px;
+		--corner-radius-track-touch: 16px;
+		--corner-radius-xl: 18px;
+		--corner-radius-2xl: 24px;
+		--corner-radius-3xl: 32px;
+		--corner-radius-4xl: 40px;
+		--corner-radius-full: 9999px;
+	}
+	@supports (corner-shape: superellipse(1.5)) {
+		* {
+			corner-shape: superellipse(1.5);
+		}
+		::before,
+		::after {
+			corner-shape: inherit;
+		}
+		:where(.corner-round, .rounded-full) {
+			corner-shape: round;
+		}
+		:where(.corner-inherit, [class~="rounded-[inherit]"]) {
+			corner-shape: inherit;
+		}
+	}
+}

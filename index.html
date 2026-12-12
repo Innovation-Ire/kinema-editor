@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en" class="dark" style="color-scheme: dark">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+		<title>Kinema</title>
+		<link rel="preload" href="/fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+		<!-- Applies the stored theme before first paint (src/lib/theme.tsx owns
+		     the keys and palettes; dark is the default). -->
+		<script>
+			(() => {
+				try {
+					const t = localStorage.getItem("kinema:theme") || "dark";
+					const palettes = ["midnight", "cocoa", "charcoal", "navy", "contrast"];
+					const m = palettes.includes(t);
+					const d =
+						t === "dark" || m || (t === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+					const r = document.documentElement;
+					r.classList.toggle("dark", d);
+					for (const p of palettes) r.classList.toggle(p, m && p === t);
+					r.style.colorScheme = d ? "dark" : "light";
+				} catch {}
+			})();
+		</script>
+	</head>
+	<body>
+		<div id="root"></div>
+		<script type="module" src="/src/main.tsx"></script>
+	</body>
+</html>

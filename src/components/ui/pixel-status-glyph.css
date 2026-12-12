@@ -1,0 +1,66 @@
+/* Pixel status glyphs (PixelStatusGlyph.tsx). Fill is the state's hue; the
+   field is that hue at 12%. */
+[data-pixel-status] {
+	flex: none;
+	fill: currentColor;
+}
+[data-pixel-status="working"] {
+	color: var(--status-progress);
+}
+[data-pixel-status="attention"] {
+	color: var(--status-attention);
+}
+[data-pixel-status="done"] {
+	color: var(--status-ready);
+}
+[data-pixel-status="failed"] {
+	color: var(--status-failed);
+}
+[data-pixel-status="idle"] {
+	color: var(--muted-foreground);
+}
+[data-pixel-status] rect {
+	opacity: 0.12;
+}
+[data-pixel-status] rect[data-lit] {
+	opacity: 1;
+}
+/* Working: PixelStatusGlyph draws the turn's eight frames in a strip, and
+   the glyph's box (--pixel-size, 12px by default) steps across it, one
+   frame per eighth of a turn. A
+   translate is the one property here the compositor can run alone: the
+   ring cells used to animate their own opacity, which SVG repaints every
+   frame on the main thread. */
+[data-pixel-status="working"] {
+	display: inline-block;
+	width: var(--pixel-size, 12px);
+	height: var(--pixel-size, 12px);
+	overflow: hidden;
+}
+[data-pixel-strip],
+[data-pixel-strip] > svg {
+	display: block;
+	width: calc(var(--pixel-size, 12px) * 8);
+	height: var(--pixel-size, 12px);
+}
+@keyframes pixel-status-turn {
+	to {
+		transform: translateX(calc(var(--pixel-size, 12px) * -8));
+	}
+}
+[data-pixel-status="working"] [data-pixel-strip] {
+	animation: pixel-status-turn calc(var(--duration-slow) * 4) steps(8, end) infinite;
+}
+/* Each ring cell's place in its frame's trail (PixelStatusGlyph). */
+[data-pixel-status="working"] rect[data-ring] {
+	opacity: var(--pixel-cell);
+}
+/* Reduced motion holds the ring lit and still. */
+@media (prefers-reduced-motion: reduce) {
+	[data-pixel-status="working"] [data-pixel-strip] {
+		animation: none;
+	}
+	[data-pixel-status="working"] rect[data-ring] {
+		opacity: 1;
+	}
+}

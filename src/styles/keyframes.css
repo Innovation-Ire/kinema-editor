@@ -1,0 +1,196 @@
+/* An agent's markdown image un-blurs in once loaded (MessageContent). */
+@keyframes message-image-reveal {
+	from {
+		filter: blur(4px);
+		opacity: 0;
+	}
+	to {
+		filter: blur(0);
+		opacity: 1;
+	}
+}
+
+/* Live activity icon swap and the thread selection toolbar. */
+@keyframes kinema-fade-slide-up {
+	from {
+		opacity: 0;
+		transform: translateY(4px);
+	}
+}
+
+/* Tool and thread-row motion. Reusable entrances are @utility classes beside
+   their keyframes, so they take variants; one-component animations are
+   arbitrary animate-[…] values on that component. */
+
+/* A tool's expanded body fades and lifts in once the disclosure has opened,
+   so revealing its input/output reads as a deliberate unfold, not a jump. */
+@keyframes disclosure-in {
+	from {
+		opacity: 0;
+		transform: translateY(-2px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+/* Each tool/thinking entry settles in with visual-only motion. Height is
+   stable from its first frame, so virtual measurements never chase an
+   animation while the reader is scrolling. Fast, and opacity plus a short
+   rise only (no blur): it plays on every run start and tool row. */
+@keyframes entry-in {
+	from {
+		opacity: 0;
+		transform: translateY(4px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+@utility entry-in {
+	animation: entry-in var(--duration-fast) var(--ease-out) both;
+}
+
+/* entry-in's mirror fades a leaving row without changing its measured size. */
+@keyframes entry-out {
+	from {
+		opacity: 1;
+		transform: none;
+	}
+	to {
+		opacity: 0;
+		transform: translateY(4px);
+	}
+}
+@utility entry-out {
+	animation: entry-out var(--duration-fast) var(--ease-out) both;
+}
+
+/* StatusTicker's roll: the new line comes up from below as the old one
+   leaves upward. `both` holds the leaving line off the line and transparent
+   once it ends, however the animation is interrupted. */
+@keyframes ticker-in {
+	from {
+		transform: translateY(105%);
+	}
+}
+@keyframes ticker-out {
+	to {
+		opacity: 0;
+		transform: translateY(-105%);
+	}
+}
+@keyframes ticker-fade-in {
+	from {
+		opacity: 0;
+	}
+}
+@utility ticker-in {
+	animation: ticker-in 300ms var(--ease-in-out) both;
+	@media (prefers-reduced-motion: reduce) {
+		animation-name: ticker-fade-in;
+	}
+}
+@utility ticker-out {
+	animation: ticker-out 300ms var(--ease-in-out) both;
+	@media (prefers-reduced-motion: reduce) {
+		transform: none;
+		animation-name: ticker-fade-out;
+	}
+}
+@keyframes ticker-fade-out {
+	to {
+		opacity: 0;
+	}
+}
+
+/* Running → done: the checkmark draws on via an SVG stroke sweep.
+   pathLength=1 normalises the path, so a dasharray and offset of 1 hide it
+   fully and animating the offset to 0 draws the stroke. */
+@keyframes tool-check-draw {
+	to {
+		stroke-dashoffset: 0;
+	}
+}
+@utility tool-check {
+	stroke-dasharray: 1;
+	stroke-dashoffset: 1;
+	animation: tool-check-draw 300ms var(--ease-out) 90ms forwards;
+}
+
+/* PR check segments open together on the base ease-out (no spring
+   overshoot, no per-bar delay); a running check keeps breathing until it
+   settles (PrChip, InitializationProgress). */
+@keyframes seg-breathe {
+	50% {
+		opacity: 0.55;
+	}
+}
+
+/* Activity motion, ported from anomalyco/opencode's v1 components. */
+
+/* DotMatrixSpinner: one ring dot's bright-then-dim cycle. */
+@keyframes activity-dot {
+	0%,
+	42% {
+		opacity: 1;
+	}
+	55%,
+	100% {
+		opacity: 0.2;
+	}
+}
+
+/* ActivityFeed: a new line fades and rises in. No blur: lines stream in
+   constantly, and a blur pass costs a paint per frame. */
+@keyframes activity-feed-in {
+	from {
+		opacity: 0;
+		transform: translateY(4px);
+	}
+}
+
+/* ActivityFeed: a file chip scales in as it arrives, from the popover's
+   scale, never from nothing. */
+@keyframes activity-chip-in {
+	from {
+		opacity: 0;
+		transform: translateY(2px) scale(var(--scale-popover));
+	}
+}
+
+/* shimmer */
+@property --shimmer-angle {
+	syntax: "<angle>";
+	inherits: true;
+	initial-value: 20deg;
+}
+@property --shimmer-image {
+	syntax: "*";
+	inherits: false;
+}
+@property --shimmer-text-fill {
+	syntax: "*";
+	inherits: false;
+}
+@keyframes kinema-logo-pulse {
+	0%,
+	100% {
+		opacity: 0.3;
+	}
+	50% {
+		opacity: 0.65;
+	}
+}
+
+/* A model card meter's lit pixel pops in (model-picker-card.tsx). Unlit
+   pixels run it too, from 0 to their own 0, so a change of model, which only
+   flips their opacity, never replays it. */
+@keyframes meter-pixel-in {
+	from {
+		opacity: 0;
+		scale: 0.4;
+	}
+}

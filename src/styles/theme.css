@@ -1,0 +1,275 @@
+/* Utility-generating tokens. Theme-switching colours live in tokens.css
+   (:root and .dark) and are mapped here with `inline`, so a utility reads
+   the live variable. Only map a token that is used as a utility; tokens
+   consumed through var() stay in tokens.css alone. */
+@theme inline {
+	--font-sans:
+		"Geist", "Geist Fallback", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+	--font-mono:
+		"Geist Mono", "Geist Mono Fallback", ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+
+	--color-background: var(--background);
+	--color-foreground: var(--foreground);
+	--color-card: var(--card);
+	--color-card-panel: var(--card-panel);
+	--color-card-selected: var(--card-selected);
+	--color-card-foreground: var(--card-foreground);
+	--color-popover: var(--popover);
+	--color-popover-foreground: var(--popover-foreground);
+	--color-popover-edge: var(--popover-edge);
+	--color-card-edge: var(--card-edge);
+	--color-primary: var(--primary);
+	--color-primary-foreground: var(--primary-foreground);
+	--color-secondary: var(--secondary);
+	--color-secondary-foreground: var(--secondary-foreground);
+	--color-muted: var(--muted);
+	--color-muted-foreground: var(--muted-foreground);
+	--color-faint-foreground: var(--faint-foreground);
+	--color-accent: var(--accent);
+	--color-accent-foreground: var(--accent-foreground);
+	--color-destructive: var(--destructive);
+	--color-destructive-foreground: var(--destructive-foreground);
+	--color-border: var(--border);
+	--color-input: var(--input);
+	--color-ring: var(--ring);
+	--color-focus-ring: var(--focus-ring);
+	--color-state-hover: var(--state-hover);
+	--color-state-press: var(--state-press);
+	--color-state-selected: var(--state-selected);
+	--color-state-highlight: var(--state-highlight);
+
+	--color-tray: var(--tray);
+	--color-thread-floor: var(--thread-floor);
+	--color-panel-hairline: var(--panel-hairline);
+
+	--color-brand: var(--brand);
+	--color-brand-foreground: var(--brand-foreground);
+	--color-brand-solid: var(--brand-solid);
+	/* Ink on a light, theme-stable fill (profile project tiles on the chart
+	   hues): the brand kit's key black in both themes. */
+	--color-key-black: var(--key-black);
+	--color-selection: var(--selection);
+
+	/* The neutral "on" ink for controls (switch, radio, slider, progress). */
+	--color-primary-key: var(--primary-key);
+	--color-primary-key-foreground: var(--primary-key-foreground);
+	--color-tag-accent: var(--tag-accent);
+	--color-tick: var(--tick);
+	--color-hairline: var(--hairline);
+	--color-chip-edge: var(--chip-edge);
+	--color-chip-hover: var(--chip-hover);
+	--color-chip-down: var(--chip-down);
+	--color-chip-checked: var(--chip-checked);
+	--color-control: var(--control);
+	--color-segment-track: var(--segment-track);
+	--color-groove: var(--groove);
+	--color-control-edge: var(--control-edge);
+	--color-switch-track: var(--switch-track);
+	--color-switch-thumb: var(--switch-thumb);
+	--color-label: var(--label);
+	--color-placeholder: var(--placeholder);
+
+	--color-status-running: var(--status-running);
+	--color-status-blocked: var(--status-blocked);
+	--color-status-ready: var(--status-ready);
+	--color-status-failed: var(--status-failed);
+	--color-status-archived: var(--status-archived);
+	--color-status-waiting: var(--status-waiting);
+	--color-status-closed: var(--status-closed);
+	--color-status-merged: var(--status-merged);
+	--color-status-progress: var(--status-progress);
+	--color-status-attention: var(--status-attention);
+	--color-status-running-ink: var(--status-running-ink);
+	--color-status-ready-ink: var(--status-ready-ink);
+	--color-status-waiting-ink: var(--status-waiting-ink);
+	--color-status-failed-ink: var(--status-failed-ink);
+	--color-status-archived-ink: var(--status-archived-ink);
+	--color-status-blocked-ink: var(--status-blocked-ink);
+	--color-status-closed-ink: var(--status-closed-ink);
+	--color-status-merged-ink: var(--status-merged-ink);
+	--color-diff-added: var(--diff-added);
+	--color-diff-removed: var(--diff-removed);
+	--color-diff-added-ink: var(--diff-added-ink);
+	--color-diff-removed-ink: var(--diff-removed-ink);
+	--color-orb-running: var(--orb-running);
+	--color-orb-done: var(--orb-done);
+	--color-orb-failed: var(--orb-failed);
+	--color-orb-queued: var(--orb-queued);
+	--color-orb-failed-ink: var(--orb-failed-ink);
+	--color-orb-running-ink: var(--orb-running-ink);
+
+	--color-inset: var(--inset);
+	--color-segment-thumb: var(--segment-thumb);
+	--color-info: var(--info);
+	--color-info-ink: var(--info-ink);
+	--color-destructive-ink: var(--destructive-ink);
+
+	--color-chart-1: var(--chart-1);
+	--color-chart-2: var(--chart-2);
+	--color-chart-3: var(--chart-3);
+	--color-chart-4: var(--chart-4);
+	--color-chart-5: var(--chart-5);
+	--color-chart-grid: var(--chart-grid);
+	--color-chart-empty: var(--chart-empty);
+	--color-profile-heat-0: var(--profile-heat-0);
+	--color-profile-heat-1: var(--profile-heat-1);
+	--color-profile-heat-2: var(--profile-heat-2);
+	--color-profile-heat-3: var(--profile-heat-3);
+	--color-profile-heat-4: var(--profile-heat-4);
+
+	--color-sidebar: var(--sidebar);
+	--color-sidebar-foreground: var(--sidebar-foreground);
+	--color-sidebar-primary: var(--sidebar-primary);
+	--color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+	--color-sidebar-accent: var(--sidebar-accent);
+	--color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+	--color-sidebar-border: var(--sidebar-border);
+	--color-sidebar-ring: var(--sidebar-ring);
+
+	--radius-xs: var(--corner-radius-xs);
+	--radius-sm: var(--corner-radius-sm);
+	--radius-md: var(--corner-radius-md);
+	--radius-lg: var(--radius);
+	--radius-control-sm: var(--corner-radius-control-sm);
+	--radius-control-lg: var(--corner-radius-control-lg);
+	--radius-track-touch: var(--corner-radius-track-touch);
+	--radius-xl: var(--corner-radius-xl);
+	--radius-2xl: var(--corner-radius-2xl);
+	--radius-3xl: var(--corner-radius-3xl);
+	--radius-4xl: var(--corner-radius-4xl);
+
+	/* Spacing/sizing scale anchored in px (Tailwind's standard 4px step),
+     decoupled from the 13px root font size so `gap-2`/`p-2`/`size-4`/`h-8`
+     resolve to their nominal 8/8/16/32px instead of 0.8125×. */
+	--spacing: 4px;
+
+	/* Spacing roles: the semantic tier over the 4px scale, one per inset
+	   that recurs across primitives. Each names today's value, so adopting
+	   a role never moves a pixel; retune the role, not its call sites.
+	   Utilities: px-field-inline, py-field-block, gap-toolbar,
+	   py-toolbar-inset / p-toolbar-inset, px-page-gutter and
+	   max-md:px-page-gutter-phone (docs/design/tokens.md). */
+	/* Text inset from a field's edge: Input, Textarea, SelectTrigger,
+	   the sheet dialog's field (13px). */
+	--spacing-field-inline: calc(var(--spacing) * 3.25);
+	/* Block inset of a multi-line field (Textarea, 9px). */
+	--spacing-field-block: calc(var(--spacing) * 2.25);
+	/* Gap between the keys of an action row: section header actions, card
+	   row actions, the danger zone, dialog footers (8px). */
+	--spacing-toolbar: calc(var(--spacing) * 2);
+	/* From a container's edge to the keys or chips inside it: InputGroup's
+	   block inset, the lg and touch segmented tracks (4px). */
+	--spacing-toolbar-inset: calc(var(--spacing) * 1);
+	/* A page's side gutter on desktop (24px) and on phones (16px, below md). */
+	--spacing-page-gutter: calc(var(--spacing) * 6);
+	--spacing-page-gutter-phone: calc(var(--spacing) * 4);
+	/* Uppercase labels (group and column heads, mono micro tags): the one
+	   caps tracking, as tracking-caps (docs/design/typography.md). */
+	--tracking-caps: 0.04em;
+}
+
+/* Motion curves, registered so their ease-* utilities exist and every
+   un-eased transition picks up a decisive ease-out (Tailwind's default is an
+   in-out that lags the click). `static` keeps the variables emitted for
+   inline-style and var() users. Durations and scales are plain :root
+   properties (tokens.css). */
+@theme static {
+	--default-transition-duration: 150ms;
+	--default-transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+	--ease-out: cubic-bezier(0.16, 1, 0.3, 1); /* enter, hover, exit */
+	--ease-in-out: cubic-bezier(0.65, 0, 0.35, 1); /* on-screen move with no enter */
+	--ease-settle: cubic-bezier(0.32, 0.72, 0, 1); /* sheets, thumbs, indicators, switches */
+	--ease-swap: cubic-bezier(0.2, 0, 0, 1); /* icon and indicator cross-fades */
+	--ease-entrance: cubic-bezier(0.22, 1, 0.36, 1); /* staged entrances: feed rows, chips, the landing hero */
+}
+
+/* Keyframes for the vendored scroll-fade and shimmer utilities
+   (utilities.css). Inside @theme they are emitted only when used. */
+@theme inline {
+	@keyframes scroll-fade-reveal-t {
+		from {
+			--scroll-fade-t: 0px;
+		}
+		to {
+			--scroll-fade-t: var(
+				--_scroll-fade-size-t,
+				var(--scroll-fade-size, min(12%, calc(var(--spacing) * 10)))
+			);
+		}
+	}
+	@keyframes scroll-fade-reveal-b {
+		from {
+			--scroll-fade-b: var(
+				--_scroll-fade-size-b,
+				var(--scroll-fade-size, min(12%, calc(var(--spacing) * 10)))
+			);
+		}
+		to {
+			--scroll-fade-b: 0px;
+		}
+	}
+	@keyframes scroll-fade-reveal-s {
+		from {
+			--scroll-fade-s: 0px;
+		}
+		to {
+			--scroll-fade-s: var(
+				--_scroll-fade-size-s,
+				var(--scroll-fade-size, min(12%, calc(var(--spacing) * 10)))
+			);
+		}
+	}
+	@keyframes scroll-fade-reveal-e {
+		from {
+			--scroll-fade-e: var(
+				--_scroll-fade-size-e,
+				var(--scroll-fade-size, min(12%, calc(var(--spacing) * 10)))
+			);
+		}
+		to {
+			--scroll-fade-e: 0px;
+		}
+	}
+}
+
+@theme inline {
+	@keyframes tw-shimmer {
+		from {
+			background-position: 100% 0;
+		}
+		to {
+			background-position: 0 0;
+		}
+	}
+}
+
+/* Layout geometry (docs/design/principles.md, "Layout tokens"): the page
+   anatomy's fixed heights and widths, read as h-(--header-height),
+   w-(--panel-side-width) and so on. Heights and widths are component
+   geometry, not spacing rhythm. Media pages are fluid; reading pages
+   (settings, forms) cap at --content-reading. There is no third width. */
+:root {
+	/* PageHeader: every page, both breakpoints (h-12). */
+	--header-height: 48px;
+	/* PageToolbar, the optional view toolbar under the header (h-10). */
+	--toolbar-height: 40px;
+	/* The player's single control bar (h-11). */
+	--control-bar-height: 44px;
+	/* The player's single timeline, markers included (h-8). */
+	--timeline-height: 32px;
+	/* The video page's right panel: 360px, 400px from 1440px. */
+	--panel-side-width: 360px;
+	/* The one reading width: settings, developer pages, forms. */
+	--content-reading: 768px;
+	/* The settings section rail. */
+	--settings-rail-width: 200px;
+	/* The app sidebar, and its glyph-only rail. */
+	--sidebar-width: 248px;
+	--sidebar-rail-width: 47px;
+}
+
+@media (min-width: 1440px) {
+	:root {
+		--panel-side-width: 400px;
+	}
+}

@@ -1,0 +1,109 @@
+{
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	"name": "kinema",
+	"main": "./worker/index.ts",
+	"compatibility_date": "2026-12-01",
+	// Deployment-neutral: no hostnames, account ids or placement. A deployment's
+	// own settings (routes, the D1 database_id, placement, vars such as
+	// API_ORIGIN) go in wrangler.deploy.jsonc (git-ignored; start from
+	// wrangler.deploy.example.jsonc), which vite.config.ts merges into the build
+	// output that `wrangler deploy` uses. See docs/deploy.md.
+	"compatibility_flags": ["nodejs_compat"],
+	"upload_source_maps": true,
+	// workers.dev serves the video provider's webhook (/webhooks/mux) without an
+	// Access bypass. Everything under /api there fails closed: no Access JWT
+	// means 401, and the dev bypass is compiled out.
+	"workers_dev": true,
+	// No per-version preview URLs: they would expose the Worker on extra hostnames.
+	"preview_urls": false,
+	"observability": { "enabled": true },
+	// Non-secret settings (.env.example lists every var and secret). Override per
+	// deployment in wrangler.deploy.jsonc, locally in .env.local.
+	"vars": {
+		// The video backend (worker/video/select.ts).
+		"VIDEO_PROVIDER": "mux",
+		// The team created when the database is empty (worker/bootstrap.ts).
+		"DEFAULT_TEAM_NAME": "Kinema",
+		"DEFAULT_TEAM_SLUG": "kinema"
+	},
+	// Per-API-key request limit (worker/auth). The key's own limit, if lower, is applied on top.
+	"ratelimits": [
+		{ "name": "API_KEY_LIMITER", "namespace_id": "1001", "simple": { "limit": 600, "period": 60 } }
+	],
+	// Outgoing webhook deliveries (worker/events). Retries with backoff; dead letters are kept.
+	"queues": {
+		"producers": [
+			{ "binding": "WEBHOOK_QUEUE", "queue": "kinema-webhooks" },
+			// Media index jobs (worker/media/index): shots, frames, transcript embeddings.
+			{ "binding": "INDEX_QUEUE", "queue": "kinema-index" }
+		],
+		"consumers": [
+			{
+				"queue": "kinema-webhooks",
+				"max_batch_size": 6,
+				"max_batch_timeout": 2,
+				"max_retries": 30,
+				"dead_letter_queue": "kinema-webhooks-dlq"
+			},
+			{
+				"queue": "kinema-index",
+				"max_batch_size": 1,
+				"max_batch_timeout": 5,
+				"max_retries": 10,
+				"max_concurrency": 4,
+				"dead_letter_queue": "kinema-index-dlq"
+			}
+		]
+	},
+	// Media index (worker/media/index): Workers AI embeddings (always remote, also
+	// in local dev) into Vectorize. Vectorize has no local simulator, so local dev
+	// uses the real index too, namespaced by the local team's id. Tests mock both.
+	"ai": { "binding": "AI", "remote": true },
+	"vectorize": [{ "binding": "MEDIA_INDEX", "index_name": "kinema-media", "remote": true }],
+	"assets": {
+		"not_found_handling": "single-page-application",
+		"run_worker_first": ["/api/*", "/auth/*", "/webhooks/*", "/mcp", "/openapi.json", "/llms.txt", "/docs.md"]
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "kinema",
+			"migrations_dir": "migrations"
+		}
+	],
+	"r2_buckets": [{ "binding": "BUCKET", "bucket_name": "kinema" }],
+	"durable_objects": {
+		"bindings": [
+			{ "name": "VIDEO_ROOM", "class_name": "VideoRoom" },
+			{ "name": "TEAM_ROOM", "class_name": "TeamRoom" },
+			// Quality checks: one Durable Object with a container per run (worker/qc/container.ts).
+			{ "name": "QC_CONTAINER", "class_name": "QcContainer" }
+		]
+	},
+	"migrations": [
+		{ "tag": "v1", "new_sqlite_classes": ["VideoRoom", "TeamRoom"] },
+		{ "tag": "v2-qc", "new_sqlite_classes": ["QcContainer"] }
+	],
+	// Quality checks (worker/qc): ffmpeg + a tiny HTTP server (qc-runner/), one
+	// container per run, built from the repo root so it can copy shared/qc.ts.
+	// standard-4 = 4 vCPU, 12 GiB, 20 GB disk; the file is streamed, not stored.
+	"containers": [
+		{
+			"class_name": "QcContainer",
+			"image": "./qc-runner/Dockerfile",
+			"image_build_context": ".",
+			"instance_type": "standard-4",
+			"max_instances": 10
+		}
+	],
+	// Local dev and tests neither build nor start containers (no Docker needed).
+	// Locally, QC runs only when QC_RUNNER_URL points at a qc-runner (see qc-runner/Dockerfile).
+	"dev": { "enable_containers": false },
+	"triggers": {
+		// Hourly: reclaim stale uploads and abort orphaned multipart uploads.
+		// Every 5 minutes: reconcile Mux assets still processing (webhook is primary).
+		"crons": ["0 * * * *", "*/5 * * * *"]
+	}
+	// Secrets: set with `wrangler secret put`, read locally from .env.local.
+	// .env.example lists them.
+}

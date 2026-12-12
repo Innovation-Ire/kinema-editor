@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 112" width="960" height="224" role="img" aria-labelledby="title">
+  <title id="title">Kinema</title>
+  <defs>
+    <linearGradient id="sunset" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="478" y2="0">
+      <stop stop-color="#ff3543"/>
+      <stop offset="0.48" stop-color="#ff511e"/>
+      <stop offset="1" stop-color="#ff9424"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(27 3) skewX(-12)" stroke="#fff" stroke-width="2.6" fill="url(#sunset)" fill-rule="evenodd">
+    <path d="M0 0H27V41L49 0H79L48 52L79 106H47L27 65V106H0Z"/>
+    <path d="M84 0H111V106H84Z"/>
+    <path d="M120 106V0H146L169 49V0H195V106H169L146 57V106Z"/>
+    <path d="M218 0H271V24H231V41H265V64H231V82H271V106H218L204 92V14Z"/>
+    <path d="M280 106V0H310L329 42L348 0H378V106H352V49L334 86H324L306 49V106Z"/>
+    <path d="M386 106L404 0H450L469 106H441L439 88H416L414 106ZM419 66H436L428 21H426Z"/>
+  </g>
+</svg>

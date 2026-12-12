@@ -1,0 +1,29 @@
+/* Print the contact sheet alone: the shell, header and toolbar drop out,
+   and the tiles lay out four across with their timecodes and tags. */
+@media print {
+	body * {
+		visibility: hidden;
+	}
+
+	[data-contact-sheet],
+	[data-contact-sheet] * {
+		visibility: visible;
+	}
+
+	[data-contact-sheet] {
+		position: absolute;
+		inset: 0;
+	}
+
+	[data-contact-sheet] [data-media-list] {
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+	}
+
+	[data-contact-sheet] [data-media-item] {
+		break-inside: avoid;
+	}
+
+	[data-contact-sheet] [data-media-secondary] {
+		display: none;
+	}
+}

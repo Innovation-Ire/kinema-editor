@@ -1,0 +1,22 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+/* The design system. The
+   corner tokens and superellipse corners are inlined from
+   the shared corner rules in ./styles/ui-corners.css. */
+@import "./styles/ui-corners.css";
+@import "./styles/fonts.css";
+@import "./styles/tokens.css";
+@import "./styles/theme.css";
+@import "./styles/utilities.css";
+@import "./styles/base.css";
+@import "./styles/components.css";
+@import "./styles/keyframes.css";
+@import "./styles/global.css";
+@import "./styles/scrollbars.css";
+@import "./styles/motion.css";
+
+@plugin "@tailwindcss/typography";
+@custom-variant dark (&:is(.dark *));
+/* The high contrast palette (.dark.contrast, styles/tokens.css): edges that
+   dark themes leave to fill, it draws. */
+@custom-variant contrast (&:is(.contrast *));

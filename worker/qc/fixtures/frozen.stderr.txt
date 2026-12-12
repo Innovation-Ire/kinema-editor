@@ -1,0 +1,383 @@
+Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'frozen.mp4':
+  Metadata:
+    major_brand     : isom
+    minor_version   : 512
+    compatible_brands: isomiso2avc1mp41
+    encoder         : Lavf63.16.100
+  Duration: 00:00:07.00, start: 0.000000, bitrate: 659 kb/s
+  Stream #0:0[0x1](und): Video: h264 (High) (avc1 / 0x31637661), yuv420p(tv, bt709/unknown/unknown, progressive), 640x360 [SAR 1:1 DAR 16:9], 460 kb/s, 24 fps, 24 tbr, 12288 tbn (default)
+    Metadata:
+      handler_name    : VideoHandler
+      encoder         : Lavc63.24.100 libx264
+  Stream #0:1[0x2](und): Audio: aac (LC) (mp4a / 0x6134706D), 48000 Hz, stereo, fltp, 190 kb/s (default)
+    Metadata:
+      handler_name    : SoundHandler
+Stream mapping:
+  Stream #0:0 (h264) -> scale:default
+  Stream #0:1 (aac) -> ebur128:default
+  metadata:default -> Stream #0:0 (wrapped_avframe)
+  ebur128:out0 -> Stream #0:1 (pcm_s16le)
+[Parsed_metadata_5 @ 0x753d026f40] frame:0    pts:0       pts_time:0
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.015
+Output #0, null, to 'pipe:':
+  Metadata:
+    encoder         : Lavf63.16.100
+  Stream #0:0: Video: wrapped_avframe, yuv420p(tv, bt709/unknown/unknown, progressive), 480x270 [SAR 1:1 DAR 16:9], q=2-31, 200 kb/s, 24 fps, 24 tbn
+    Metadata:
+      encoder         : Lavc63.24.100 wrapped_avframe
+  Stream #0:1: Audio: pcm_s16le, 48000 Hz, stereo, s16, 1536 kb/s
+    Metadata:
+      encoder         : Lavc63.24.100 pcm_s16le
+[Parsed_metadata_5 @ 0x753d026f40] frame:1    pts:512     pts_time:0.0416667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.08
+[Parsed_metadata_5 @ 0x753d026f40] frame:2    pts:1024    pts_time:0.0833333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.186
+[Parsed_metadata_5 @ 0x753d026f40] frame:3    pts:1536    pts_time:0.125
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.23
+[Parsed_metadata_5 @ 0x753d026f40] frame:4    pts:2048    pts_time:0.166667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.224
+[Parsed_metadata_5 @ 0x753d026f40] frame:5    pts:2560    pts_time:0.208333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.223
+[Parsed_metadata_5 @ 0x753d026f40] frame:6    pts:3072    pts_time:0.25
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.189
+[Parsed_metadata_5 @ 0x753d026f40] frame:7    pts:3584    pts_time:0.291667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.179
+[Parsed_metadata_5 @ 0x753d026f40] frame:8    pts:4096    pts_time:0.333333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.16
+[Parsed_metadata_5 @ 0x753d026f40] frame:9    pts:4608    pts_time:0.375
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.164
+[Parsed_metadata_5 @ 0x753d026f40] frame:10   pts:5120    pts_time:0.416667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.185
+[Parsed_metadata_5 @ 0x753d026f40] frame:11   pts:5632    pts_time:0.458333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.188
+[Parsed_metadata_5 @ 0x753d026f40] frame:12   pts:6144    pts_time:0.5
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.178
+[Parsed_metadata_5 @ 0x753d026f40] frame:13   pts:6656    pts_time:0.541667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.234
+[Parsed_metadata_5 @ 0x753d026f40] frame:14   pts:7168    pts_time:0.583333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.271
+[Parsed_metadata_5 @ 0x753d026f40] frame:15   pts:7680    pts_time:0.625
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.235
+[Parsed_metadata_5 @ 0x753d026f40] frame:16   pts:8192    pts_time:0.666667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.245
+[Parsed_metadata_5 @ 0x753d026f40] frame:17   pts:8704    pts_time:0.708333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.234
+[Parsed_metadata_5 @ 0x753d026f40] frame:18   pts:9216    pts_time:0.75
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.293
+[Parsed_metadata_5 @ 0x753d026f40] frame:19   pts:9728    pts_time:0.791667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.294
+[Parsed_metadata_5 @ 0x753d026f40] frame:20   pts:10240   pts_time:0.833333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.318
+[Parsed_metadata_5 @ 0x753d026f40] frame:21   pts:10752   pts_time:0.875
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.32
+[Parsed_metadata_5 @ 0x753d026f40] frame:22   pts:11264   pts_time:0.916667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.299
+[Parsed_metadata_5 @ 0x753d026f40] frame:23   pts:11776   pts_time:0.958333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.339
+[Parsed_metadata_5 @ 0x753d026f40] frame:24   pts:12288   pts_time:1
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.406
+[Parsed_metadata_5 @ 0x753d026f40] frame:25   pts:12800   pts_time:1.041667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.351
+[Parsed_metadata_5 @ 0x753d026f40] frame:26   pts:13312   pts_time:1.083333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.307
+[Parsed_metadata_5 @ 0x753d026f40] frame:27   pts:13824   pts_time:1.125
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.245
+[Parsed_metadata_5 @ 0x753d026f40] frame:28   pts:14336   pts_time:1.166667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.206
+[Parsed_metadata_5 @ 0x753d026f40] frame:29   pts:14848   pts_time:1.208333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.177
+[Parsed_metadata_5 @ 0x753d026f40] frame:30   pts:15360   pts_time:1.25
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.115
+[Parsed_metadata_5 @ 0x753d026f40] frame:31   pts:15872   pts_time:1.291667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.062
+[Parsed_metadata_5 @ 0x753d026f40] frame:32   pts:16384   pts_time:1.333333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.031
+[Parsed_metadata_5 @ 0x753d026f40] frame:33   pts:16896   pts_time:1.375
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.014
+[Parsed_metadata_5 @ 0x753d026f40] frame:34   pts:17408   pts_time:1.416667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=124.982
+[Parsed_metadata_5 @ 0x753d026f40] frame:35   pts:17920   pts_time:1.458333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=124.908
+[Parsed_metadata_5 @ 0x753d026f40] frame:36   pts:18432   pts_time:1.5
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=124.895
+[Parsed_metadata_5 @ 0x753d026f40] frame:37   pts:18944   pts_time:1.541667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=124.942
+[Parsed_metadata_5 @ 0x753d026f40] frame:38   pts:19456   pts_time:1.583333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.023
+[Parsed_metadata_5 @ 0x753d026f40] frame:39   pts:19968   pts_time:1.625
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.041
+[Parsed_metadata_5 @ 0x753d026f40] frame:40   pts:20480   pts_time:1.666667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.095
+[Parsed_metadata_5 @ 0x753d026f40] frame:41   pts:20992   pts_time:1.708333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.116
+[Parsed_metadata_5 @ 0x753d026f40] frame:42   pts:21504   pts_time:1.75
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.186
+[Parsed_metadata_5 @ 0x753d026f40] frame:43   pts:22016   pts_time:1.791667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.23
+[Parsed_metadata_5 @ 0x753d026f40] frame:44   pts:22528   pts_time:1.833333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.222
+[Parsed_metadata_5 @ 0x753d026f40] frame:45   pts:23040   pts_time:1.875
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.253
+[Parsed_metadata_5 @ 0x753d026f40] frame:46   pts:23552   pts_time:1.916667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.278
+[Parsed_metadata_5 @ 0x753d026f40] frame:47   pts:24064   pts_time:1.958333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.316
+[Parsed_metadata_5 @ 0x753d026f40] frame:48   pts:24576   pts_time:2
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.393
+[Parsed_metadata_5 @ 0x753d026f40] frame:49   pts:25088   pts_time:2.041667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.392
+[Parsed_metadata_5 @ 0x753d026f40] frame:50   pts:25600   pts_time:2.083333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.394
+[Parsed_metadata_5 @ 0x753d026f40] frame:51   pts:26112   pts_time:2.125
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.393
+[Parsed_metadata_5 @ 0x753d026f40] frame:52   pts:26624   pts_time:2.166667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.393
+[Parsed_metadata_5 @ 0x753d026f40] frame:53   pts:27136   pts_time:2.208333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.392
+[Parsed_metadata_5 @ 0x753d026f40] frame:54   pts:27648   pts_time:2.25
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.392
+[Parsed_metadata_5 @ 0x753d026f40] frame:55   pts:28160   pts_time:2.291667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.392
+[Parsed_metadata_5 @ 0x753d026f40] frame:56   pts:28672   pts_time:2.333333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.392
+[Parsed_metadata_5 @ 0x753d026f40] frame:57   pts:29184   pts_time:2.375
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:58   pts:29696   pts_time:2.416667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.393
+[Parsed_metadata_5 @ 0x753d026f40] frame:59   pts:30208   pts_time:2.458333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.392
+[Parsed_metadata_5 @ 0x753d026f40] frame:60   pts:30720   pts_time:2.5
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.393
+[Parsed_metadata_5 @ 0x753d026f40] frame:61   pts:31232   pts_time:2.541667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:62   pts:31744   pts_time:2.583333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:63   pts:32256   pts_time:2.625
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:64   pts:32768   pts_time:2.666667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:65   pts:33280   pts_time:2.708333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:66   pts:33792   pts_time:2.75
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:67   pts:34304   pts_time:2.791667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:68   pts:34816   pts_time:2.833333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:69   pts:35328   pts_time:2.875
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:70   pts:35840   pts_time:2.916667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:71   pts:36352   pts_time:2.958333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:72   pts:36864   pts_time:3
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:73   pts:37376   pts_time:3.041667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:74   pts:37888   pts_time:3.083333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:75   pts:38400   pts_time:3.125
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:76   pts:38912   pts_time:3.166667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:77   pts:39424   pts_time:3.208333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:78   pts:39936   pts_time:3.25
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:79   pts:40448   pts_time:3.291667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:80   pts:40960   pts_time:3.333333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:81   pts:41472   pts_time:3.375
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:82   pts:41984   pts_time:3.416667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:83   pts:42496   pts_time:3.458333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:84   pts:43008   pts_time:3.5
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:85   pts:43520   pts_time:3.541667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:86   pts:44032   pts_time:3.583333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:87   pts:44544   pts_time:3.625
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:88   pts:45056   pts_time:3.666667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:89   pts:45568   pts_time:3.708333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:90   pts:46080   pts_time:3.75
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:91   pts:46592   pts_time:3.791667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:92   pts:47104   pts_time:3.833333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:93   pts:47616   pts_time:3.875
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:94   pts:48128   pts_time:3.916667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:95   pts:48640   pts_time:3.958333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_freezedetect_3 @ 0x753d026dc0] lavfi.freezedetect.freeze_start: 2
+[Parsed_metadata_5 @ 0x753d026f40] frame:96   pts:49152   pts_time:4
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:97   pts:49664   pts_time:4.041667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:98   pts:50176   pts_time:4.083333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:99   pts:50688   pts_time:4.125
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:100  pts:51200   pts_time:4.166667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:101  pts:51712   pts_time:4.208333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:102  pts:52224   pts_time:4.25
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:103  pts:52736   pts_time:4.291667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:104  pts:53248   pts_time:4.333333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:105  pts:53760   pts_time:4.375
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:106  pts:54272   pts_time:4.416667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:107  pts:54784   pts_time:4.458333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:108  pts:55296   pts_time:4.5
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:109  pts:55808   pts_time:4.541667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:110  pts:56320   pts_time:4.583333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:111  pts:56832   pts_time:4.625
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:112  pts:57344   pts_time:4.666667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:113  pts:57856   pts_time:4.708333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:114  pts:58368   pts_time:4.75
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:115  pts:58880   pts_time:4.791667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:116  pts:59392   pts_time:4.833333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:117  pts:59904   pts_time:4.875
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:118  pts:60416   pts_time:4.916667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_metadata_5 @ 0x753d026f40] frame:119  pts:60928   pts_time:4.958333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.391
+[Parsed_freezedetect_3 @ 0x753d026dc0] lavfi.freezedetect.freeze_duration: 3
+[Parsed_freezedetect_3 @ 0x753d026dc0] lavfi.freezedetect.freeze_end: 5
+[Parsed_metadata_5 @ 0x753d026f40] frame:120  pts:61440   pts_time:5
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.302
+[Parsed_metadata_5 @ 0x753d026f40] frame:121  pts:61952   pts_time:5.041667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.292
+[Parsed_metadata_5 @ 0x753d026f40] frame:122  pts:62464   pts_time:5.083333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.248
+[Parsed_metadata_5 @ 0x753d026f40] frame:123  pts:62976   pts_time:5.125
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.314
+[Parsed_metadata_5 @ 0x753d026f40] frame:124  pts:63488   pts_time:5.166667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.309
+[Parsed_metadata_5 @ 0x753d026f40] frame:125  pts:64000   pts_time:5.208333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.271
+[Parsed_metadata_5 @ 0x753d026f40] frame:126  pts:64512   pts_time:5.25
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.236
+[Parsed_metadata_5 @ 0x753d026f40] frame:127  pts:65024   pts_time:5.291667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.194
+[Parsed_metadata_5 @ 0x753d026f40] frame:128  pts:65536   pts_time:5.333333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.142
+[Parsed_metadata_5 @ 0x753d026f40] frame:129  pts:66048   pts_time:5.375
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.089
+[Parsed_metadata_5 @ 0x753d026f40] frame:130  pts:66560   pts_time:5.416667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=124.982
+[Parsed_metadata_5 @ 0x753d026f40] frame:131  pts:67072   pts_time:5.458333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=124.924
+[Parsed_metadata_5 @ 0x753d026f40] frame:132  pts:67584   pts_time:5.5
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=124.817
+[Parsed_metadata_5 @ 0x753d026f40] frame:133  pts:68096   pts_time:5.541667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=124.798
+[Parsed_metadata_5 @ 0x753d026f40] frame:134  pts:68608   pts_time:5.583333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=124.817
+[Parsed_metadata_5 @ 0x753d026f40] frame:135  pts:69120   pts_time:5.625
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=124.788
+[Parsed_metadata_5 @ 0x753d026f40] frame:136  pts:69632   pts_time:5.666667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=124.722
+[Parsed_metadata_5 @ 0x753d026f40] frame:137  pts:70144   pts_time:5.708333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=124.761
+[Parsed_metadata_5 @ 0x753d026f40] frame:138  pts:70656   pts_time:5.75
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=124.793
+[Parsed_metadata_5 @ 0x753d026f40] frame:139  pts:71168   pts_time:5.791667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=124.837
+[Parsed_metadata_5 @ 0x753d026f40] frame:140  pts:71680   pts_time:5.833333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=124.883
+[Parsed_metadata_5 @ 0x753d026f40] frame:141  pts:72192   pts_time:5.875
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=124.953
+[Parsed_metadata_5 @ 0x753d026f40] frame:142  pts:72704   pts_time:5.916667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.027
+[Parsed_metadata_5 @ 0x753d026f40] frame:143  pts:73216   pts_time:5.958333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.118
+[Parsed_metadata_5 @ 0x753d026f40] frame:144  pts:73728   pts_time:6
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.234
+[Parsed_metadata_5 @ 0x753d026f40] frame:145  pts:74240   pts_time:6.041667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.285
+[Parsed_metadata_5 @ 0x753d026f40] frame:146  pts:74752   pts_time:6.083333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.264
+[Parsed_metadata_5 @ 0x753d026f40] frame:147  pts:75264   pts_time:6.125
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.332
+[Parsed_metadata_5 @ 0x753d026f40] frame:148  pts:75776   pts_time:6.166667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.364
+[Parsed_metadata_5 @ 0x753d026f40] frame:149  pts:76288   pts_time:6.208333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.405
+[Parsed_metadata_5 @ 0x753d026f40] frame:150  pts:76800   pts_time:6.25
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.317
+[Parsed_metadata_5 @ 0x753d026f40] frame:151  pts:77312   pts_time:6.291667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.202
+[Parsed_metadata_5 @ 0x753d026f40] frame:152  pts:77824   pts_time:6.333333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=124.981
+[Parsed_metadata_5 @ 0x753d026f40] frame:153  pts:78336   pts_time:6.375
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=124.773
+[Parsed_metadata_5 @ 0x753d026f40] frame:154  pts:78848   pts_time:6.416667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=124.689
+[Parsed_metadata_5 @ 0x753d026f40] frame:155  pts:79360   pts_time:6.458333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=124.632
+[Parsed_metadata_5 @ 0x753d026f40] frame:156  pts:79872   pts_time:6.5
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=124.597
+[Parsed_metadata_5 @ 0x753d026f40] frame:157  pts:80384   pts_time:6.541667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=124.641
+[Parsed_metadata_5 @ 0x753d026f40] frame:158  pts:80896   pts_time:6.583333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=124.64
+[Parsed_metadata_5 @ 0x753d026f40] frame:159  pts:81408   pts_time:6.625
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=124.629
+[Parsed_metadata_5 @ 0x753d026f40] frame:160  pts:81920   pts_time:6.666667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=124.679
+[Parsed_metadata_5 @ 0x753d026f40] frame:161  pts:82432   pts_time:6.708333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=124.794
+[Parsed_metadata_5 @ 0x753d026f40] frame:162  pts:82944   pts_time:6.75
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=124.855
+[Parsed_metadata_5 @ 0x753d026f40] frame:163  pts:83456   pts_time:6.791667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=124.949
+[Parsed_metadata_5 @ 0x753d026f40] frame:164  pts:83968   pts_time:6.833333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.009
+[Parsed_metadata_5 @ 0x753d026f40] frame:165  pts:84480   pts_time:6.875
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.148
+[Parsed_metadata_5 @ 0x753d026f40] frame:166  pts:84992   pts_time:6.916667
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.242
+[Parsed_metadata_5 @ 0x753d026f40] frame:167  pts:85504   pts_time:6.958333
+[Parsed_metadata_5 @ 0x753d026f40] lavfi.signalstats.YAVG=125.313
+[Parsed_ebur128_6 @ 0x753d027000] Summary:
+
+  Integrated loudness:
+    I:         -40.9 LUFS
+    Threshold: -50.9 LUFS
+
+  Loudness range:
+    LRA:         0.1 LU
+    Threshold: -60.9 LUFS
+    LRA low:   -41.0 LUFS
+    LRA high:  -40.9 LUFS
+
+  True peak:
+    Peak:      -30.6 dBFS
+[out#0/null @ 0x753d0243c0] video:70KiB audio:1312KiB subtitle:0KiB other streams:0KiB global headers:0KiB muxing overhead: unknown
+frame=  168 fps=0.0 q=-0.0 Lsize=N/A time=00:00:07.00 bitrate=N/A speed=10.7x elapsed=0:00:00.65    

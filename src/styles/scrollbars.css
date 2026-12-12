@@ -1,0 +1,28 @@
+/* Scrollbars: quiet, full-width on hover (Linear pattern), in the desktop
+   app too. In the base layer so a surface's own utility wins: the main
+   scroller and settings hide theirs ([scrollbar-width:none]). */
+
+@layer base {
+	* {
+		scrollbar-width: thin;
+		scrollbar-color: color-mix(in oklab, var(--foreground) 18%, transparent) transparent;
+	}
+
+	*::-webkit-scrollbar {
+		width: 4px;
+		height: 4px;
+	}
+
+	*::-webkit-scrollbar-track {
+		background: transparent;
+	}
+
+	*::-webkit-scrollbar-thumb {
+		background: color-mix(in oklab, var(--foreground) 14%, transparent);
+		border-radius: var(--corner-radius-micro);
+	}
+
+	*::-webkit-scrollbar-thumb:hover {
+		background: color-mix(in oklab, var(--foreground) 32%, transparent);
+	}
+}

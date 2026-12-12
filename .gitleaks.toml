@@ -1,0 +1,25 @@
+# gitleaks config (scripts/oss-export.sh scans the public copy with it).
+# Default rules, minus known non-secrets: the documented example secrets in
+# shared/operations (and docs/api.md, generated from them), fake keys in
+# tests, and keyboard-shortcut strings the generic rule mistakes for keys.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Documented example secrets"
+regexes = [
+  '''knm_Ab3dQ8pLujzPdeIgxLdGncfBAepfJBdKhoOOLdKLzdocJisAjIhKtJRlgLKOmxgJ''',
+  '''whsec_n7Qk2VbL9xYc4Rt1mZp8sHf3Wd6Ja0Ue5Go2Ki7Bv4c''',
+]
+
+[[allowlists]]
+description = "Keyboard shortcuts (keys: \"Shift+ArrowLeft\")"
+regexTarget = "line"
+regexes = ['''keys: "(Shift|Alt|Mod|Meta|Control)\+''']
+
+[[allowlists]]
+description = "Test fixtures (fake keys)"
+paths = [
+  '''(^|/)[^/]+\.test\.ts$''',
+  '''^cli/test/fake-server\.ts$''',
+]

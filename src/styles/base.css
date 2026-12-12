@@ -1,0 +1,162 @@
+/* Document defaults. The rem anchor (html font-size) and the type-size
+   inputs live with the type scale in tokens.css. */
+@layer base {
+	html {
+		background-color: var(--background);
+		overscroll-behavior: none;
+		/* Rotating an iPhone inflates text in the new orientation unless the page
+       pins the adjustment; `100%` (rather than `none`) keeps the user's own
+       Settings text size working. */
+		-webkit-text-size-adjust: 100%;
+		text-size-adjust: 100%;
+	}
+
+	body {
+		margin: 0;
+		/* The inherited text default is the regular role, so unclassed text
+       never falls back to the 13px rem anchor. */
+		font-size: var(--type-regular);
+		line-height: var(--type-regular-leading);
+		letter-spacing: var(--type-regular-tracking);
+		background-color: var(--background);
+		overscroll-behavior: none;
+		color: var(--foreground);
+		font-family: var(--font-sans);
+		font-variant-ligatures: contextual common-ligatures;
+		-webkit-font-smoothing: antialiased;
+		-moz-osx-font-smoothing: grayscale;
+		text-rendering: optimizeLegibility;
+	}
+
+	/* Selected text keeps its own ink on a neutral wash, never the brand
+     red or the system blue. */
+	::selection {
+		background-color: var(--selection);
+	}
+
+	@media (pointer: coarse) {
+		/* iOS paints a grey box over any tapped element with a click handler,
+       which lands ~100ms late and fights the app's own :active states. */
+		html {
+			-webkit-tap-highlight-color: transparent;
+		}
+
+		/* Standalone iOS has no browser chrome to absorb an overscroll, so a
+       bounce at the top of a thread drags the whole app down. Fixing the
+       document (not the inner scrollports) removes the rubber band; the shell
+       is already a fixed h-svh column. `position: fixed` stays off `body`: on
+       iOS 26 it turns the body into a viewport-sized clip that truncates the
+       composer. */
+		html,
+		body {
+			overscroll-behavior-y: none;
+		}
+	}
+
+	/* Tabular numerals for timestamps and mono text; elsewhere, Tailwind's
+     tabular-nums. */
+	time,
+	.font-mono {
+		font-variant-numeric: tabular-nums;
+	}
+
+	/* Geist Mono's slashed zero, so 0 and O don't read alike in code, tool
+     targets and the composer chips. */
+	.font-mono,
+	code,
+	pre {
+		font-feature-settings: "zero" on;
+	}
+
+	/* Thinner strokes for stroke-based SVGs inside UI primitives. Phosphor
+     icons fill rather than stroke, and the drawn glyphs set their own
+     stroke width, so this is a no-op for them. */
+	[data-slot] svg {
+		stroke-width: 1.25;
+	}
+}
+
+/* Heading defaults live in the base layer so a font-* utility on a heading
+   wins (unlayered, this rule beat every utility). Tracking comes from the
+   heading's text-<role>, not from the tag. */
+@layer base {
+	h1,
+	h2,
+	h3,
+	h4,
+	h5,
+	h6 {
+		font-weight: 600;
+	}
+}
+
+/* One focus recipe for every keyboard-reachable surface: a crisp neutral
+   ring at a fixed offset. Text-entry controls draw no focus mark (the input
+   rule below); segments inside a clipped track inset the ring
+   with outline-offset: -2px. */
+@layer base {
+	*:focus-visible {
+		outline: 2px solid var(--focus-ring);
+		outline-offset: 2px;
+	}
+	/* A popup panel that takes focus itself (a controlled open, an open by
+     shortcut, a context menu from the keyboard) never wears the ring: focus
+     belongs on the row inside it, and a 2px frame around the whole panel
+     reads as an error state. Listboxes are left alone: a custom one can be
+     the focus target itself. */
+	:is([role="menu"], [role="dialog"], [role="alertdialog"]):focus-visible {
+		outline: none;
+	}
+}
+
+/* ──────────────────────────────────────────────────────────────────────── */
+/* Utility primitives                                                       */
+/* ──────────────────────────────────────────────────────────────────────── */
+
+@layer base {
+	* {
+		@apply border-border;
+	}
+
+	/* Inputs in particular shouldn't carry a ring on focus — too noisy when
+     typing. shadcn's Input/Textarea ship with focus-visible:ring; we strip
+     it, and the field primitives draw no focus edge either (ui/input.tsx). */
+	input:focus-visible,
+	textarea:focus-visible,
+	[contenteditable]:focus-visible {
+		outline: none;
+		/* biome-ignore lint/complexity/noImportantStyles: the reset must beat the ring utilities shadcn fields ship with */
+		--tw-ring-shadow: 0 0 #0000 !important;
+		/* biome-ignore lint/complexity/noImportantStyles: the reset must beat the ring utilities shadcn fields ship with */
+		--tw-ring-offset-shadow: 0 0 #0000 !important;
+	}
+
+	code {
+		font-family: var(--font-mono);
+		font-size: inherit; /* match surrounding text */
+		background: var(--muted);
+		border-radius: var(--corner-radius-xs);
+		padding: calc(var(--spacing) * 0.25) calc(var(--spacing) * 1.25);
+	}
+
+	/* A bare <kbd> (prose, a key label inside a key) draws the same key as
+	   ui/kbd.tsx: no face, a hairline edge, secondary ink. Sized in em, so it scales with the text around it; Kbd's own
+	   utilities set the ladder sizes. */
+	kbd {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-width: 1.6em;
+		height: 1.6em;
+		padding-inline: 0.35em;
+		font-family: var(--font-sans);
+		font-size: var(--type-micro);
+		font-weight: 500;
+		font-variant-numeric: tabular-nums;
+		line-height: normal;
+		color: var(--secondary-foreground);
+		background: transparent;
+		border-radius: var(--corner-radius-xs);
+		box-shadow: var(--shadow-kbd-edge);
+	}
+}

@@ -1,0 +1,30 @@
+// A deployment's own Worker settings, merged over wrangler.jsonc by
+// vite.config.ts when `pnpm build` runs. Copy this file to
+// wrangler.deploy.jsonc (git-ignored) and fill in your values, then:
+//
+//   pnpm build && pnpm exec wrangler deploy
+//
+// Top-level keys replace wrangler.jsonc's, except `vars` (merged) and
+// `d1_databases` (matched by binding). Secrets don't go here: set them with
+// `wrangler secret put` (.env.example lists them).
+{
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	// The web app (behind Cloudflare Access) and the API host (bearer API keys,
+	// the MCP server at /mcp). Both can be the same hostname.
+	"routes": [
+		{ "pattern": "kinema.example.com", "custom_domain": true },
+		{ "pattern": "kinema-api.example.com", "custom_domain": true }
+	],
+	// Optional: pin the D1 database. Without an id, `wrangler deploy` binds the
+	// database named "kinema", creating it if it doesn't exist.
+	// "d1_databases": [{ "binding": "DB", "database_id": "<your D1 database id>" }],
+	// Optional: run the Worker next to the D1 primary, so sequential queries
+	// don't each cross the network from the edge.
+	// "placement": { "mode": "targeted", "region": "<cloud:region near your D1 primary>" },
+	"vars": {
+		// Public origins printed in the agent docs, OpenAPI, MCP, error links and
+		// notification links. Unset, the Worker uses the request's own origin.
+		"API_ORIGIN": "https://kinema-api.example.com",
+		"APP_ORIGIN": "https://kinema.example.com"
+	}
+}

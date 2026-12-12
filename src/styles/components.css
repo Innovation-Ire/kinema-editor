@@ -1,0 +1,332 @@
+@layer components {
+	/* Surface recipes read tokens only, so a recipe that merely re-points
+     colours or shadows needs no .dark block: the tokens flip. The .dark
+     rules below are the genuine dark SHAPES (a different border role or
+     fill). */
+
+	/* No borders: wells, raised keys, chips and fields
+     separate by fill and shadow alone. The recipes keep their ring slots,
+     transparent, so a call site that recolours an edge (an invalid field's
+     destructive edge, a focused field) still can.
+
+     Edges are hairline rings, not sub-pixel borders (see @utility hairline).
+     Each recipe parks its ring in Tailwind's ring slot and its elevation in
+     --tw-shadow, so a shadow-* utility at the call site swaps the elevation
+     and keeps the edge, and ring-* / inset-ring-* recolour the edge.
+     - Raised and floating recipes: an outer ring over a 1px transparent
+       border, so the box keeps the size the 1px border gives it and the
+       inset sheens stay put.
+     - Wells and recesses: an inset ring at the box edge with no border, so
+       the recess shadow still starts right under the line. Forced colors
+       gets a 1px border back (see the media block after the recipes). */
+
+	/* Recessed well: inputs, selects, search, and read-only content wells
+     (tool output, JSON). --control is a step down from the panel in light
+     and a step up in dark (see the token). The ring is the soft --border;
+     editable fields recolour it to --control-edge (3:1) with FIELD_EDGE
+     from ui/input.tsx, so content wells don't gain a hard outline. */
+	.surface-well,
+	/* Same well sitting directly on the page background. */
+		.surface-well-deep {
+		border: 0 solid transparent;
+		background: var(--control);
+		--tw-inset-ring-color: transparent;
+		--tw-inset-ring-shadow: inset 0 0 0 var(--hairline-width) var(--tw-inset-ring-color);
+		--tw-shadow: var(--shadow-well);
+		box-shadow:
+			var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow),
+			var(--tw-ring-shadow), var(--tw-shadow);
+	}
+	/* Raised light key: secondary buttons, thumbs, selected segments. */
+	.surface-chip {
+		border: 1px solid transparent;
+		background: var(--secondary);
+		--tw-ring-color: transparent;
+		--tw-ring-shadow: 0 0 0 var(--hairline-width) var(--tw-ring-color);
+		--tw-shadow: var(--shadow-chip);
+		box-shadow:
+			var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow),
+			var(--tw-ring-shadow), var(--tw-shadow);
+	}
+	.surface-button {
+		border: 1px solid transparent;
+		background: var(--card-selected);
+		box-shadow: var(--key-edge), var(--elevation-1);
+	}
+	/* The primary key: surface-button's geometry (transparent border, flat
+     face) with its elevation matched per face (--shadow-key-primary).
+     Hover retints --key-face. */
+	.surface-button-primary {
+		--key-face: var(--primary-key);
+		border: 1px solid transparent;
+		background: var(--key-face);
+		color: var(--primary-key-foreground);
+		box-shadow: var(--shadow-key-primary);
+	}
+	/* Primary dark chip, with a top-weighted key light (--shadow-chip-dark).
+     The transparent border over the fill draws the same face as a
+     fill-coloured edge. */
+	.surface-chip-dark {
+		border: 1px solid transparent;
+		background: var(--primary);
+		color: var(--primary-foreground);
+		box-shadow: var(--shadow-chip-dark);
+	}
+	/* Destructive chip (admin incident controls): the Button destructive
+     spec, red ink on a 12% red wash, never a filled red key. --destructive-ink
+     clears 4.9:1 on the wash. */
+	.surface-chip-destructive {
+		border: 1px solid transparent;
+		background: color-mix(in oklab, var(--destructive) 12%, transparent);
+		color: var(--destructive-ink);
+	}
+	/* Floating panel: menus, select, popovers, hover cards, context menus.
+     Held up by --elevation-2 (hairline ring + layered ambient), not by its
+     border; the transparent border keeps an edge in forced-colors mode. No
+     backdrop-filter: the face is opaque, so a blur only costs a layer. */
+	.surface-float {
+		border: 1px solid transparent;
+		background: var(--popover);
+		box-shadow: var(--elevation-2);
+	}
+	/* Small raised card: toasts, stat cards, tables (pair with 12px radius). */
+	.surface-card {
+		background: var(--card);
+		box-shadow: var(--shadow-card);
+	}
+	.surface-field {
+		border: 1px solid transparent;
+		background: var(--card);
+		--tw-ring-color: transparent;
+		--tw-ring-shadow: 0 0 0 var(--hairline-width) var(--tw-ring-color);
+		--tw-shadow: 0 3px 3px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.05);
+		box-shadow:
+			var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow),
+			var(--tw-ring-shadow), var(--tw-shadow);
+	}
+	/* Checked control face: the raised key with the --chip-checked fill. */
+	.surface-checked {
+		border: 1px solid transparent;
+		background: var(--chip-checked);
+		--tw-ring-color: transparent;
+		--tw-ring-shadow: 0 0 0 var(--hairline-width) var(--tw-ring-color);
+		--tw-shadow: var(--shadow-chip);
+		box-shadow:
+			var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow),
+			var(--tw-ring-shadow), var(--tw-shadow);
+	}
+	/* Unchecked control face: a pressed-in recess. */
+	.surface-unchecked {
+		border: 0 solid transparent;
+		background: var(--control);
+		--tw-inset-ring-color: var(--control-edge);
+		--tw-inset-ring-shadow: inset 0 0 0 var(--hairline-width) var(--tw-inset-ring-color);
+		--tw-shadow: var(--shadow-unchecked);
+		box-shadow:
+			var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow),
+			var(--tw-ring-shadow), var(--tw-shadow);
+	}
+	/* Active sidebar-row well: the 1px letterpress recess the raised
+     surface-chip row sits in. Dark has no letterpress, so the well
+     disappears and the chip carries it (both tokens are empty in dark). */
+	.surface-item-well {
+		background: var(--item-well);
+		box-shadow: var(--shadow-item-well);
+	}
+
+	/* Raised is lighter: in dark the default key steps up to --accent (31%)
+     so it sits above the --control well (28%) beside it, not below. */
+	.dark .surface-button {
+		background: var(--accent);
+	}
+	/* Dark cards draw their edge in the border ink. */
+	.dark .surface-card {
+		border-color: var(--border);
+	}
+	.dark .surface-field {
+		--tw-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+	}
+	/* Control face for checkbox/radio: the surface-unchecked ↔ surface-checked
+     pair as one class driven by Base UI's data attributes, since Tailwind
+     variants can't toggle component-layer recipes. Both states keep the
+     recess geometry (no border, inset ring), so the fixed-size face never
+     changes size when it checks. */
+	/* The Checkbox / Radio face: flat, with a crisp full-pixel border and no
+     shading in either state. An inner shadow at rest and a drop when checked
+     read as the box sinking then jumping down, so depth never changes; the
+     border, the fill and the tick or dot carry the state. The border is
+     --control-edge, the switch track's ink, so the control's outline clears
+     3:1 on every surface in both themes (WCAG 1.4.11; the old 24% ink edge
+     measured 1.7:1 light, 2.2:1 dark). A checked or indeterminate checkbox
+     fills with the primary key's ink (the radio dot's ink) and drops the
+     edge, so the state reads at a glance, not only from a 10px tick; the
+     glyph draws in currentColor. A radio keeps its face; the dot carries it. */
+	/* Unchecked, the face is the switch's off-track fill with no outline
+     ring; the ring stays in the recipe, transparent, so
+     invalid and forced-colors can still draw an edge. */
+	.checkbox-face {
+		color: var(--foreground);
+		border: 0 solid transparent;
+		background: var(--switch-track);
+		--tw-inset-ring-color: transparent;
+		--tw-inset-ring-shadow: inset 0 0 0 1px var(--tw-inset-ring-color);
+		--tw-shadow: 0 0 #0000;
+		box-shadow:
+			var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow),
+			var(--tw-ring-shadow), var(--tw-shadow);
+	}
+	/* Checkbox and radio hover (ui/checkbox.tsx, ui/radio-group.tsx), as a
+     field's: the border firms 40% toward the ink; the face never changes
+     colour, and nothing shrinks (a toggle changes state, it doesn't fire).
+     Only the controls themselves take it, not the faces painted inside menu
+     rows or drawn as marks (the row or card is the control there).
+     Disabled and read-only faces show none. */
+	:is([data-slot="checkbox"], [data-slot="checkbox-mark"]).checkbox-face:is(
+			[data-checked],
+			[data-indeterminate]
+		):not([data-readonly]),
+	:is([data-slot="dropdown-menu-checkbox-item"], [data-slot="context-menu-checkbox-item"])[data-checked]
+		> .checkbox-face {
+		color: var(--primary-key-foreground);
+		background: var(--primary-key);
+		--tw-inset-ring-color: transparent;
+	}
+	:is([data-slot="checkbox"], [data-slot="radio-group-item"]).checkbox-face {
+		transition:
+			background-color var(--duration-fast) var(--ease-out),
+			box-shadow var(--duration-fast) var(--ease-out);
+	}
+	@media (hover: hover) {
+		:is([data-slot="checkbox"], [data-slot="radio-group-item"]).checkbox-face:not(
+				[data-disabled],
+				[data-readonly],
+				[data-checked][data-slot="checkbox"],
+				[data-indeterminate]
+			):hover {
+			background: color-mix(in oklab, var(--switch-track), var(--foreground) 12%);
+		}
+	}
+
+	/* Switch track and thumb (ui/switch.tsx), driven by Base UI's data
+     attributes like .checkbox-face. Off is the --switch-track fill, on the
+     brand (--brand), both under a white thumb. Hover steps the track one
+     tint toward the ink (off) or the brand 10% toward the ink (on),
+     so it reads as more contrast, never as a new state; 12% keeps the dark
+     thumb at 3:1 on the hovered track. The thumb itself never changes shape
+     on hover or press (a toggle changes state, it doesn't fire). Disabled
+     and read-only switches show no hover. */
+	.switch-track {
+		background: var(--switch-track);
+		transition: background-color var(--duration-base) var(--ease-in-out);
+	}
+	.switch-track[data-checked] {
+		background: var(--brand);
+	}
+	/* One thumb colour in both states (white on the grey off track and on
+     the brand track). Unlike the checkbox and radio, the switch slides: its
+     position is the state, and the slide shows where it went. It moves on
+     the in-out curve, evenly paced across the base clock, with the track
+     colour on the same clock and curve; the front-loaded settle curve put
+     80% of the travel in the first 64ms and read as sped up. */
+	.switch-thumb {
+		background: var(--switch-thumb);
+		transition:
+			translate var(--duration-base) var(--ease-in-out),
+			width var(--duration-base) var(--ease-in-out),
+			margin-inline-start var(--duration-base) var(--ease-in-out);
+	}
+	@media (hover: hover) {
+		.switch-track:not([data-disabled], [data-readonly]):hover {
+			background: color-mix(in oklab, var(--switch-track), var(--foreground) 12%);
+		}
+		.switch-track[data-checked]:not([data-disabled], [data-readonly]):hover {
+			background: color-mix(in oklab, var(--brand), var(--foreground) 10%);
+		}
+	}
+
+	/* Forced colors drops box-shadow: give the borderless recess recipes a
+     real 1px edge back. */
+	@media (forced-colors: active) {
+		.surface-well,
+		.surface-well-deep,
+		.surface-unchecked,
+		.checkbox-face {
+			border-width: 1px;
+		}
+	}
+
+	/* Indeterminate progress fill: a clip-path sweep that fills left → right
+     on loop. */
+	@keyframes progress-sweep {
+		from {
+			clip-path: inset(0 100% 0 0);
+		}
+		to {
+			clip-path: inset(0 0 0 0);
+		}
+	}
+	.progress-indeterminate {
+		animation: progress-sweep 2.4s linear infinite;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.progress-indeterminate {
+			animation: none;
+			/* A partial fill: a whole one would read as finished. */
+			clip-path: inset(0 60% 0 0);
+		}
+	}
+
+	/* Tick-strip countdown: the reveal runs backwards, so a timed strip
+     (auto-dismissing toast) drains right → left as its time runs out. */
+	@keyframes tick-countdown {
+		from {
+			clip-path: inset(0 0 0 0);
+		}
+		to {
+			clip-path: inset(0 100% 0 0);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		/* Hold the strip at full rather than draining: the countdown is
+       decorative, and the toast still dismisses on its own timer. */
+		[data-slot="tick-strip-fill"] {
+			/* biome-ignore lint/complexity/noImportantStyles: reduced motion must stop the tick strip over its keyframe animation */
+			animation: none !important;
+		}
+	}
+
+	/* Command list: a lone result needs no category above it, so a list
+     showing one row (CommandList marks it) drops its heading. */
+	[data-slot="command-list"][data-single] [cmdk-group-heading] {
+		display: none;
+	}
+
+	/* Delayed reveal for every loading indicator: it mounts hidden (still
+     taking its space, out of the accessibility tree) and turns visible
+     after --loading-reveal-delay, so a fast load never flashes it. A
+     visibility transition rather than an animation, so it composes with
+     animate-pulse on the same element. No minimum
+     on-screen time: that would need JS and would hold real content back.
+     Browsers without @starting-style show the indicator at once. */
+	.loading-reveal {
+		transition: visibility 0s linear var(--loading-reveal-delay);
+	}
+	@starting-style {
+		.loading-reveal {
+			visibility: hidden;
+		}
+	}
+	/* The other half of a swap (ui/pending-icon.tsx): the icon a spinner
+     replaces stays visible for the same delay, then hides as the spinner
+     reveals, so the box is never empty and a fast pending state shows no
+     change. Removing the class before the delay ends cancels it. */
+	.loading-conceal {
+		visibility: hidden;
+		transition: visibility 0s linear var(--loading-reveal-delay);
+	}
+	@starting-style {
+		.loading-conceal {
+			visibility: visible;
+		}
+	}
+}

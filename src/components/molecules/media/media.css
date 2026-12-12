@@ -1,0 +1,43 @@
+/* Media molecules. */
+
+/* ProgressLine before bytes move: a 30% segment slides across the 2px
+   track. 1.2s, four slow steps. Under
+   reduced motion it holds still at half strength. */
+@keyframes media-progress-slide {
+	from {
+		translate: -100% 0;
+	}
+	to {
+		translate: 340% 0;
+	}
+}
+
+[data-progress-line="indeterminate"] > [data-progress-fill] {
+	animation: media-progress-slide calc(var(--duration-slow) * 4) linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	[data-progress-line="indeterminate"] > [data-progress-fill] {
+		animation: none;
+		translate: 116% 0;
+		opacity: 0.5;
+	}
+}
+
+/* A folder that files or a moved item would land in (drop-overlay.tsx
+   marks it): folder tiles, sidebar folders and header crumbs alike. The
+   selected wash plus a 2px focus-ring inset, 150ms. */
+[data-drop-over] {
+	background-color: var(--state-selected);
+	outline: 2px solid var(--focus-ring);
+	outline-offset: -2px;
+	transition-property: background-color;
+	transition-duration: var(--duration-fast);
+	transition-timing-function: var(--ease-out);
+}
+
+/* Cards ignore the pointer while their list scrolls (media-grid.tsx,
+   useScrollingFlag), so none takes hover just by passing under it. */
+[data-media-list][data-scrolling] [data-media-cards] > li {
+	pointer-events: none;
+}

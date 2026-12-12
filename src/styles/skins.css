@@ -1,0 +1,487 @@
+/* biome-ignore-all lint/correctness/noUnknownProperty: corner-shape is a new CSS property, gated by @supports */
+/* biome-ignore-all lint/correctness/noUnknownFunction: superellipse() is corner-shape's value, gated by @supports */
+/* Candidate skins: token overrides for the open-source reskin, picked with
+   the dev-only switcher (components/dev/skin-switcher.tsx), which sets
+   <html data-skin> and imports this sheet. Only it imports this sheet, and
+   __root.tsx renders it only in dev, so a production build ships none of it
+   and the current look stays the default.
+
+   Each skin re-points the tokens tokens.css defines (primitive ramps first,
+   then the roles that need more than a new ramp); no new semantic token (skin-local values are
+   prefixed by the skin, plus --playhead).
+   The few rules at the end reach things no token drives yet (the
+   playhead's colour, the mono face, the corner shape). Tally's fonts are
+   registered by the switcher (FontFace), so only a dev build knows them.
+
+   Selectors:
+     :root[data-skin=x]:not(.dark), :root[data-skin=x] .light   light values
+     :root[data-skin=x].dark:not(.contrast), :root[data-skin=x] .dark:not(.contrast)
+                                                                dark values
+     :root[data-skin=x]                                         both modes
+   The light block is scoped :not(.dark) so none of it outlives a switch to
+   dark (it would outrank tokens.css's .dark). High contrast (.dark.contrast)
+   keeps its own ramp under every skin: it is an accessibility mode. A skin
+   overrides the other dark palettes (Midnight, Cocoa…) while it is on. */
+
+/* ─── Grade room ─────────────────────────────────────────────────────────
+   A colour suite: dark first, every grey at zero chroma so nothing tints
+   the footage, and one restrained blue accent (h250) for focus, selection,
+   the playhead and the primary action. The accent has two steps: -solid
+   (L55) carries white text (4.9:1) and fills; -bright (L76) draws rings,
+   the playhead and accent ink on dark. Tighter, Linear-like density. */
+
+:root[data-skin="grade"] {
+	--grade-accent-solid: oklch(55% 0.14 250);
+	--grade-accent-bright: oklch(76% 0.11 250);
+
+	/* Density: the type a notch smaller (14 → 13px body) and the page
+	   anatomy's fixed heights 4px shorter. */
+	--type-scale: 0.93;
+	--header-height: 44px;
+	--toolbar-height: 36px;
+	--control-bar-height: 40px;
+
+	/* Tighter corners: controls 6-8px, cards 10px. */
+	--corner-radius-micro: 2px;
+	--corner-radius-xs: 3px;
+	--corner-radius-sm: 4px;
+	--corner-radius-md: 6px;
+	--corner-radius-lg: 8px;
+	--corner-radius-control-sm: 7px;
+	--corner-radius-control-lg: 9px;
+	--corner-radius-track-touch: 12px;
+	--corner-radius-xl: 10px;
+	--corner-radius-2xl: 14px;
+	--corner-radius-3xl: 20px;
+	--corner-radius-4xl: 28px;
+
+	/* The accent replaces the brand red on controls (switch, caret). */
+	--brand: var(--grade-accent-solid);
+	--brand-foreground: oklch(100% 0 0);
+	--info: var(--grade-accent-solid);
+}
+
+:root[data-skin="grade"]:not(.dark),
+:root[data-skin="grade"] .light {
+	/* The light ramp is already neutral (hex greys, zero chroma); only the
+	   warm key white goes. */
+	--key-white: oklch(97% 0 0);
+	--primary-key: var(--grade-accent-solid);
+	--primary-key-hover: oklch(51% 0.135 250);
+	--primary-key-press: oklch(48% 0.13 250);
+	--primary-key-foreground: oklch(100% 0 0);
+	--focus-ring: var(--grade-accent-solid);
+	--selection: color-mix(in oklab, var(--grade-accent-solid) 22%, transparent);
+	--info-ink: oklch(47% 0.13 250);
+	/* The dark step of the red, so a white label holds 4.7:1 (the
+	   default light red is 4.0:1). */
+	--destructive: var(--hue-red-57);
+	/* The player is a dark island in both modes, so its playhead stays
+	   the bright step. */
+	--playhead: var(--grade-accent-bright);
+}
+
+:root[data-skin="grade"].dark:not(.contrast),
+:root[data-skin="grade"] .dark:not(.contrast) {
+	/* A lifted floor (#141414, not near-black) so the picture isn't framed
+	   by a void, then even steps to the borders and inks. */
+	--gray-d0: oklch(19% 0 0);
+	--gray-d1: oklch(21.5% 0 0);
+	--gray-d2: oklch(23.5% 0 0);
+	--gray-d3: oklch(25.5% 0 0);
+	--gray-d4: oklch(27.5% 0 0);
+	--gray-d5: oklch(30% 0 0);
+	--gray-d6: oklch(33% 0 0);
+	--gray-d7: oklch(38% 0 0);
+	--gray-d8: oklch(43% 0 0);
+	--gray-d9: oklch(63% 0 0);
+	--gray-d10: oklch(70% 0 0);
+	--gray-d11: oklch(77.5% 0 0);
+	--gray-d12: oklch(92.5% 0 0);
+
+	--key-white: oklch(97% 0 0);
+	--primary-key: var(--grade-accent-solid);
+	/* Hover darkens: a lighter face would drop the white label under
+	   4.5:1. */
+	--primary-key-hover: oklch(52% 0.14 250);
+	--primary-key-press: oklch(49% 0.135 250);
+	--primary-key-foreground: oklch(100% 0 0);
+	--shadow-key-primary: inset 0 1px 0 oklch(100% 0 0 / 0.16), 0 1px 2px oklch(0% 0 0 / 0.5);
+	--switch-thumb: oklch(97% 0 0);
+	--focus-ring: var(--grade-accent-bright);
+	--selection: color-mix(in oklab, var(--grade-accent-bright) 30%, transparent);
+	--info-ink: var(--grade-accent-bright);
+	--status-progress: var(--grade-accent-bright);
+	--playhead: var(--grade-accent-bright);
+
+	/* The settings modal on the ramp, as the dark palettes do. */
+	--settings-page: var(--gray-d1);
+	--settings-rail: var(--tray);
+	--settings-rail-hover: var(--gray-d1);
+	--settings-card: var(--gray-d2);
+	--settings-selected: var(--gray-d2);
+	--settings-control: var(--gray-d4);
+	--settings-field: var(--gray-d3);
+	--settings-key-hover: var(--gray-d5);
+	--settings-key-press: var(--gray-d2);
+	--settings-segment-thumb: var(--gray-d3);
+	--settings-foreground: var(--gray-d12);
+	--settings-muted-foreground: var(--gray-d11);
+	--settings-rail-foreground: var(--gray-d10);
+	--settings-rail-label: var(--gray-d10);
+	--settings-page-foreground: var(--gray-d11);
+	--settings-page-muted-foreground: var(--gray-d10);
+	--chart-idle: oklch(36% 0 0);
+}
+
+/* ─── Studio ─────────────────────────────────────────────────────────────
+   shadcn/ui's zinc palette in both modes (white cards on a zinc-50 canvas,
+   zinc-900 primary; zinc-950 and zinc-900 in dark), with its borders,
+   shadow-xs keys, 10px radius and round corners. The familiar default. */
+
+:root[data-skin="studio"] {
+	--corner-radius-micro: 2px;
+	--corner-radius-xs: 4px;
+	--corner-radius-sm: 6px;
+	--corner-radius-md: 8px;
+	--corner-radius-lg: 10px;
+	--corner-radius-control-sm: 8px;
+	--corner-radius-control-lg: 10px;
+	--corner-radius-track-touch: 12px;
+	--corner-radius-xl: 14px;
+	--corner-radius-2xl: 16px;
+	--corner-radius-3xl: 24px;
+	--corner-radius-4xl: 32px;
+
+	--studio-shadow-xs: 0 1px 2px 0 oklch(0% 0 0 / 0.05);
+	--studio-shadow-sm: 0 1px 3px 0 oklch(0% 0 0 / 0.1), 0 1px 2px -1px oklch(0% 0 0 / 0.1);
+	--studio-shadow-md: 0 4px 6px -1px oklch(0% 0 0 / 0.1), 0 2px 4px -2px oklch(0% 0 0 / 0.1);
+	--studio-shadow-lg: 0 10px 15px -3px oklch(0% 0 0 / 0.1), 0 4px 6px -4px oklch(0% 0 0 / 0.1);
+}
+
+:root[data-skin="studio"]:not(.dark),
+:root[data-skin="studio"] .light {
+	/* zinc, OKLCH (tailwindcss v4 / shadcn/ui). */
+	--gray-0: oklch(100% 0 0);
+	--gray-1: oklch(98.5% 0 0);
+	--gray-2: oklch(97.8% 0.001 286);
+	--gray-3: oklch(96.7% 0.001 286.375);
+	--gray-4: oklch(94.5% 0.003 286);
+	--gray-5: oklch(93.5% 0.004 286);
+	--gray-6: oklch(92% 0.004 286.32);
+	--gray-7: oklch(89.5% 0.005 286);
+	--gray-8: oklch(87.1% 0.006 286.286);
+	--gray-8-6: oklch(76% 0.012 286);
+	--gray-9: oklch(70.5% 0.015 286.067);
+	--gray-9-3: oklch(62% 0.016 286);
+	--gray-10: oklch(55.2% 0.016 285.938);
+	--gray-11: oklch(44.2% 0.017 285.786);
+	--gray-11-6: oklch(27.4% 0.006 286.033);
+	--gray-11-7: oklch(21% 0.006 285.885);
+	--gray-12: oklch(14.1% 0.005 285.823);
+
+	--tray: var(--gray-1);
+	--background: var(--gray-0);
+	--card: var(--gray-0);
+	--card-panel: var(--gray-1);
+	--card-selected: var(--gray-3);
+	--popover: var(--gray-0);
+	--popover-ring: var(--gray-6);
+	--popover-edge: var(--gray-6);
+	--card-edge: var(--gray-6);
+	--thread-floor: var(--gray-0);
+	--muted: var(--gray-3);
+	/* zinc-500 is 4.4:1 on the zinc-100 muted fill; zinc-600 holds 4.5:1
+	   on every light surface, and the faint ink sits just above it. */
+	--muted-foreground: var(--gray-11);
+	--faint-foreground: oklch(50% 0.016 286);
+	--placeholder: var(--faint-foreground);
+	--secondary: var(--gray-3);
+	--accent: var(--gray-3);
+	--primary: var(--gray-11-7);
+	--primary-foreground: var(--gray-1);
+	--border: var(--gray-6);
+	--input: var(--gray-6);
+	--hairline: var(--gray-6);
+	--chip-edge: var(--gray-6);
+	--chip-hover: var(--gray-3);
+	--chip-down: var(--gray-6);
+	--chip-checked: var(--gray-3);
+	--panel-hairline: var(--gray-6);
+	--control: var(--gray-0);
+	--segment-track: var(--gray-3);
+	--segment-thumb: var(--gray-0);
+	--groove: var(--gray-6);
+	--switch-track: var(--gray-6);
+	--control-edge: var(--gray-10);
+	--focus-ring: var(--gray-10);
+	--selection: color-mix(in oklab, var(--foreground) 14%, transparent);
+	--sidebar-key-face: var(--gray-3);
+	--bubble-raised: var(--gray-3);
+
+	--key-black: var(--gray-11-7);
+	--key-white: var(--gray-1);
+	--primary-key: var(--gray-11-7);
+	--primary-key-hover: var(--gray-11-6);
+	--primary-key-press: var(--gray-12);
+	--primary-key-foreground: var(--gray-1);
+	--secondary-key-hover: var(--gray-3);
+	--secondary-key-press: var(--gray-6);
+	--brand: var(--gray-11-7);
+	--info: oklch(54.6% 0.245 262.881);
+	--destructive: oklch(57.7% 0.245 27.325);
+
+	/* Borders draw the structure; shadows are shadcn's xs-lg ladder. */
+	--shadow-page-panel: var(--studio-shadow-xs);
+	--shadow-page-panel-flat: var(--studio-shadow-xs);
+	--elevation-1: 0 0 0 1px var(--border), var(--studio-shadow-xs);
+	--elevation-1-flat: var(--studio-shadow-xs);
+	--elevation-2: 0 0 0 1px var(--border), var(--studio-shadow-md);
+	--elevation-3: 0 0 0 1px var(--border), var(--studio-shadow-lg);
+	--elevation-4: 0 0 0 1px var(--border), var(--studio-shadow-lg);
+	--shadow-dialog-flush: 0 0 0 1px var(--border), var(--studio-shadow-lg);
+	--shadow-key-primary: var(--studio-shadow-xs);
+	--shadow-key-hover: 0 0 0 1px var(--border), var(--studio-shadow-xs);
+	--shadow-chip-inset: 0 0 #0000;
+	--shadow-chip: 0 0 0 1px var(--border), var(--studio-shadow-xs);
+	--shadow-card: 0 0 0 1px var(--border), var(--studio-shadow-xs);
+	--shadow-tip: var(--studio-shadow-sm);
+	/* A bordered field: the 1px input edge drawn inside the well. */
+	--shadow-well: inset 0 0 0 1px var(--input), var(--studio-shadow-xs);
+	--shadow-inset: none;
+	--shadow-recess: none;
+	--shadow-unchecked: inset 0 0 0 1px var(--input);
+	--shadow-segment-thumb: var(--studio-shadow-sm);
+	--shadow-switch-thumb: var(--studio-shadow-sm);
+	--shadow-sidebar-key: none;
+	--shadow-item-well: none;
+	--relief: transparent;
+	--playhead: var(--foreground);
+}
+
+:root[data-skin="studio"].dark:not(.contrast),
+:root[data-skin="studio"] .dark:not(.contrast) {
+	--gray-d0: oklch(14.1% 0.005 285.823);
+	--gray-d1: oklch(17.5% 0.005 286);
+	--gray-d2: oklch(21% 0.006 285.885);
+	--gray-d3: oklch(23.5% 0.006 286);
+	--gray-d4: oklch(25.5% 0.006 286);
+	--gray-d5: oklch(27.4% 0.006 286.033);
+	--gray-d6: oklch(30.5% 0.007 286);
+	--gray-d7: oklch(37% 0.012 285.805);
+	--gray-d8: oklch(44.2% 0.017 285.786);
+	--gray-d9: oklch(55.2% 0.016 285.938);
+	--gray-d10: oklch(65% 0.016 286);
+	--gray-d11: oklch(70.5% 0.015 286.067);
+	--gray-d12: oklch(98.5% 0 0);
+
+	--popover: var(--gray-d2);
+	--border: oklch(100% 0 0 / 0.1);
+	--input: oklch(100% 0 0 / 0.15);
+	--panel-hairline: var(--border);
+	--popover-ring: var(--border);
+	--card-edge: var(--border);
+	--chip-edge: oklch(100% 0 0 / 0.15);
+	--focus-ring: var(--gray-d9);
+	--primary: oklch(92% 0.004 286.32);
+	--primary-foreground: var(--gray-d2);
+	--primary-key: oklch(92% 0.004 286.32);
+	--primary-key-hover: oklch(97% 0.002 286);
+	--primary-key-press: oklch(87% 0.005 286);
+	--primary-key-foreground: var(--gray-d2);
+	--shadow-key-primary: 0 1px 2px 0 oklch(0% 0 0 / 0.3);
+	--key-white: oklch(98.5% 0 0);
+	--switch-thumb: oklch(98.5% 0 0);
+	--brand: var(--gray-d9);
+	/* blue-600 and a deeper red than shadcn's dark values, so white text
+	   on them holds 4.5:1 (blue-500 was 3.8:1). */
+	--info: oklch(54.6% 0.245 262.881);
+	--destructive: oklch(55% 0.22 27);
+	--selection: color-mix(in oklab, var(--foreground) 22%, transparent);
+
+	--shadow-page-panel: 0 0 0 1px var(--border);
+	--shadow-page-panel-flat: none;
+	--elevation-1: 0 0 0 1px var(--border), 0 1px 2px 0 oklch(0% 0 0 / 0.3);
+	--elevation-1-flat: 0 1px 2px 0 oklch(0% 0 0 / 0.3);
+	--elevation-2: 0 0 0 1px var(--border), 0 4px 6px -1px oklch(0% 0 0 / 0.4);
+	--elevation-3: 0 0 0 1px var(--border), 0 10px 15px -3px oklch(0% 0 0 / 0.45);
+	--elevation-4: 0 0 0 1px var(--border), 0 10px 15px -3px oklch(0% 0 0 / 0.5);
+	--shadow-dialog-flush: 0 0 0 1px var(--border), 0 10px 15px -3px oklch(0% 0 0 / 0.5);
+	--shadow-chip: 0 0 0 1px var(--border), 0 1px 2px 0 oklch(0% 0 0 / 0.3);
+	--shadow-card: 0 0 0 1px var(--border);
+	--shadow-well: inset 0 0 0 1px var(--input);
+	--playhead: var(--foreground);
+
+	--settings-page: var(--gray-d1);
+	--settings-rail: var(--tray);
+	--settings-rail-hover: var(--gray-d1);
+	--settings-card: var(--gray-d2);
+	--settings-selected: var(--gray-d2);
+	--settings-control: var(--gray-d4);
+	--settings-field: var(--gray-d3);
+	--settings-key-hover: var(--gray-d5);
+	--settings-key-press: var(--gray-d2);
+	--settings-segment-thumb: var(--gray-d3);
+	--settings-foreground: var(--gray-d12);
+	--settings-muted-foreground: var(--gray-d11);
+	--settings-rail-foreground: var(--gray-d10);
+	--settings-rail-label: var(--gray-d10);
+	--settings-page-foreground: var(--gray-d11);
+	--settings-page-muted-foreground: var(--gray-d10);
+	--chart-idle: var(--gray-d6);
+}
+
+/* ─── Tally ──────────────────────────────────────────────────────────────
+   A camera's tally light: near-black, faintly warm surfaces and one lamp
+   colour, a red-orange (L68 h40), lit only for the primary action, the
+   playhead and on-state controls, with near-black ink on it (6.5:1). Space
+   Grotesk with JetBrains Mono for timecode, and small chamfered corners,
+   like the machined edge of a camera body. Destructive red moves to h18 so
+   it never reads as the lamp. */
+
+:root[data-skin="tally"] {
+	--tally: oklch(68% 0.19 40);
+	--tally-hover: oklch(72% 0.18 42);
+	--tally-press: oklch(63% 0.19 39);
+	--tally-ink: oklch(13% 0.004 40);
+
+	--font-sans: "Space Grotesk", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+	--font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+	--corner-radius-micro: 1px;
+	--corner-radius-xs: 2px;
+	--corner-radius-sm: 3px;
+	--corner-radius-md: 4px;
+	--corner-radius-lg: 5px;
+	--corner-radius-control-sm: 5px;
+	--corner-radius-control-lg: 6px;
+	--corner-radius-track-touch: 8px;
+	--corner-radius-xl: 8px;
+	--corner-radius-2xl: 10px;
+	--corner-radius-3xl: 14px;
+	--corner-radius-4xl: 18px;
+
+	--brand: var(--tally);
+	--brand-foreground: var(--tally-ink);
+	--primary-key: var(--tally);
+	--primary-key-hover: var(--tally-hover);
+	--primary-key-press: var(--tally-press);
+	--primary-key-foreground: var(--tally-ink);
+	--playhead: var(--tally);
+	/* Selection and in/out stay a cool blue, apart from the lamp, dark
+	   enough for the white labels on it (4.9:1). */
+	--info: oklch(55% 0.15 255);
+}
+
+:root[data-skin="tally"]:not(.dark),
+:root[data-skin="tally"] .light {
+	/* The light ladder's lightness, faintly warm (h60). */
+	--gray-0: oklch(100% 0 0);
+	--gray-1: oklch(99.1% 0.002 60);
+	--gray-2: oklch(98.2% 0.003 60);
+	--gray-3: oklch(96.7% 0.003 60);
+	--gray-4: oklch(95.3% 0.004 60);
+	--gray-5: oklch(93.8% 0.004 60);
+	--gray-6: oklch(91.8% 0.004 60);
+	--gray-7: oklch(89.7% 0.005 60);
+	--gray-8: oklch(86.7% 0.005 60);
+	--gray-8-6: oklch(73.7% 0.005 60);
+	--gray-9: oklch(64.3% 0.005 60);
+	--gray-9-3: oklch(60.1% 0.005 60);
+	--gray-10: oklch(50% 0.005 60);
+	--gray-11: oklch(47% 0.005 60);
+	--gray-11-6: oklch(32% 0.005 60);
+	--gray-11-7: oklch(27.8% 0.005 60);
+	--gray-12: oklch(17.9% 0.004 40);
+
+	/* A deeper lamp on light surfaces: 3.6:1 against the card, and the
+	   near-black ink on it still 5.1:1. */
+	--tally: oklch(62% 0.2 38);
+	--tally-hover: oklch(66% 0.19 40);
+	--tally-press: oklch(60% 0.2 38);
+	--key-black: var(--gray-12);
+	--key-white: var(--gray-1);
+	--shadow-key-primary: inset 0 1px 0 oklch(100% 0 0 / 0.35), 0 1px 2px oklch(0% 0 0 / 0.12);
+	--destructive: oklch(55% 0.2 18);
+	--destructive-ink: oklch(48% 0.19 18);
+	--destructive-ink-active: oklch(44% 0.18 18);
+}
+
+:root[data-skin="tally"].dark:not(.contrast),
+:root[data-skin="tally"] .dark:not(.contrast) {
+	/* Near-black, a hair warm (h40, C0.004). */
+	--gray-d0: oklch(13% 0.004 40);
+	--gray-d1: oklch(16% 0.004 40);
+	--gray-d2: oklch(18% 0.004 40);
+	--gray-d3: oklch(20% 0.004 40);
+	--gray-d4: oklch(22% 0.004 40);
+	--gray-d5: oklch(24.5% 0.004 40);
+	--gray-d6: oklch(27.5% 0.004 40);
+	--gray-d7: oklch(33% 0.004 40);
+	--gray-d8: oklch(39% 0.004 40);
+	--gray-d9: oklch(60% 0.004 40);
+	--gray-d10: oklch(68% 0.004 40);
+	--gray-d11: oklch(76% 0.004 40);
+	--gray-d12: oklch(95% 0.004 60);
+
+	--key-white: var(--gray-d12);
+	--switch-thumb: var(--gray-d12);
+	--shadow-key-primary:
+		inset 0 1px 0 oklch(100% 0 0 / 0.3), 0 1px 2px oklch(0% 0 0 / 0.5),
+		0 0 12px -2px oklch(68% 0.19 40 / 0.35);
+	--destructive: oklch(56% 0.2 18);
+	--destructive-ink: oklch(74% 0.14 18);
+	--destructive-ink-active: var(--destructive-ink);
+	--status-failed: oklch(66% 0.2 18);
+
+	--settings-page: var(--gray-d1);
+	--settings-rail: var(--tray);
+	--settings-rail-hover: var(--gray-d1);
+	--settings-card: var(--gray-d2);
+	--settings-selected: var(--gray-d2);
+	--settings-control: var(--gray-d4);
+	--settings-field: var(--gray-d3);
+	--settings-key-hover: var(--gray-d5);
+	--settings-key-press: var(--gray-d2);
+	--settings-segment-thumb: var(--gray-d3);
+	--settings-foreground: var(--gray-d12);
+	--settings-muted-foreground: var(--gray-d11);
+	--settings-rail-foreground: var(--gray-d10);
+	--settings-rail-label: var(--gray-d10);
+	--settings-page-foreground: var(--gray-d11);
+	--settings-page-muted-foreground: var(--gray-d10);
+	--chart-idle: oklch(33% 0.004 40);
+}
+
+/* ─── Rules for what no token drives yet ─────────────────────────────── */
+
+/* The playhead (timeline-scrubber.tsx) paints bg-foreground; each skin
+   names its colour in --playhead. A real token there would retire this. */
+:root[data-skin] [data-slot="timeline-playhead"],
+:root[data-skin] [data-slot="timeline-playhead"] > div {
+	background-color: var(--playhead);
+}
+
+/* Tailwind inlines the font stack into .font-mono (theme.css is @theme
+   inline), so a skin's --font-mono needs the utility to read it. */
+:root[data-skin="tally"] .font-mono {
+	font-family: var(--font-mono);
+}
+
+@supports (corner-shape: superellipse(1.5)) {
+	/* Studio: plain round corners, as shadcn/ui draws them. */
+	:root[data-skin="studio"] *,
+	:root[data-skin="studio"] ::before,
+	:root[data-skin="studio"] ::after {
+		corner-shape: round;
+	}
+	/* Tally: chamfered corners; dots, avatars and pills stay round. */
+	:root[data-skin="tally"] *,
+	:root[data-skin="tally"] ::before,
+	:root[data-skin="tally"] ::after {
+		corner-shape: bevel;
+	}
+	:root[data-skin="tally"] :where(.corner-round, .rounded-full) {
+		corner-shape: round;
+	}
+}

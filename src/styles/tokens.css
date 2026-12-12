@@ -1,0 +1,1500 @@
+/* Design tokens: plain CSS variables. theme.css maps the ones that
+   need utilities through @theme inline. Light roles point at the --gray-*
+   hex primitives; dark roles point at the --gray-d* OKLCH ramp (the .dark
+   block). Define each colour once and reference it everywhere else.
+   `.light` and `.dark` also scope a palette to one element, so a preview can
+   paint either theme whichever one the page is in (the theme picker). */
+
+:root,
+.light {
+	/* Light neutral primitives, named by step. Roles point at these, so the
+     light ladder has a fixed set of deliberate steps; a value within ΔE 1
+     (OKLab) of a step is merged into it. Dark never reads these. A step
+     inserted between two others is named by where it falls in their
+     lightness gap, in tenths: --gray-9-3 sits 30% of the way from 9 (L63)
+     to 10 (L51). The inserted steps fill the gaps above the inks (L73, L59)
+     and between the secondary inks and the ink (L30, L26). */
+	--gray-0: #ffffff;
+	--gray-1: #fcfcfc;
+	--gray-2: #f9f9f9;
+	--gray-3: #f4f4f4;
+	--gray-4: #efefef;
+	--gray-5: #eaeaea;
+	--gray-6: #e3e3e3;
+	--gray-7: #dcdcdc;
+	--gray-8: #d2d2d2;
+	--gray-8-6: #a8a8a8;
+	--gray-9: #8a8a8a;
+	--gray-9-3: #7d7d7d;
+	--gray-10: #656565;
+	--gray-11: #5b5b5b;
+	--gray-11-6: #2e2e2e;
+	--gray-11-7: #252525;
+	--gray-12: #121212;
+
+	/* The brand kit's key pair, Primary Black and its White ink: the primary
+	   key's face and label (light: black face, white ink; dark: inverted) and
+	   the dark switch knob. Exact brand hexes, so they stay out of the ramps. */
+	--key-black: #1e1e1e;
+	--key-white: #f2f2f0;
+
+	/* Hue primitives: the one hue palette both themes draw from (status,
+	   destructive, info and chart roles). Each family is a ladder of steps
+	   named by OKLCH lightness (--hue-green-48 is the L48 green); where two
+	   steps share a lightness, the higher-chroma one is -vivid. Light picks
+	   the deep steps, dark the bright ones; the roles below and in .dark
+	   point at a step and components use the roles, never a step. Each step
+	   keeps its exact original notation: the sheet's hexes stay hex, because
+	   a gradient through only hex stops interpolates in sRGB and one through
+	   an oklch() stop in OKLab (the Home activity line would shift). So a few
+	   light steps sit a degree or two off their family hue, and the chart
+	   steps (the sheet's sparkline hues) sit further: blue-72/83 are the
+	   sky blue at h241. */
+	--hue-teal-48: #006981;
+	--hue-teal-57: #04869c;
+	--hue-teal-60: #1790a3;
+	--hue-teal-66: #00a4bb;
+	--hue-teal-72: oklch(72% 0.11 215);
+	--hue-green-48: #246e24;
+	--hue-green-58: #33903c;
+	--hue-green-65: oklch(65% 0.16 145);
+	--hue-green-70: oklch(70% 0.16 143);
+	--hue-green-72: oklch(72% 0.16 145);
+	--hue-green-79: #70d66e;
+	--hue-amber-51: #8a5a00;
+	--hue-amber-61: #bb6e00;
+	--hue-amber-62: #b6770b;
+	--hue-amber-66: #c8830b;
+	--hue-amber-76: oklch(76% 0.14 72);
+	--hue-amber-76-vivid: oklch(76% 0.16 75);
+	--hue-amber-81: #ffae00;
+	--hue-red-45: oklch(45% 0.2 25);
+	--hue-red-50: oklch(50% 0.2 25);
+	--hue-red-57: oklch(57% 0.21 25);
+	--hue-red-58: oklch(58% 0.2 25);
+	--hue-red-59: #e02c10;
+	--hue-red-64: oklch(64% 0.21 32);
+	--hue-red-65: #ff3616;
+	--hue-red-66: oklch(66% 0.2 25);
+	--hue-red-75: #ff8589;
+	--hue-blue-50: #005dc9;
+	--hue-blue-55: #3268d8;
+	--hue-blue-57: oklch(57% 0.155 264.5);
+	--hue-blue-58: #2676e5;
+	--hue-blue-70: #6e9bff;
+	--hue-blue-72: oklch(72% 0.13 241);
+	--hue-blue-83: #8fd0ff;
+	--hue-violet-52: #7d40c8;
+	--hue-violet-60: #945ce1;
+	--hue-violet-66: oklch(66% 0.18 298);
+	--hue-violet-66-vivid: #a371f7;
+	--hue-violet-68: oklch(68% 0.17 300);
+	--hue-violet-74: oklch(74% 0.15 300);
+
+	/* Swarm identity palette, shared by avatar marks and picker swatches. */
+	--swarm-mark-green: #176e58;
+	--swarm-mark-blue: #3857c4;
+	--swarm-mark-orange: #9b4c16;
+	--swarm-mark-purple: #8a3f8d;
+	--swarm-mark-rose: #b13e53;
+	--swarm-mark-teal: #167187;
+	--swarm-mark-gold: #81620c;
+	--swarm-mark-gray: #777777;
+
+	/* Surfaces and text: #eaeaea page, #f4f4f4 raised surfaces, near-black
+     ink. /demos/components is the living reference for every recipe. */
+	/* The expanded sidebar's width: the shell grid, the boot frame and the
+	   feature card all measure from it. */
+	--kinema-shell-expanded-sidebar-width: 231px;
+	--background: var(--gray-5);
+	--foreground: var(--gray-12);
+	--card: var(--gray-3);
+	--card-panel: var(--gray-2);
+	--card-selected: var(--gray-1);
+	--card-foreground: var(--foreground);
+	/* A step brighter than the --card panel it floats over, so menus, selects
+     and popovers read as raised by fill as well as by --elevation-2. */
+	--popover: var(--gray-1);
+	--popover-foreground: var(--foreground);
+	/* The hairline ring --elevation-2 draws around every floating panel. */
+	--popover-ring: rgba(0, 0, 0, 0.14);
+	/* The one line inside a floating panel: its separators and meter
+	   pixels. Panels draw no border; fill and shadow lift them. */
+	--popover-edge: var(--gray-4);
+	/* The nested card's hairline (the composer's tray and field). */
+	--card-edge: var(--gray-5);
+
+	--primary: var(--gray-12);
+	--primary-foreground: var(--gray-0);
+
+	--secondary: var(--gray-3);
+	/* One near-black ink, not two: #252525 was indistinguishable from
+     --foreground (13.9 vs 17.0:1). */
+	--secondary-foreground: var(--foreground);
+	--muted: var(--gray-6);
+	/* Ink ladder: foreground → muted (5.6:1) → faint (4.85:1 on #eaeaea, and
+     >= 4.5:1 down to the --muted fill), the tertiary ink for metadata and
+     labels. Use it instead of opacity on text. */
+	--muted-foreground: var(--gray-11);
+	--faint-foreground: var(--gray-10);
+	--accent: var(--state-hover);
+	--accent-foreground: var(--foreground);
+
+	/* Interaction state layers. Overlays, so one value composes on any
+     surface: a hovered row, menu item (keyboard highlight too) or ghost
+     button has the same weight everywhere. */
+	--state-hover: rgba(0, 0, 0, 0.04);
+	--state-press: rgba(0, 0, 0, 0.07);
+	--state-selected: rgba(0, 0, 0, 0.06);
+	/* The highlighted row in a list you move through: menu, context menu,
+     select and command palette rows, under the pointer or the arrow keys.
+     A step above --state-hover so keyboard focus is easy to follow; drawn
+     from the ink, so it holds in both themes. */
+	--state-highlight: color-mix(in oklab, var(--foreground) 7%, transparent);
+
+	/* Destructive: failure and destruction only, never a link, check or
+     selection. Shares the brand hue in light; --brand is for marks. */
+	/* A true red (hue 25, as in dark), apart from the orange-red brand: the
+     two shared a hex, so a delete read as an accent, not a warning. L58 so
+     the white label (--destructive-foreground) clears 4.5:1 (4.7:1; L62
+     was 4.0:1). */
+	--destructive: var(--hue-red-58);
+	--destructive-foreground: #ffffff;
+
+	/* Hairlines are ink at 20%. */
+	--border: rgba(18, 18, 18, 0.2);
+	--input: rgba(18, 18, 18, 0.2);
+	/* Keyboard focus: one neutral ring on every control (5.1:1 on card, 4.9:1
+     on background). --ring is the name focus-visible:ring-ring uses. */
+	--focus-ring: color-mix(in oklab, var(--foreground) 62%, transparent);
+	--ring: var(--focus-ring);
+	/* A true 1 device px at 2x when drawn as a box-shadow spread (see
+     @utility hairline). Named -width because --hairline is a colour. */
+	--hairline-width: 0.5px;
+
+	/* Shell chrome, the floating mini-page: --tray is the recessed floor
+     behind the sidebar and content panel, --shadow-page-panel lifts that
+     panel off it, --shadow-well recesses inset controls (header search). */
+	--tray: var(--gray-5);
+	/* Thread-detail floor: flat (no panel border or shadow) and a perceptible
+     step lighter than the --tray gutter. */
+	--thread-floor: var(--gray-4);
+	--shadow-page-panel:
+		0 3px 3px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.05), inset 0 0 1px 0.5px #ffffff;
+	--shadow-card-panel: var(--elevation-1);
+
+	/* Elevation scale, rising monotonically: card < menu < toast/float bar <
+     dialog. Point every raised surface at a step instead of a bespoke stack.
+     1: raised card or chip. 2: menu, select, popover, hover card, context
+     menu (a hairline ring and soft layered ambient, so a menu is held up by
+     its shadow, not its border). 3: toast, float bar. 4: dialog. */
+	--elevation-1: var(--shadow-page-panel);
+	--elevation-1-flat: 0 3px 3px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.05);
+	--shadow-page-panel-flat: var(--elevation-1-flat);
+	--elevation-2:
+		0 0 0 var(--hairline-width) var(--popover-ring), 0 1px 2px rgba(0, 0, 0, 0.06),
+		0 6px 16px -4px rgba(0, 0, 0, 0.12), 0 16px 32px -12px rgba(0, 0, 0, 0.12),
+		inset 0 1px 0 #ffffff;
+	--elevation-3: 0 12px 28px -8px rgba(0, 0, 0, 0.18), 0 1px 3px rgba(0, 0, 0, 0.08), inset 0 1px 0 #ffffff;
+	--elevation-4: 0 24px 64px -12px rgba(0, 0, 0, 0.22), 0 2px 6px rgba(0, 0, 0, 0.08), inset 0 1px 0 #ffffff;
+	--shadow-well: 0 1px 1px rgba(255, 255, 255, 0.65), inset 0 2px 2px rgba(0, 0, 0, 0.05);
+
+	/* Brand marks only: the logo tile, the announcement strip and marketing
+     art. One fixed red in both themes (no .dark override). Never UI state:
+     links take the foreground ink with an underline, checks and dots take
+     the foreground, selection takes --selection, and red on a product
+     surface means failure or destruction (--destructive). */
+	--brand: var(--hue-red-65);
+	--brand-foreground: #ffffff;
+	/* Announcement strip (marketing trial strip, in-app paused banner): a
+     solid fill the brand hue a step darker, so the white line clears 4.5:1
+     (4.66), with gradient shoulders either side. Theme-stable like --brand. */
+	--brand-solid: oklch(58.5% 0.215 32);
+	--brand-deep: #d21f00;
+	--brand-bright: #ff632a;
+	/* Soft end of the brand red: the Home hero art's gradient runs from it to
+     --brand. Theme-stable like --brand. */
+	--brand-soft: #ffa799;
+	--logo-linear: #5e6ad2;
+	--logo-sentry: #6c5fc7;
+	--logo-slack-red: #e01e5a;
+	--logo-slack-blue: #36c5f0;
+	--logo-slack-green: #2eb67d;
+	--logo-slack-yellow: #ecb22e;
+	/* Text selection: a neutral ink wash, so selected text keeps its own
+     colour (foreground on it clears 11:1 on every light surface). */
+	--selection: color-mix(in oklab, var(--foreground) 16%, transparent);
+
+	/* Sheet component palette. Each neutral pairs a light value with a .dark
+     override, so one utility covers both themes; a token with no .dark
+     override is theme-stable by design. Controls are never red but one: the
+     switch's on track wears the brand; radio, checkbox,
+     slider and progress use --primary-key. */
+	/* The primary key: the brand kit's Primary Black (#1E1E1E) with its
+     White ink (#F2F2F0) in light, inverted in dark; 15:1 either way. Hover
+     moves the face a notch.
+     --shadow-key-primary is the secondary key's elevation-1 matched by what
+     each layer DOES (its OKLab lightness change against its own face), not
+     by its alpha: the same alpha reads nothing on one face and heavy on
+     another. Light: elevation-1's white inner glow moves the near-white
+     secondary face by ~0.01 (only its drops show), so primary keeps the
+     drops alone. Dark (below): the secondary's lip +0.064, side rims +0.037
+     and bottom shade -0.069 re-solved on the off-white face (the lip caps at
+     pure white, +0.039), over the same drops. */
+	--primary-key: var(--key-black);
+	--primary-key-hover: var(--gray-11-6);
+	--primary-key-foreground: var(--key-white);
+	/* The secondary (raised neutral) key's hover lifts in light: a 4% black
+     wash put the #FCFCFC face level with the #F4F4F4 card under it
+     (~1.01:1), so the key sank into its surface. Pure white plus a deeper
+     drop separates it instead. Dark keeps a 6% white lift, as a solid
+     colour so it transitions. */
+	--secondary-key-hover: var(--gray-0);
+	/* No edge on the secondary key: its face and drop separate it from
+	   the surface (no borders anywhere). */
+	--key-edge: 0 0 #0000;
+	/* Pressed faces sit a notch below rest (darker in light, dimmer in
+	   dark), so a press settles the key rather than reading as the pointer
+	   leaving. */
+	--primary-key-press: #000000;
+	--secondary-key-press: color-mix(in oklab, var(--card-selected), var(--foreground) 6%);
+	--shadow-key-hover:
+		var(--key-edge), 0 4px 6px -2px rgba(0, 0, 0, 0.07), 0 1px 3px rgba(0, 0, 0, 0.08),
+		inset 0 0 1px 0.5px #ffffff;
+	--shadow-key-primary: 0 3px 3px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.05);
+	--tag-accent: var(--destructive); /* destructive badge hairline + tint */
+	--tick: var(--gray-8); /* idle slider tick */
+	--hairline: var(--gray-7); /* table header/footer hairline */
+	--chip-edge: var(--gray-6); /* raised-chip border */
+	--chip-hover: var(--gray-5); /* chip hover fill */
+	--chip-down: var(--gray-6); /* chip pressed fill */
+	--chip-checked: var(--gray-4); /* checked control / tooltip face */
+	/* UI element background (Radix step 3): the fill of wells, tracks, inputs
+     and other control surfaces. In light it is a step DOWN from the panel (a
+     recess is darker); in dark a step UP (a recess is less lifted, and going
+     down runs out of room before black). One token, opposite directions, so
+     component code never has to know which theme it is in. */
+	--control: var(--gray-5);
+	/* Segmented-control track (tabs, toggle groups): the rail the selected
+     pill slides along. Recessed relative to its panel in both themes, so the
+     raised pill (--secondary) reads as lifted above it. */
+	--segment-track: var(--gray-5);
+	/* Switch groove: a shade below --control in light, because the groove is
+     a deeper cut than a plain well; dark uses --control. The sweep gradient
+     starts from this token, so it must be the real track colour in BOTH
+     themes. */
+	--groove: var(--gray-7);
+	/* Control boundary ink (WCAG 1.4.11): the inset ring of unchecked
+     faces (.surface-unchecked), so their edge clears 3:1 on whatever they sit
+     on. Checkbox and radio faces and the switch's off track are flat fills
+     with no ring; text fields are edgeless at rest and keys are identified by
+     their face (docs/design/tokens.md, Control boundaries). 3.4:1 on the
+     --control fill and the #eaeaea page and tray, 3.7:1 on --card, 4.0:1 on
+     --popover. --border stays the softer separator ink for things you can't
+     operate. */
+	--control-edge: var(--gray-9-3);
+	/* Switch and slider off track, and the unchecked checkbox and radio
+     face: a solid grey fill with no outline ring (the
+     boundary-ink ring read as a stray border). On is the brand (--brand)
+     under the same white thumb. */
+	--switch-track: var(--gray-7);
+	--switch-thumb: var(--gray-0);
+	--shadow-switch-thumb: 0 1px 2px rgba(0, 0, 0, 0.18), 0 0 0 var(--hairline-width) rgba(0, 0, 0, 0.06);
+	/* The square switch and slider: one 0.5px ring drawn outside the track
+     and thumb, so their outlines meet as one line. */
+	--shadow-square-hairline: 0 0 0 0.5px rgba(0, 0, 0, 0.08);
+	/* The slider fill's twinkling pixels (ui/pixel-sparkle). */
+	--sparkle: #ffc4b6;
+	/* The model card's five-pixel meters: 1.5px between pixels. */
+	--spacing-meter-pixel: 1.5px;
+	--label: var(--faint-foreground); /* field label ink */
+	/* Input placeholder ink: the faint ink's step, 4.85:1 on the --control
+     well and the page, 5.3:1 on --card, so a hint clears 4.5:1 everywhere
+     while staying a step lighter than --muted-foreground (5.6:1) and
+     entered text. (#636363 merged into --gray-10 at ΔE 0.7.) */
+	--placeholder: var(--gray-10);
+	--relief: var(--gray-0); /* white emboss highlight (transparent in dark) */
+	/* The user's message bubble: one step brighter than the thread pane
+     (the selected-card grey), with no edge, as in dark. */
+	--bubble-raised: var(--card-selected);
+
+	/* Shadow recipes shared by ui/* and the .surface-* recipes
+     (components.css). The raised-chip key light is TOP-weighted, not an even
+     ring: a bright top highlight, a subtle bottom and only a whisper of
+     white on the sides, where the grey --chip-edge ring carries the edge. */
+	--shadow-chip-inset:
+		inset 0 1px 0 #ffffff, inset 0 -1px 0 rgba(255, 255, 255, 0.5),
+		inset 0 0 0 var(--hairline-width) rgba(255, 255, 255, 0.12);
+	--shadow-chip:
+		0 13px 5px rgba(0, 0, 0, 0.01), 0 7px 4px rgba(0, 0, 0, 0.03),
+		0 3px 3px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.05),
+		var(--shadow-chip-inset);
+	/* .surface-chip-dark: the same top-weighted key light on the near-black
+     face, so the white edge reads on top and bottom, not the sides. */
+	--shadow-chip-dark:
+		0 13px 5px rgba(0, 0, 0, 0.02),
+		0 7px 4px rgba(0, 0, 0, 0.05), 0 3px 3px rgba(0, 0, 0, 0.08),
+		0 1px 2px rgba(0, 0, 0, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.3),
+		inset 0 -1px 0 rgba(255, 255, 255, 0.12),
+		inset 0 0 0 var(--hairline-width) rgba(255, 255, 255, 0.06);
+	/* .surface-card: a top-weighted emboss (bright top hairline, faint bottom,
+     no side ring), consistent with the raised-chip family. */
+	--shadow-card:
+		0 3px 3px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.05), inset 0 1px 0 #ffffff,
+		inset 0 -1px 0 rgba(255, 255, 255, 0.4);
+	/* .automation-panel: the chip drops with a white inner ring. */
+	--shadow-automation-panel:
+		0 13px 5px rgba(0, 0, 0, 0.01),
+		0 7px 4px rgba(0, 0, 0, 0.03), 0 3px 3px rgba(0, 0, 0, 0.04),
+		0 1px 2px rgba(0, 0, 0, 0.05),
+		inset 0 0 0.357px var(--hairline-width) white, inset 0 1px 0 white;
+	/* Tooltip: a small floating tag, not a raised chip: a soft drop plus a
+     single hairline top sheen. The full --shadow-chip-inset ring reads as a
+     too-thick white border at this size. */
+	--shadow-tip: 0 2px 2px rgba(0, 0, 0, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+	/* Toasts float at the same height as the float bar. */
+	--shadow-toast: var(--elevation-3);
+	/* Toast rim, light: a faint foreground-tinted hairline. --border's 20%
+     ink would visibly thicken it. */
+	--toast-border: color-mix(in oklab, var(--foreground) 10%, transparent);
+	/* The toast's hairline rim, layered over --shadow-toast (toast.css). */
+	--shadow-toast-ring: 0 0 0 var(--hairline-width) var(--toast-border);
+	/* Small-primitive shadow roles. Keys take two looks: the raised keycap
+     (--shadow-keycap, below with the keycap art) and the flat cap.
+     kbd-cap: the flat cap's bottom edge (ui/kbd); -strong is the shortcut
+     overlay's and command palette's full-ink edge. separator-x/y:
+     the emboss highlight under (beside) a separator hairline. item-well: the
+     1px letterpress recess of an active sidebar row (.surface-item-well).
+     home-frame: the home panel's hairline plus the tray-coloured ring that
+     masks its square corners (home.css). */
+	/* The key's hairline edge (ui/kbd.tsx and bare <kbd>): drawn from the ink,
+	   so it adapts to every surface and theme. */
+	--shadow-kbd-edge: inset 0 0 0 var(--hairline-width) color-mix(in oklab, var(--foreground) 16%, transparent);
+	--shadow-kbd-cap: inset 0 -1px 0 color-mix(in oklab, var(--border) 60%, transparent);
+	--shadow-kbd-cap-strong: inset 0 -1px 0 var(--border);
+	--shadow-separator-y: 0 0.5px 0 var(--relief);
+	--shadow-separator-x: 0.5px 0 0 var(--relief);
+	--shadow-item-well: 1px 1px 1px rgba(255, 255, 255, 0.7), -1px -1px 1px rgba(0, 0, 0, 0.04);
+	/* The item-well's floor: a 1% black film under the letterpress. */
+	--item-well: rgba(0, 0, 0, 0.01);
+	/* The page panel's edge drawn inside: its hairline, then the white rim
+     --shadow-page-panel gives every other page. */
+	--shadow-table-pill: inset 0 0 0 var(--hairline-width) var(--panel-hairline);
+	--shadow-home-frame:
+		inset 0 0 0 var(--hairline-width) var(--panel-hairline),
+		inset 0 0 1px calc(var(--hairline-width) + 0.5px) #ffffff, 0 0 0 24px var(--tray);
+	--home-night-ink: #070a1f;
+	/* Home backdrop, light: the composer sits on a pale scene, so its lift
+	   is a soft, wide drop alone; dark's heavy drop read as smudge here, and
+	   a hairline ring read as a frame. */
+	--shadow-home-composer:
+		0 1px 2px rgba(0, 0, 0, 0.06), 0 6px 16px -4px rgba(0, 0, 0, 0.08), 0 18px 36px -14px rgba(0, 0, 0, 0.12);
+	/* The composer's tray on the plain scene: the scene's own tone, so the
+	   band around the field doesn't read as a grey frame. */
+	--home-tray: var(--gray-3);
+	/* The grain over the plain (no wallpaper) scene. Overlay over a pale
+	   base squashes the grain to a third of dark's; hard light keeps the
+	   page's brightness and, at a quarter, matches dark's grain (OKLab
+	   lightness spread, all three textures); it runs well above that so the
+	   dither's rings still read over the landscape, as overlay makes them
+	   do on dark's lit art. */
+	--home-texture-blend: hard-light;
+	--home-texture-opacity: 0.7;
+	/* The frosted mark over the scene: on a pale scene it is a shade of the
+	   scene (a lift there blows out to flat white). */
+	--home-mark-tint: rgba(0, 0, 0, 0.045);
+	--home-mark-brightness: 0.96;
+	--home-mark-stroke: rgba(0, 0, 0, 0.22);
+	--shadow-home-send: 0 3px 3px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.05);
+	--shadow-rim: 0 1px 2px rgba(0, 0, 0, 0.05), inset 0 0 1px 0.5px rgba(255, 255, 255, 0.6);
+	--shadow-knob: 0 4px 4px rgba(0, 0, 0, 0.25), inset 0 0 3px 1px rgba(0, 0, 0, 0.25);
+	--shadow-recess: inset 0 1px 2px rgba(0, 0, 0, 0.05);
+	/* The sidebar's selected row, light: a flat lighter fill on the grey
+	   sidebar, nothing else. Dark's drop disappears into its dark
+	   sidebar, so dark reads as a plain colour change; any drop here reads
+	   as a raised key. */
+	--sidebar-key-face: var(--gray-2);
+	--shadow-sidebar-key: none;
+	--shadow-sidebar-key-hover: none;
+	--shadow-unchecked: inset 0 1px 2px rgba(0, 0, 0, 0.11);
+	/* Chat bar, the docked new-thread composer card: the chip stack with an
+     extra 0 0 4px ambient halo. */
+	--shadow-chat-bar: 0 0 4px rgba(0, 0, 0, 0.05), var(--shadow-chip);
+	/* New-thread composer tray: a white rim around the recessed well. */
+	--shadow-composer-tray: inset 0 0 0 1px rgba(255, 255, 255, 0.6);
+	/* The docked new-thread composer: a tray holding the field's surface
+     4px inside it, behind a 1px border, so the tray's corner is the
+     surface's plus 5px and the curves stay concentric. */
+	--radius-composer-surface: calc(var(--radius-xl) - 1px);
+	--radius-composer-tray: calc(var(--radius-composer-surface) + 5px);
+	--shadow-composer-glow: inset 0 0 0 1px var(--gray-0);
+	/* The tray's tab (MessageComposerView's cardTab) draws the glow's inner
+	   edge itself, along its left, top and right and down its flare's curve,
+	   since the tab covers the tray's own edge where the two meet. */
+	--shadow-composer-tab: inset 1px 1px 0 var(--gray-0), inset -1px 0 0 var(--gray-0);
+	--composer-tab-edge: var(--gray-0);
+	--shadow-composer-surface: 0 1px 2px rgba(0, 0, 0, 0.04);
+	/* Home widget cards (and the cards that echo them: the agents sheet's
+	   panel, the widget library's thumbnails): the raised-chip drops plus a
+	   soft 4px halo, under an even white rim. Split so the home page can
+	   paint the drops once into a bitmap (components/home/card-shadow.ts
+	   reads --shadow-widget-drop) and keep only the rim on the card. */
+	--shadow-widget-rim: inset 0 1px 1px #ffffff, inset 0 0 0.36px 1.07px #ffffff, inset 0 1.43px 0 #ffffff;
+	--shadow-widget-drop:
+		0 0 4px rgba(0, 0, 0, 0.05), 0 13px 5px rgba(0, 0, 0, 0.01),
+		0 7px 4px rgba(0, 0, 0, 0.03), 0 3px 3px rgba(0, 0, 0, 0.04),
+		0 1px 2px rgba(0, 0, 0, 0.05);
+	--shadow-widget: var(--shadow-widget-drop), var(--shadow-widget-rim);
+
+	/* Panel hairline: the floating mini-page and sidebar panel border, ink at
+     10%, softer than --border's 20%. */
+	--panel-hairline: rgba(18, 18, 18, 0.1);
+
+	/* Keycap artwork: the 3D "C" key riding the New thread button. Theme-
+     stable, like --art-face (the chip's near-black face, kept dark in dark
+     mode) and --shadow-art-chip: the art is composed against the always-dark
+     chip face, so it never flips. */
+	--keycap-ink: var(--gray-11-7);
+	--keycap-rim: linear-gradient(145deg, #f6f6f6 16%, #ededed 96%);
+	--keycap-face: linear-gradient(145deg, #ffffff 16%, #d9d9d9 68%);
+	/* The raised keycap, rim included: a white hairline rim, the hard offset
+     drop and a soft light catch. One role for the shell's mini keycap
+     (shell/Keycap) and the global <kbd> in light (base.css; dark <kbd> is
+     a flat cap with no shadow). */
+	--shadow-keycap:
+		0 0 0 var(--hairline-width) #ffffff, 2px 2.5px 0 -0.5px rgba(0, 0, 0, 0.45),
+		1px 1px 0 rgba(255, 255, 255, 0.25);
+	--art-face: var(--gray-12);
+	--shadow-art-chip:
+		0 1px 2px rgba(0, 0, 0, 0.5), inset 0 0 0 var(--hairline-width) rgba(255, 255, 255, 0.25);
+	/* Pendant artwork (shell/HangingPendant): the lion charm's cord, a dark
+     core inside a grey rim, with a black drop the SVG lays down twice at
+     different opacities. Theme-stable like the charm art it threads. */
+	--pendant-cord-rim: var(--gray-9);
+	--pendant-cord-core: var(--gray-11-7);
+	--pendant-cord-shadow: #000000;
+
+	/* Landing palette: the marketing pages' own surface set (the Figma
+     landing design), for app-rendered pieces that sit on those pages, like
+     the consent banner. Light is the app's own greys; dark is the landing
+     design's, with a dimmer ink than the app's --foreground. */
+	--landing-card: var(--gray-3);
+	--landing-edge: var(--gray-6);
+	--landing-ink: var(--gray-12);
+	--landing-body: color-mix(in oklab, var(--landing-ink) 60%, transparent);
+	--landing-sheen: var(--gray-0);
+
+	/* Status icon and dot hues: the sheet's hues, dark enough to clear 3:1 as
+     a glyph on the #eaeaea floor. Blocked is the amber "needs you" in BOTH
+     themes; the red roles are --status-failed, --status-closed and
+     --diff-removed. */
+	--status-running: var(--hue-teal-57);
+	--status-ready: var(--hue-green-58);
+	--status-failed: var(--hue-red-59);
+	/* Archived sits between steps: #808080 is ΔE 1.02 from --gray-9-3
+	   (#7d7d7d), just past the ΔE 1 merge line, so it stays inline rather
+	   than move the archived glyph (3.3:1 on #eaeaea). */
+	--status-archived: #808080;
+	--status-waiting: var(--hue-amber-61);
+	/* The threads list's own state hues (from the Neo UI Lab): needs-you is
+	   amber, working is blue. */
+	--status-attention: var(--status-waiting);
+	--status-progress: var(--hue-blue-55);
+	--status-blocked: var(--status-waiting);
+	--status-closed: var(--status-failed);
+	--status-merged: var(--hue-violet-52);
+	/* Diff counts and lines: green additions, red deletions. */
+	--diff-added: var(--status-ready);
+	--diff-removed: var(--status-failed);
+	/* Opaque caution surface: amber blended into the popover's solid base,
+     not into transparency, so floating warnings never reveal the content
+     they cover. */
+	--status-waiting-surface: color-mix(in oklab, var(--status-waiting) 14%, var(--popover));
+	/* Status hues as text (PR numbers, verdict labels, counts). -ink is the
+     only form allowed for words and numbers; the bare hue is for icons and
+     dots. Every ink is >= 4.5:1 on #eaeaea and #f4f4f4, and on its own diff wash. */
+	--status-running-ink: var(--hue-teal-48);
+	--status-ready-ink: var(--hue-green-48);
+	--status-waiting-ink: var(--hue-amber-51);
+	--status-failed-ink: var(--destructive-ink);
+	--status-archived-ink: var(--faint-foreground);
+	--status-blocked-ink: var(--status-waiting-ink);
+	--status-closed-ink: var(--status-failed-ink);
+	--status-merged-ink: var(--status-merged);
+	--diff-added-ink: var(--status-ready-ink);
+	--diff-removed-ink: var(--destructive-ink);
+	/* Subagent progress glyphs and count dots follow the status vocabulary (a
+     running subagent is the colour of a running thread). Aliases for the
+     orb-* utilities; new code uses status-*. */
+	--orb-running: var(--status-running);
+	--orb-done: var(--status-ready);
+	--orb-failed: var(--status-failed);
+	--orb-queued: var(--status-archived);
+	--orb-failed-ink: var(--status-failed-ink);
+	--orb-running-ink: var(--status-running-ink);
+
+	/* Settings kit (components/kit/*). --inset is the recessed field that sits
+     ON a raised card: the segmented-control track, the one-time secret
+     field, the type-to-confirm input. It and --segment-thumb are the ui/tabs
+     track and pill, so there is one segmented control. --info tints the
+     legacy "Custom" permission state. */
+	--inset: var(--segment-track);
+	--shadow-inset: inset 0 1px 2px rgba(0, 0, 0, 0.08);
+	/* The thumb is the secondary key (surface-button): the same face and
+	   elevation as a secondary button and a select, so every raised
+	   control in a row is one material. */
+	--segment-thumb: var(--card-selected);
+	--shadow-segment-thumb: var(--elevation-1);
+	--shadow-float-bar: var(--elevation-3);
+	/* The 1px inset outline on content images (thumbnails, storyboard
+	   frames): pure black or white at 10%, never a tinted neutral, which
+	   fringes the picture's edge (better-ui, "Outline images"). */
+	--media-outline: oklch(0 0 0 / 0.1);
+	/* The scrim under the player's control bar in full screen, so the keys
+	   read over any picture. The player is a dark island in both themes. */
+	--player-scrim: linear-gradient(to top, oklch(0 0 0 / 0.6), oklch(0 0 0 / 0));
+	--shadow-dialog: var(--elevation-4);
+	/* Elevation 4 without its inner top lip, which showed as a stray white
+	   line (and, in dark, as an edge round the panel). Every dialog, alert
+	   dialog and sheet panel wears it, so modals have no edge, as does the
+	   settings panel, whose content runs flush to its edges. */
+	--shadow-dialog-flush: 0 24px 64px -12px rgba(0, 0, 0, 0.22), 0 2px 6px rgba(0, 0, 0, 0.08);
+	--info: var(--hue-blue-55);
+	/* Readable info ink: the same blue pulled toward the ink, so an info
+	   banner's words and icon are one hue. */
+	--info-ink: color-mix(in oklab, var(--info), var(--foreground) 35%);
+	/* Red text, also on its own red washes (danger-zone actions): a pure,
+     saturated red (not a dark crimson, which read muddy on grey) that still
+     holds on the darkest page grey: 5.5:1 flat, 4.8:1 on a selected row,
+     4.7:1 on the 12% Button wash, 4.3:1 on its 18% hover (4.9:1 on cards and
+     dialogs). --destructive, the washes' base, sits light enough that a wash
+     reads rose, not murky. */
+	--destructive-ink: var(--hue-red-50);
+	/* A deeper wash needs a deeper ink to hold 4.5:1. */
+	--destructive-ink-active: var(--hue-red-45);
+
+	/* Charts: the sheet's sparkline palette. Each index is the same hue in
+     both themes (1 green, 2 red, 3 amber, 4 blue, 5 violet), so a legend
+     keeps its colours when the theme flips. */
+	--chart-1: var(--hue-green-79);
+	--chart-2: var(--hue-red-65);
+	--chart-3: var(--hue-amber-81);
+	--chart-4: var(--hue-blue-83);
+	--chart-5: var(--hue-violet-66-vivid);
+	--visual-reply-chart-1: var(--brand);
+	--visual-reply-chart-2: var(--hue-teal-60);
+	--visual-reply-chart-3: var(--hue-violet-52);
+	--visual-reply-chart-4: var(--hue-amber-62);
+	--visual-reply-chart-5: var(--hue-blue-50);
+	/* Chart kit (components/charts). Series use --chart-1..5 in order;
+     everything past the top five collapses into the neutral --chart-other.
+     --chart-grid paints the dotted grid and axis hairlines, --chart-empty the
+     no-data cells/dots. */
+	--chart-other: var(--gray-8-6);
+	/* A platform surcharge (a usage page's "platform cut"): the ink
+     colour, so it never reads as one of the categorical model series. */
+	--chart-fee: var(--foreground);
+	--chart-grid: var(--gray-7);
+	--chart-empty: var(--gray-6);
+	/* An idle or placeholder mark in a chart: a dot or swatch for a state
+	   with nothing in it (queued, stopped, nothing running), skeleton bars,
+	   and the quiet start of a line's gradient. Visible on a card in both
+	   themes, unlike --chart-empty. */
+	--chart-idle: var(--gray-7);
+	/* Profile contribution heatmap (Paper "Profiles by owais"): the empty
+	   cell, then four steps of the brand red, the busiest day at --brand
+	   itself. Mixed over --chart-empty so the low steps sit on the cell
+	   colour in both themes. */
+	--profile-heat-0: var(--chart-empty);
+	--profile-heat-1: color-mix(in oklab, var(--brand) 28%, var(--chart-empty));
+	--profile-heat-2: color-mix(in oklab, var(--brand) 52%, var(--chart-empty));
+	--profile-heat-3: color-mix(in oklab, var(--brand) 78%, var(--chart-empty));
+	--profile-heat-4: var(--brand);
+	/* Good/bad series (run outcomes, margin vs loss). */
+	--chart-positive: var(--chart-1);
+	--chart-negative: var(--chart-2);
+	/* The sequential ramp (heat grids, the dot map) derives from --chart-1
+     with relative oklch: same hue, stepped lightness and chroma, so it
+     follows --chart-1 in both themes. Light runs pale → strong (step 5 still
+     carries --foreground labels); --chart-highlight is the selected-item
+     accent and must stand out from every ramp step. */
+	--chart-ramp-1: oklch(from var(--chart-1) 0.93 calc(c * 0.28) h);
+	--chart-ramp-2: oklch(from var(--chart-1) 0.87 calc(c * 0.5) h);
+	--chart-ramp-3: oklch(from var(--chart-1) 0.81 calc(c * 0.75) h);
+	--chart-ramp-4: oklch(from var(--chart-1) 0.73 calc(c * 0.92) h);
+	--chart-ramp-5: oklch(from var(--chart-1) 0.64 c h);
+	--chart-highlight: oklch(from var(--chart-1) 0.45 c h);
+
+	/* shadcn sidebar tokens. The real sidebar paints --tray; these alias it
+     for the storybook so they can never drift. */
+	--sidebar: var(--tray);
+	--sidebar-foreground: var(--foreground);
+	--sidebar-primary: var(--primary);
+	--sidebar-primary-foreground: var(--primary-foreground);
+	--sidebar-accent: var(--state-hover);
+	--sidebar-accent-foreground: var(--foreground);
+	--sidebar-border: var(--border);
+	--sidebar-ring: var(--focus-ring);
+
+	--settings-page: var(--card);
+	--settings-rail: var(--sidebar);
+	--settings-rail-hover: var(--state-hover);
+	--settings-card: var(--card-panel);
+	--settings-selected: var(--card-selected);
+	--settings-control: var(--control);
+	--settings-field: var(--inset);
+	--settings-key-hover: var(--secondary-key-hover);
+	--settings-key-press: var(--secondary-key-press);
+	--settings-segment-thumb: var(--segment-thumb);
+	--settings-foreground: var(--foreground);
+	--settings-muted-foreground: var(--muted-foreground);
+	--settings-rail-foreground: var(--secondary-foreground);
+	--settings-rail-label: var(--muted-foreground);
+	--settings-page-foreground: var(--foreground);
+	--settings-page-muted-foreground: var(--muted-foreground);
+	--settings-backdrop: linear-gradient(rgba(0, 0, 0, 0.15), rgba(0, 0, 0, 0.15));
+
+	/* Radius grid (packages/shared/src/ui-corners.css): xs 4, sm 6, md 8 (rows),
+     lg 12 (fields, buttons, menus), xl 18 (cards). */
+	--radius: var(--corner-radius-lg);
+	/* The settings modal's frame: its raised page's corner plus the 8px tray
+	   gutter around it, so the corners nest. */
+	--radius-settings-frame: calc(var(--corner-radius-xl) + 8px);
+
+	/* Motion. Eases are registered in theme.css so their utilities exist.
+     Durations by job, used as duration-(--duration-base):
+     instant: row hover-in, keyboard focus.
+     press: a touch press (brightness step), pressed rows. menu-exit: menu/select fade out, quicker than they
+     came in. fast: colour hover, tooltip and menu/select in, every other
+     popup exit, icon swap. base: popover/dialog enter, thumb/indicator
+     slide, switch, collapsible. slow: side sheet, sidebar pane, infrequent
+     entrances. drawer: bottom sheet enter. */
+	--duration-instant: 0ms;
+	--duration-press: 200ms;
+	--duration-menu-exit: 100ms;
+	/* A submenu left for its neighbour's row holds still this long (past
+	   the 100ms hover delay) so the neighbour can replace it in place. */
+	--duration-submenu-hold: 150ms;
+	--duration-fast: 150ms;
+	--duration-base: 200ms;
+	--duration-slow: 300ms;
+	/* A modal's entrance (Dialog, AlertDialog): Linear's regular speed. */
+	--duration-modal: 250ms;
+	--duration-drawer: 450ms;
+	/* A setting the settings search jumped to stays marked this long. */
+	--duration-highlight: 2s;
+	/* A streaming reply's arriving chunk fading in. */
+	--duration-stream-fade: 400ms;
+	/* An indeterminate wait drawn as progress (the abuse console's refresh
+	   bar): it creeps towards the end over this long, never arriving. */
+	--duration-progress-creep: 12s;
+	--duration-home-mark-draw: 2600ms;
+	--duration-home-mark-settle: 1400ms;
+	/* A loading indicator (Skeleton, LoadingState, a pending spinner or
+	   "Loading…" line) stays invisible this long after it mounts, so a load
+	   that finishes inside it shows nothing instead of a one-frame flash.
+	   ~100ms reads as instant; 200ms adds margin for a busy main thread and
+	   sits under React's 300ms Suspense reveal throttle. See .loading-reveal
+	   in components.css. */
+	--loading-reveal-delay: 200ms;
+	--duration-sidebar-glide: 200ms;
+	--duration-sidebar-open: 220ms;
+	--scale-popover: 0.97; /* popover, hover card, dialog */
+	/* A viewport-sized modal (the settings panel) starts closer to full size,
+	   so its edges travel the same ~17px as the 576px command palette's at
+	   0.97 rather than twice that, and it opens with the palette's motion. */
+	--scale-panel: 0.986;
+	--scale-tooltip: 0.98;
+}
+
+.dark {
+	--swarm-mark-green: #70c7a7;
+	--swarm-mark-blue: #91a7ff;
+	--swarm-mark-orange: #eaaf7c;
+	--swarm-mark-purple: #ce9bd4;
+	--swarm-mark-rose: #f292a5;
+	--swarm-mark-teal: #79cadc;
+	--swarm-mark-gold: #dcc16f;
+	--swarm-mark-gray: #b2b2b2;
+
+	/* Dark neutral primitives, named by step like the light --gray-0…12 and
+     in the same order: d0 is the canvas floor, d8 the strongest border,
+     d9…d11 the secondary inks and d12 the ink. Dark roles point at these;
+     the steps are today's ladder values, so the ramp is as even as the
+     ladder (2-5% in L across the surfaces, at least 5 sRGB levels apart).
+     A role whose value sat within ΔE 1 (OKLab) of a step was snapped to it.
+     The few neutral roles left inline below sit between steps on purpose,
+     and each says why. d2 sits at L23.5 so the panel step (--card-panel,
+     was L22.84) and --muted (was L24) share it within ΔE 0.7; it is also
+     the brand kit's #1e1e1e (--key-black). */
+	--gray-d0: oklch(17% 0 0);
+	--gray-d1: oklch(21% 0 0);
+	--gray-d2: oklch(23.5% 0 0);
+	--gray-d3: oklch(26% 0 0);
+	--gray-d4: oklch(28% 0 0);
+	--gray-d5: oklch(31% 0 0);
+	--gray-d6: oklch(34% 0 0);
+	--gray-d7: oklch(39% 0 0);
+	--gray-d8: oklch(44% 0 0);
+	--gray-d9: oklch(60% 0 0);
+	--gray-d10: oklch(66% 0 0);
+	--gray-d11: oklch(72% 0 0);
+	--gray-d12: oklch(95% 0 0);
+
+	/* SURFACE LADDER: monotonically ASCENDING, following the Radix Colors step
+     semantics (radix-ui.com/colors, "Understanding the scale") and Linear's
+     shape: a unified canvas floor with every UI surface lifted above it.
+       --tray        page canvas (aligned with the app background)
+       --background  radix 1  app and thread background
+       --card        radix 2  panel / card
+       --muted                subtle fill
+       --popover              floating panel, at the floor (see below)
+       --control     radix 3  UI element background (tracks, wells, inputs)
+       --accent      radix 4  hovered UI element
+       --secondary   radix 5  active / SELECTED UI element
+       --border      radix 6  subtle border / separator
+       --chip-edge   radix 7  interactive element border
+
+     Light builds depth downward: a recess is darker than its surround, which
+     works with ~230 levels of room below it. Dark has ~10 levels before pure
+     black, so a downward recess crushes: inset shadows composite to nothing,
+     the switch groove becomes a void and a selected tab must jump 30+ levels
+     to show. So in dark, depth = lift ("recessed" means LESS LIFTED, not
+     darker) and separation = border. Do not add a surface below
+     --background, and keep the raised steps in order. lint:dark-tokens Rule
+     4 enforces both the order and a >=4 sRGB-level gap per step (oklch% is
+     very nonlinear near black, so equal oklch steps are NOT equal steps). */
+	--background: var(--gray-d0);
+	--foreground: var(--gray-d12);
+	--card: var(--gray-d1);
+	/* The panel a step over --card, like light's #f9f9f9 over #f4f4f4
+     (1.06:1 here, 1.045:1 in light). */
+	--card-panel: var(--gray-d2);
+	/* A selected card takes d3, the step menus sat on before they moved to
+     the floor (a 25% step was only 1.03:1 from it). */
+	--card-selected: var(--gray-d3);
+	--card-foreground: var(--foreground);
+	/* Menus, selects, pickers and hover cards sit on the floor (#0F0F0F),
+     the composer tray's step: darker than every raised surface they drop
+     over, so their fill never blends into a card or field beneath. Over the
+     floor itself (the sidebar, the page) the fill matches, so the
+     --popover-ring hairline draws the edge. lint:dark-tokens holds both. */
+	--popover: var(--background);
+	--popover-foreground: var(--foreground);
+	/* The one line inside a floating panel: its separators and meter
+	   pixels. */
+	--popover-edge: var(--gray-d5);
+	/* The hairline around a dark floating panel. Its fill is the floor's, so
+	   over the sidebar or page this ring is its only edge; a black drop
+	   shadow does not show on a near-black floor. */
+	--popover-ring: rgba(255, 255, 255, 0.1);
+	/* The nested card's hairline: a step over the tray (--background) and
+	   the field (--card), the brand kit's #1e1e1e. */
+	--card-edge: var(--gray-d2);
+
+	--primary: var(--gray-d12);
+	/* Ink on the off-white --primary face: the far end of the ramp, as light
+     uses --gray-0 (16.5:1). */
+	--primary-foreground: var(--gray-d0);
+
+	/* radix 5: the active/selected UI element. Must sit clearly ABOVE --control
+     (radix 3), because "selected" in a dark theme reads as more lifted. */
+	--secondary: var(--gray-d6);
+	--secondary-foreground: var(--foreground);
+	--muted: var(--gray-d2);
+	/* Low-contrast text that still clears WCAG AA (4.5:1) on the lightest
+     surface it can land on. */
+	--muted-foreground: var(--gray-d11);
+	/* Tertiary ink: 6.2:1 on background and popover, 5.7:1 on card,
+     4.7:1 on --control. Not for --secondary (selected) fills; use
+     --muted-foreground there. */
+	--faint-foreground: var(--gray-d10);
+	/* radix 4: a hovered UI element FILL (chips, badges), one step under
+     selected. Row, menu and ghost-button hover use --state-hover instead, so
+     every hovered row in dark has one weight. */
+	--accent: var(--gray-d5);
+	--accent-foreground: var(--foreground);
+
+	/* State layers: white overlays, the dark counterparts of light's black. */
+	--state-hover: rgba(255, 255, 255, 0.06);
+	--state-press: rgba(255, 255, 255, 0.1);
+	--state-selected: rgba(255, 255, 255, 0.08);
+	--state-highlight: rgba(255, 255, 255, 0.1);
+
+	/* L57 so the white label clears 4.5:1 (4.7:1). The label sits between
+     d12 and white, off the ramp on purpose: the d12 ink (ΔE 3) would drop
+     it to 4.3:1. */
+	--destructive: var(--hue-red-57);
+	--destructive-foreground: oklch(98% 0 0);
+	/* The brand kit's key pair, inverted (see the light value). --key-white
+     is ΔE 1.1 from d12 with a warm cast, so it stays the brand hex. Hover
+     lifts the face to pure white, past the ramp's top: the d12 ink step
+     is ΔE 5 below it and would darken the key under the pointer. */
+	--primary-key: var(--key-white);
+	--primary-key-hover: #ffffff;
+	--primary-key-foreground: var(--key-black);
+	--secondary-key-hover: color-mix(in srgb, var(--accent), white 6%);
+	--key-edge: 0 0 #0000;
+	--primary-key-press: color-mix(in oklab, var(--key-white), black 9%);
+	--secondary-key-press: color-mix(in oklab, var(--accent), black 12%);
+	--shadow-key-hover: var(--elevation-1);
+	--shadow-key-primary:
+		inset 0 1px 0 #ffffff,
+		inset 1px 0 0 rgba(255, 255, 255, 0.94),
+		inset -1px 0 0 rgba(255, 255, 255, 0.94),
+		inset 0 -1px 0 rgba(0, 0, 0, 0.094), 0 1px 2px rgba(0, 0, 0, 0.5),
+		0 4px 8px -2px rgba(0, 0, 0, 0.35);
+
+	/* radix 6/7: borders do the separating in dark mode (Linear: "depth is
+     created with 1px borders and inset shadows, not prominent drop shadows"),
+     so they sit well above every surface fill rather than level with them. */
+	--border: var(--gray-d7);
+	--input: var(--gray-d7);
+	/* 7.1:1 on card. */
+	--focus-ring: var(--gray-d11);
+	--ring: var(--focus-ring);
+
+	/* The shell canvas and thread floor stay continuous with the app
+     background (no lighter panel). */
+	--tray: var(--background);
+	--thread-floor: var(--background);
+	--shadow-page-panel:
+		inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 1px 2px rgba(0, 0, 0, 0.5),
+		0 12px 28px -14px rgba(0, 0, 0, 0.6);
+	--shadow-card-panel: var(--elevation-1);
+	/* A lit top lip, faint side rim and shaded bottom give cards depth on dark
+     surfaces without brightening the entire fill or changing the page frame. */
+	--elevation-1:
+		inset 0 1px 0 rgba(255, 255, 255, 0.08),
+		inset 1px 0 0 rgba(255, 255, 255, 0.045),
+		inset -1px 0 0 rgba(255, 255, 255, 0.045),
+		inset 0 -1px 0 rgba(0, 0, 0, 0.35),
+		0 1px 2px rgba(0, 0, 0, 0.5), 0 4px 8px -2px rgba(0, 0, 0, 0.35);
+	--elevation-1-flat: 0 1px 2px rgba(0, 0, 0, 0.5), 0 4px 8px -2px rgba(0, 0, 0, 0.35);
+	--shadow-page-panel-flat: 0 1px 2px rgba(0, 0, 0, 0.5), 0 12px 28px -14px rgba(0, 0, 0, 0.6);
+	/* Floating menus: the --popover-ring hairline, a faint lit top lip and a
+     deep ambient drop over a near-black page. */
+	--elevation-2:
+		0 0 0 var(--hairline-width) var(--popover-ring), inset 0 1px 0 rgba(255, 255, 255, 0.06),
+		0 1px 2px rgba(0, 0, 0, 0.5), 0 12px 32px -8px rgba(0, 0, 0, 0.6);
+	--elevation-3:
+		inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 12px 28px -8px rgba(0, 0, 0, 0.6), 0 1px 3px rgba(0, 0, 0, 0.5);
+	--elevation-4:
+		inset 0 1px 0 rgba(255, 255, 255, 0.08),
+		inset 1px 0 0 rgba(255, 255, 255, 0.045),
+		inset -1px 0 0 rgba(255, 255, 255, 0.045),
+		0 24px 64px -12px rgba(0, 0, 0, 0.8), 0 2px 6px rgba(0, 0, 0, 0.5);
+	/* Recessed wells (inputs, selects, search, progress tracks, PR plates) sit on
+     --control, which has room below it, so dark uses
+     light's shape: a soft inner top shadow (the wall of the cut) plus a
+     faint lip along the near edge. Inverting to light ink would wrongly lift
+     the top edge of a recess that can properly sink. */
+	--shadow-well: inset 0 2px 3px -1px rgba(0, 0, 0, 0.45), inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+	/* The page panel's edge, as light draws it: the ink at low alpha, a
+     small step off the panel and the tray. --border (gray-d7, 0.39 over a
+     0.21 panel) read as a bright outline. */
+	--panel-hairline: color-mix(in oklab, var(--foreground) 8%, transparent);
+
+	/* --brand has no override: the brand mark is the same red in both themes.
+     Selection: a lighter ink wash than light's, so it still reads on the
+     near-black floor (foreground on it clears 6:1). */
+	--selection: color-mix(in oklab, var(--foreground) 24%, transparent);
+
+	/* Sheet component palette, dark counterparts. The --brand family
+     deliberately has no override (the brand red is theme-stable). */
+	--tag-accent: var(--destructive);
+	--tick: rgba(255, 255, 255, 0.22);
+	--hairline: var(--border);
+	/* radix 7: the border on an INTERACTIVE element, a step above the radix-6
+     separator so a button/pill edge reads stronger than a plain divider. */
+	--chip-edge: var(--gray-d8);
+	--chip-hover: var(--accent);
+	--chip-down: var(--accent);
+	--chip-checked: var(--secondary);
+	/* radix 3: lifted ABOVE --card rather than sunk below (see the light
+     value). */
+	--control: var(--gray-d4);
+	/* The segmented control's track is recessed BELOW the card, as in light,
+     so its thumb lifts off it as far as a raised key (a select, a button)
+     lifts off the card. Fields keep the lifted --control well (--inset). */
+	--segment-track: var(--tray);
+	/* The switch track is a control fill like any other. The sweep gradient
+     starts at var(--groove), so this must be the REAL track colour. */
+	--groove: var(--control);
+	/* Control boundary ink: 3.7:1 on the --control fill (L28), 4.5:1 on
+     --card, 4.9:1 on the page and --popover. --border (L39) is only
+     1.5:1 on a field, and the raised key's lit rims only 1.4:1. */
+	--control-edge: var(--gray-d9);
+	/* Two steps over --control (d4), so the unringed
+     off track still reads on every dark surface. */
+	--switch-track: var(--gray-d6);
+	/* A notch over the d12 ink so the knob reads as lit, not as text: the
+     kit white of the on-key face (ΔE 1.0 from the old L97). */
+	--switch-thumb: var(--key-white);
+	--shadow-switch-thumb: 0 1px 2px rgba(0, 0, 0, 0.5);
+	/* Skeletons and inset fills: light's 5% black inset is invisible on a dark
+     surface, and with no highlight to carry it the shadow itself has to be
+     deepened. */
+	--shadow-recess: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+	--sidebar-key-face: var(--gray-d3);
+	--shadow-sidebar-key: 0 1px 2px rgba(0, 0, 0, 0.5), 0 4px 8px -2px rgba(0, 0, 0, 0.35);
+	--shadow-sidebar-key-hover: 0 1px 2px rgba(0, 0, 0, 0.5), 0 4px 8px -2px rgba(0, 0, 0, 0.35);
+	--shadow-toast: var(--elevation-3);
+	--toast-border: var(--border);
+	--shadow-toast-ring: 0 0 0 var(--hairline-width) var(--toast-border);
+	/* Dark keys are flat: no keycap drop (the dark <kbd> rule in base.css
+     drops it), relief rim, separator emboss or letterpress well (--relief
+     is transparent here), and the home frame drops its hairline. */
+	--shadow-kbd-cap: inset 0 -1px 0 color-mix(in oklab, var(--border) 60%, transparent);
+	--shadow-kbd-cap-strong: inset 0 -1px 0 var(--border);
+	--shadow-separator-y: none;
+	--shadow-separator-x: none;
+	--shadow-item-well: none;
+	--item-well: transparent;
+	--shadow-home-frame: 0 0 0 24px var(--tray);
+	--shadow-table-pill: inset 0 0 0 var(--hairline-width) var(--panel-hairline);
+	--label: var(--faint-foreground);
+	/* A hint must clear 4.5:1 on the lightest field it lands in: 5.9:1 on
+     --control, 4.7:1 on --secondary (the composer face). Entered text
+     (L95) stays clearly brighter. */
+	--placeholder: var(--faint-foreground);
+	--relief: transparent;
+	/* The user's message bubble: brighter than the d1 thread pane, at the
+	   control step (d4), so it reads as a filled bubble. */
+	--bubble-raised: var(--gray-d4);
+	/* The raised-chip emboss, isolated so callers can apply just the inner ring
+     (e.g. the docked thread tabs). Light stacks solid white lines; on a dark
+     surface those read as a glaring white border, so dark is a single faint
+     sheen. */
+	--shadow-chip-inset: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+	--shadow-chip: 0 1px 2px rgba(0, 0, 0, 0.4), var(--shadow-chip-inset);
+	--shadow-chip-dark: 0 1px 2px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.15);
+	--shadow-card: 0 1px 2px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+	--shadow-automation-panel: 0 1px 2px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+	--shadow-chat-bar: var(--shadow-chip);
+	--shadow-composer-tray: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+	--shadow-composer-glow: inset 0 0 0 1px rgb(0 0 0 / 0.5);
+	--shadow-composer-tab: inset 1px 1px 0 rgb(0 0 0 / 0.5), inset -1px 0 0 rgb(0 0 0 / 0.5);
+	--composer-tab-edge: rgb(0 0 0 / 0.5);
+	--shadow-square-hairline: 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+	/* Light's faint drop composites to nothing on the dark surface. */
+	--shadow-composer-surface: none;
+	--shadow-home-composer:
+		0 1px 2px rgba(0, 0, 0, 0.22), 0 4px 10px rgba(0, 0, 0, 0.24), 0 10px 22px -6px rgba(0, 0, 0, 0.3);
+	--home-texture-blend: overlay;
+	--home-texture-opacity: 1;
+	--home-tray: var(--background);
+	--home-mark-tint: rgba(255, 255, 255, 0.06);
+	--home-mark-brightness: 1.12;
+	--home-mark-stroke: rgba(255, 255, 255, 0.35);
+	/* A widget card in dark is the app's card panel: its lit lip and real
+	   drop, not light's white rim re-tinted. */
+	--shadow-widget-rim: var(--shadow-chip-inset);
+	--shadow-widget-drop: var(--shadow-card-panel);
+	--shadow-widget: var(--shadow-card-panel);
+	--shadow-rim: none;
+	/* Unchecked checkbox/radio faces sit on --control, so a normal dark inner
+     shadow reads. */
+	--shadow-unchecked: inset 0 1.5px 2px -1px rgba(0, 0, 0, 0.45);
+
+	/* Running is light's teal (#04869c, hue 215) lifted for the dark floor, so
+     it never reads as --info blue (hue 264). */
+	--status-running: var(--hue-teal-72);
+	--status-ready: var(--hue-green-65);
+	--status-failed: var(--hue-red-66);
+	--status-archived: var(--gray-d9);
+	--status-waiting: var(--hue-amber-76);
+	--status-attention: var(--status-waiting);
+	--status-progress: var(--hue-blue-70);
+	/* Same meanings as light: blocked is amber, closed is red. */
+	--status-blocked: var(--status-waiting);
+	--status-closed: var(--status-failed);
+	--status-merged: var(--hue-violet-68);
+	--diff-added: var(--status-ready);
+	--diff-removed: var(--status-failed);
+	/* Every ink clears 4.5:1 on every dark surface up to --secondary (the
+     selected tab and pill, L34). Running and waiting already do as their
+     hue; ready and merged lift a step; failed uses the softer danger ink. */
+	--status-running-ink: var(--status-running);
+	--status-ready-ink: var(--hue-green-72);
+	--status-waiting-ink: var(--status-waiting);
+	--status-failed-ink: var(--destructive-ink);
+	--status-archived-ink: var(--faint-foreground);
+	--status-blocked-ink: var(--status-waiting-ink);
+	--status-closed-ink: var(--status-failed-ink);
+	--status-merged-ink: var(--hue-violet-74);
+	--diff-added-ink: var(--status-ready-ink);
+	--diff-removed-ink: var(--destructive-ink);
+	/* Dark diff line tint (components/diff/diff.css). The renderer washes a
+	   changed line by mixing 20% of a colour into the sheet (30% hovered,
+	   15% in the gutter). Mixing the light -ink made a bright slab (L31 on
+	   the L21 sheet); these are the status hue at half lightness and lower
+	   chroma, so a line lifts ~6 L and reads as a tint, like GitHub's and
+	   Linear's dark diffs. Light keeps the renderer's own 12% ink wash.
+	   Both washes carry the same chroma (0.056 and 0.05 tint, about 0.01
+	   on the line), so neither side is louder: added had read as a green
+	   slab at 0.7. */
+	--diff-added-tint: oklch(from var(--diff-added) 0.5 calc(c * 0.35) h);
+	--diff-removed-tint: oklch(from var(--diff-removed) 0.5 calc(c * 0.25) h);
+	--orb-running: var(--status-running);
+	--orb-done: var(--status-ready);
+	--orb-failed: var(--status-failed);
+	--orb-queued: var(--status-archived);
+	--orb-failed-ink: var(--status-failed-ink);
+	--orb-running-ink: var(--status-running-ink);
+
+	--inset: var(--control);
+	--shadow-inset: inset 0 1px 2px rgba(0, 0, 0, 0.4);
+	--segment-thumb: var(--accent);
+	--shadow-segment-thumb: var(--elevation-1);
+	--shadow-float-bar: var(--elevation-3);
+	--media-outline: oklch(1 0 0 / 0.1);
+	--shadow-dialog: var(--elevation-4);
+	--shadow-dialog-flush: 0 24px 64px -12px rgba(0, 0, 0, 0.8), 0 2px 6px rgba(0, 0, 0, 0.5);
+	/* #6e9bff's chroma and hue at L57, so white on it (the scrub time
+	   readout, the annotation label) clears 4.5:1 (4.6:1; #6e9bff was
+	   2.7:1). --info-ink, mixed from it, is 6.2:1 on the page. */
+	--info: var(--hue-blue-57);
+	--info-ink: color-mix(in oklab, var(--info), var(--foreground) 25%);
+	--destructive-ink: var(--hue-red-75);
+	--destructive-ink-active: var(--destructive-ink);
+
+	/* Same hue family per index as light (green, red, amber, blue, violet);
+     only the step differs, tuned for the dark surface. */
+	--chart-1: var(--hue-green-70);
+	--chart-2: var(--hue-red-64);
+	--chart-3: var(--hue-amber-76-vivid);
+	--chart-4: var(--hue-blue-72);
+	--chart-5: var(--hue-violet-66);
+	--visual-reply-chart-1: var(--brand);
+	--visual-reply-chart-2: var(--hue-teal-66);
+	--visual-reply-chart-3: var(--hue-violet-60);
+	--visual-reply-chart-4: var(--hue-amber-66);
+	--visual-reply-chart-5: var(--hue-blue-58);
+	/* Snapped to the ramp: other 45 → d8 44, grid 29 → d4 28 and empty
+     25 → d2 23.5. Idle stays between d6 and d7: a snap either
+     way moves the idle mark 2-3 ΔE. */
+	--chart-other: var(--gray-d8);
+	--chart-fee: var(--foreground);
+	--chart-grid: var(--gray-d4);
+	--chart-empty: var(--gray-d2);
+	/* Restated so the steps mix over the dark empty cell. */
+	--profile-heat-0: var(--chart-empty);
+	--profile-heat-1: color-mix(in oklab, var(--brand) 28%, var(--chart-empty));
+	--profile-heat-2: color-mix(in oklab, var(--brand) 52%, var(--chart-empty));
+	--profile-heat-3: color-mix(in oklab, var(--brand) 78%, var(--chart-empty));
+	--profile-heat-4: var(--brand);
+	--chart-idle: oklch(36% 0 0);
+	--chart-positive: var(--chart-1);
+	--chart-negative: var(--chart-2);
+	/* The dark ramp runs deep → bright, topping out just under --chart-1 so
+     the --foreground cell labels keep their contrast; the highlight lifts
+     toward white instead of darkening. */
+	--chart-ramp-1: oklch(from var(--chart-1) 0.32 calc(c * 0.45) h);
+	--chart-ramp-2: oklch(from var(--chart-1) 0.39 calc(c * 0.58) h);
+	--chart-ramp-3: oklch(from var(--chart-1) 0.48 calc(c * 0.75) h);
+	--chart-ramp-4: oklch(from var(--chart-1) 0.57 calc(c * 0.88) h);
+	--chart-ramp-5: oklch(from var(--chart-1) 0.64 calc(c * 0.95) h);
+	--chart-highlight: oklch(from var(--chart-1) 0.82 calc(c * 0.55) h);
+
+	/* The landing design's dark palette (see the light block). */
+	--landing-card: #1d1d1d;
+	--landing-edge: #2c2c2c;
+	--landing-ink: #e5e5e5;
+	--landing-body: color-mix(in oklab, var(--landing-ink) 60%, transparent);
+	--landing-sheen: rgba(255, 255, 255, 0.13);
+
+	--sidebar: var(--tray);
+	--sidebar-foreground: var(--foreground);
+	--sidebar-primary: var(--primary);
+	--sidebar-primary-foreground: var(--primary-foreground);
+	--sidebar-accent: var(--state-hover);
+	--sidebar-accent-foreground: var(--foreground);
+	--sidebar-border: var(--border);
+	--sidebar-ring: var(--focus-ring);
+
+	--settings-page: #111111;
+	--settings-rail: #0a0a0a;
+	--settings-rail-hover: #181818;
+	--settings-card: #171717;
+	--settings-selected: #181818;
+	--settings-control: #222222;
+	--settings-field: #1e1e1e;
+	--settings-key-hover: #262626;
+	--settings-key-press: #1a1a1a;
+	--settings-segment-thumb: #1e1e1e;
+	--settings-foreground: #fafafa;
+	--settings-muted-foreground: #a6a6a6;
+	--settings-rail-foreground: #898989;
+	--settings-rail-label: #898989;
+	--settings-page-foreground: #bdbdbd;
+	--settings-page-muted-foreground: #858585;
+	--settings-backdrop: linear-gradient(rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0.3));
+}
+
+/* Dark palettes: the dark theme on another ramp. Each `.dark.<palette>`
+   block re-points the --gray-d* steps, so every dark role follows: d0 is
+   the canvas the sidebar sits on, d1 the main panel, d12 the ink, and the
+   steps between climb from the panel at the dark ladder's spacing, hue and
+   chroma drifting toward the ink's. The shared block after them adds the
+   roles .dark keeps off the ramp: the settings modal's own neutrals (its
+   rail takes the canvas and its page the panel, as in the app) and the
+   primary key, which takes the ink. theme.tsx sets the class beside .dark
+   (DARK_PALETTES); a preview scopes one with `dark <palette>`. */
+
+/* Midnight: blue-violet, a #11111b canvas and #1e1e2e panel under a
+   lavender-white ink, hue drifting 284 to 272. */
+.dark.midnight {
+	--gray-d0: #11111b;
+	--gray-d1: #1e1e2e;
+	--gray-d2: oklch(27% 0.031 283);
+	--gray-d3: oklch(29.5% 0.032 283);
+	--gray-d4: oklch(32% 0.032 282);
+	--gray-d5: oklch(35% 0.032 281);
+	--gray-d6: oklch(38% 0.032 280);
+	--gray-d7: oklch(43% 0.033 280);
+	--gray-d8: oklch(48% 0.034 279);
+	--gray-d9: oklch(62% 0.037 276);
+	--gray-d10: oklch(68.5% 0.037 275);
+	--gray-d11: oklch(76.5% 0.04 274);
+	--gray-d12: oklch(88% 0.043 272);
+
+	--chart-idle: oklch(39% 0.032 280);
+	--primary-key-hover: oklch(93% 0.03 272);
+}
+
+/* Cocoa: warm brown, a #2d2625 canvas and #3f3433 panel under a #f7dfb4
+   cream ink, hue drifting 24 to 82 from the browns to the cream. The
+   surfaces sit higher than dark's, so the inks do too, keeping secondary
+   text's contrast. */
+.dark.cocoa {
+	--gray-d0: #2d2625;
+	--gray-d1: #3f3433;
+	--gray-d2: oklch(36% 0.016 28);
+	--gray-d3: oklch(38% 0.017 32);
+	--gray-d4: oklch(40% 0.018 36);
+	--gray-d5: oklch(42% 0.019 40);
+	--gray-d6: oklch(44% 0.02 45);
+	--gray-d7: oklch(52% 0.022 50);
+	--gray-d8: oklch(57% 0.024 55);
+	--gray-d9: oklch(68% 0.035 70);
+	--gray-d10: oklch(78% 0.04 74);
+	--gray-d11: oklch(84% 0.048 78);
+	--gray-d12: #f7dfb4;
+
+	--chart-idle: oklch(49% 0.02 45);
+	--primary-key-hover: oklch(95% 0.045 84);
+}
+
+/* Charcoal: a #1e2021 main panel over a #111314 canvas (the panel's faint
+   cool tint, the same lightness gap as Midnight's and Cocoa's pairs), under
+   a #ebdbb3 cream ink. The steps above stay neutral; the secondary inks
+   take the cream's warmth. */
+.dark.charcoal {
+	--gray-d0: #111314;
+	--gray-d1: #1e2021;
+	--gray-d2: oklch(26.7% 0 0);
+	--gray-d3: oklch(29.2% 0 0);
+	--gray-d4: oklch(31.2% 0 0);
+	--gray-d5: oklch(34.2% 0 0);
+	--gray-d6: oklch(37.2% 0 0);
+	--gray-d7: oklch(42.2% 0 0);
+	--gray-d8: oklch(47.2% 0 0);
+	--gray-d9: oklch(62% 0.03 85);
+	--gray-d10: oklch(68% 0.035 86);
+	--gray-d11: oklch(76% 0.045 87);
+	--gray-d12: #ebdbb3;
+
+	--chart-idle: oklch(39.2% 0 0);
+	--primary-key-hover: oklch(94% 0.04 90);
+}
+
+/* Navy: a #1c2433 main panel over a #171c28 canvas, under a #d7dce2 cool
+   white ink. The steps above the panel keep its blue (hue 263 drifting to
+   the ink's 253) and shed chroma as they climb toward the near-neutral
+   ink. */
+.dark.navy {
+	--gray-d0: #171c28;
+	--gray-d1: #1c2433;
+	--gray-d2: oklch(28.5% 0.031 262);
+	--gray-d3: oklch(31% 0.031 261);
+	--gray-d4: oklch(33% 0.031 260);
+	--gray-d5: oklch(36% 0.03 259);
+	--gray-d6: oklch(39% 0.03 258);
+	--gray-d7: oklch(44% 0.029 257);
+	--gray-d8: oklch(49% 0.027 256);
+	--gray-d9: oklch(63% 0.02 255);
+	--gray-d10: oklch(69% 0.017 254);
+	--gray-d11: oklch(77.5% 0.014 253);
+	--gray-d12: #d7dce2;
+
+	--chart-idle: oklch(41% 0.03 258);
+	--primary-key-hover: oklch(94% 0.008 253);
+}
+
+/* High contrast, for accessibility, in the spirit of the OS high contrast
+   modes: black surfaces, white ink (secondary ink too; only placeholder
+   and faint ink stay a step down, so a placeholder still reads as one),
+   and near-white edges on everything that separates: borders, card,
+   chip and control edges, the panel hairline, and the main panel itself
+   (ProtectedAppShell draws it with the `contrast:` variant, since dark
+   themes otherwise leave the panel to its fill), with the sidebar just off
+   black. The composer draws one outline around its tray
+   (docked-composer.css). The fills between keep
+   small steps so hover, press and selection show, with their overlays
+   about three times dark's. Text is 21:1, edges about 16:1. */
+.dark.contrast {
+	--gray-d0: #000000;
+	--gray-d1: #000000;
+	--gray-d2: oklch(16% 0 0);
+	--gray-d3: oklch(20% 0 0);
+	--gray-d4: oklch(24% 0 0);
+	--gray-d5: oklch(30% 0 0);
+	--gray-d6: oklch(40% 0 0);
+	--gray-d7: oklch(90% 0 0);
+	--gray-d8: #ffffff;
+	--gray-d9: #ffffff;
+	--gray-d10: oklch(85% 0 0);
+	--gray-d11: #ffffff;
+	--gray-d12: #ffffff;
+
+	/* The sidebar's canvas: just off black (dark's canvas), so it reads
+	   apart from the black panel while white ink on it stays above 18:1. */
+	--tray: oklch(17% 0 0);
+	--card-edge: var(--gray-d7);
+	--focus-ring: var(--gray-d12);
+	--panel-hairline: var(--gray-d7);
+	--selection: color-mix(in oklab, var(--foreground) 45%, transparent);
+	--state-hover: rgba(255, 255, 255, 0.18);
+	--state-press: rgba(255, 255, 255, 0.28);
+	--state-selected: rgba(255, 255, 255, 0.24);
+	--state-highlight: rgba(255, 255, 255, 0.28);
+
+	--chart-idle: oklch(55% 0 0);
+	--primary-key-hover: oklch(88% 0 0);
+}
+
+.dark.midnight,
+.dark.cocoa,
+.dark.charcoal,
+.dark.navy,
+.dark.contrast {
+	--primary-key: var(--gray-d12);
+	--primary-key-foreground: var(--gray-d0);
+	--primary-key-press: color-mix(in oklab, var(--gray-d12), black 9%);
+
+	--settings-page: var(--gray-d1);
+	--settings-rail: var(--tray);
+	--settings-rail-hover: var(--gray-d1);
+	--settings-card: var(--gray-d2);
+	--settings-selected: var(--gray-d2);
+	--settings-control: var(--gray-d4);
+	--settings-field: var(--gray-d3);
+	--settings-key-hover: var(--gray-d5);
+	--settings-key-press: var(--gray-d2);
+	--settings-segment-thumb: var(--gray-d3);
+	--settings-foreground: var(--gray-d12);
+	--settings-muted-foreground: var(--gray-d11);
+	--settings-rail-foreground: var(--gray-d10);
+	--settings-rail-label: var(--gray-d10);
+	--settings-page-foreground: var(--gray-d11);
+	--settings-page-muted-foreground: var(--gray-d10);
+}
+
+.dark.contrast {
+	--settings-rail-foreground: var(--gray-d12);
+	--settings-rail-label: var(--gray-d12);
+	--settings-page-muted-foreground: var(--gray-d12);
+}
+
+/* Type scale: eight roles, each with one job (docs/design/typography.md has the
+   job table). Few sizes, every size has a fixed job, and emphasis inside a
+   role comes from weight, never from a neighbouring size. All UI text uses
+   one of the text-<role> utilities (CSS uses var(--type-<role>),
+   var(--type-<role>-leading) and var(--type-<role>-tracking)). Raw sizes,
+   Tailwind's text-xs…text-9xl and feature-local scales are rejected by
+   `pnpm lint:font-sizes` in CI.
+
+     micro 11/16   mini 12/16   small 13/18   regular 14/20   large 16/22
+     title3 18/24  title2 22/28  title1 26/32      (px at the default size)
+
+   Tracking is set per role in em, so it scales with the size: small text
+   opens slightly for legibility, text from 16px up tightens, and titles take
+   -0.015 to -0.02em. Uppercase labels add their own positive tracking.
+
+   The three --type-size-* values are the inputs: phone width, display
+   scaling and the user's Text size preference set them, and every role
+   derives from them, so the whole scale follows. --type-scale then
+   multiplies every role's size and leading (1, so the px above are what
+   renders); it leaves the rem anchor, so spacing and layout do not grow
+   with the text. */
+:root {
+	--type-scale: 1;
+	/* 11px: anything smaller is too small to read for group headers,
+     timestamps, PR numbers and fractions on 2x displays. */
+	--type-size-meta: 11px;
+	--type-size-body: 14px;
+	--type-size-title: 18px;
+	/* iOS Safari zooms the viewport (and never restores it) when a focused
+     form control renders below 16px. Phone inputs are floored here
+     (styles/global.css); a mobile-only guard, not a ninth design size. */
+	--type-input-zoom-floor: 16px;
+}
+
+/* Phones step the whole scale up one notch: regular 15, mini ~13, micro 12,
+   titles in proportion. Roles keep their jobs, so components never pick a
+   bigger role for phones; a breakpoint override may only step a role down.
+   Declared before the 1x rule so a narrow 1x window keeps the larger 1x
+   sizes. */
+@media (max-width: 767px) {
+	:root:not([data-text-size]) {
+		--type-size-meta: 12px;
+		--type-size-body: 15px;
+		--type-size-title: 19.3px;
+	}
+}
+
+/* The design was drawn on 2x laptops; on a 1x monitor the same CSS px are
+   physically far smaller, so 1x displays get a bump (meta 11 → ~11.25px,
+   body 14 → ~16px, title 18 → ~21px). Browser zoom changes CSS px, not the
+   meaning of dppx thresholds, so this never fights the user's zoom. */
+@media (max-resolution: 1.5dppx) {
+	:root:not([data-text-size]) {
+		--type-size-meta: 11.25px;
+		--type-size-body: 16.1px;
+		--type-size-title: 20.7px;
+	}
+}
+
+/* An explicit Text size (Preferences → Appearance) overrides the auto rules
+   regardless of display; textSizeInitScript sets the attribute on <html>
+   before first paint. */
+:root[data-text-size="small"] {
+	--type-size-meta: 11px;
+	--type-size-body: 13.02px;
+	--type-size-title: 16.74px;
+}
+:root[data-text-size="large"] {
+	--type-size-meta: 11.25px;
+	--type-size-body: 16.1px;
+	--type-size-title: 20.7px;
+}
+:root[data-text-size="extra-large"] {
+	--type-size-meta: 12.6px;
+	--type-size-body: 17.5px;
+	--type-size-title: 22.5px;
+}
+
+/* The rem anchor for Tailwind spacing and sizing, deliberately not the text
+   default (that is the regular role, on `body`). It never scales with the
+   inputs above, so a smaller type scale doesn't rescale every rem-based gap,
+   padding or width in the app. */
+html {
+	font-size: 13px;
+}
+
+:root {
+	--type-micro: calc(var(--type-size-meta) * var(--type-scale));
+	--type-micro-leading: calc(var(--type-size-body) * 16 / 14 * var(--type-scale));
+	--type-micro-tracking: 0.005em;
+	--type-mini: calc(var(--type-size-body) * 12 / 14 * var(--type-scale));
+	--type-mini-leading: calc(var(--type-size-body) * 16 / 14 * var(--type-scale));
+	--type-mini-tracking: 0em;
+	--type-small: calc(var(--type-size-body) * 13 / 14 * var(--type-scale));
+	--type-small-leading: calc(var(--type-size-body) * 18 / 14 * var(--type-scale));
+	--type-small-tracking: -0.003em;
+	--type-regular: calc(var(--type-size-body) * var(--type-scale));
+	--type-regular-leading: calc((var(--type-size-body) + 6px) * var(--type-scale));
+	--type-regular-tracking: -0.006em;
+	--type-large: calc(var(--type-size-body) * 16 / 14 * var(--type-scale));
+	--type-large-leading: calc(var(--type-size-body) * 22 / 14 * var(--type-scale));
+	--type-large-tracking: -0.01em;
+	--type-title3: calc(var(--type-size-title) * var(--type-scale));
+	--type-title3-leading: calc(var(--type-size-body) * 24 / 14 * var(--type-scale));
+	--type-title3-tracking: -0.015em;
+	--type-title2: calc(var(--type-size-body) * 22 / 14 * var(--type-scale));
+	--type-title2-leading: calc(var(--type-size-body) * 28 / 14 * var(--type-scale));
+	--type-title2-tracking: -0.018em;
+	--type-title1: calc(var(--type-size-body) * 26 / 14 * var(--type-scale));
+	--type-title1-leading: calc(var(--type-size-body) * 32 / 14 * var(--type-scale));
+	--type-title1-tracking: -0.02em;
+}
+
+/* Installed-app safe areas. `black-translucent` puts the app under the
+   status bar and home indicator, so the shell must keep content out of the
+   Dynamic Island and the gesture bar.
+   • `env()` returns 0 in Safari's tabbed UI and the real hardware inset only
+     in standalone, so `max()` collapses to the designed padding in a browser
+     and expands only where needed. No display-mode query: `@media
+     (display-mode: standalone)` is unreliable on iOS and can fail to match a
+     window that is visually standalone.
+   • Custom properties rather than direct padding, so nested scroll
+     containers can consume the same inset without double-padding. */
+:root {
+	--kinema-safe-top: env(safe-area-inset-top, 0px);
+	--kinema-safe-bottom: env(safe-area-inset-bottom, 0px);
+	--kinema-safe-left: env(safe-area-inset-left, 0px);
+	--kinema-safe-right: env(safe-area-inset-right, 0px);
+}
+
+/* Spring easings and stat hover cards. */
+:root {
+	/* For the slider, progress fills and sliding thumbs use --ease-settle
+     (theme.css): a decisive ease-out with no overshoot, since overshoot
+     reads as bounce on a chip that lands between neighbours. The switch
+     thumb is the exception: it slides on --ease-in-out (components.css).
+     Springs are CSS linear() approximations of perceptual springs (snappy:
+     250ms/0.15 bounce; soft: 350ms/0.25 bounce). Pair snappy with 350ms
+     durations and soft with 400ms. */
+	--ease-spring-snappy: linear(
+		0,
+		0.347,
+		0.7676,
+		0.9735,
+		1.0268,
+		1.0223,
+		1.0093,
+		1.0018,
+		0.9994,
+		1,
+		0.9996,
+		1
+	);
+	--ease-spring-soft: linear(
+		0,
+		0.1772,
+		0.5019,
+		0.7861,
+		0.9667,
+		1.0498,
+		1.068,
+		1.0544,
+		1.0322,
+		1.0133,
+		1.0016,
+		0.9964,
+		1
+	);
+
+	/* Stat hover-card ink (PR and cost cards). The card itself is one
+     popover plate on --popover and --elevation-2 (ui/stat-hover-card.css),
+     so it has no surface or shadow tokens of its own. Card ink carries text
+     ("loading…", counts, timestamps), so it uses the shared ladder: >= 4.5:1
+     on --popover in both themes. */
+	--stat-muted: var(--muted-foreground);
+	--stat-faint: var(--faint-foreground);
+}
+.dark {
+	--stat-muted: var(--muted-foreground);
+	--stat-faint: var(--faint-foreground);
+}
+
+/* At 1x a 0.5px box-shadow spread antialiases into a half-strength smudge,
+   so light-theme edges went soft; a hairline there is one whole device
+   pixel. */
+@media (max-resolution: 1.5dppx) {
+	:root,
+	.light {
+		--hairline-width: 1px;
+	}
+}

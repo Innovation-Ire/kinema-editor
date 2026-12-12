@@ -1,0 +1,318 @@
+.toaster[data-sonner-toaster] {
+	--toast-accent: var(--muted-foreground);
+	font-family: var(--font-sans);
+	/* Sonner's stack lift runs 400ms on the bare `ease`; put it on tokens. */
+	transition: transform var(--duration-slow) var(--ease-out);
+}
+
+/* Sonner's toast motion on the token set: enter, restack and expand at
+   300ms on the ease-out; leaving at 150ms, inside the 200ms Sonner waits
+   before unmounting, so an exit is never cut short. Only durations and
+   curves are overridden: the property lists (and Sonner's `transition: none`
+   while swiping) stay Sonner's. */
+.toaster [data-sonner-toast] {
+	transition-duration: var(--duration-slow), var(--duration-slow), var(--duration-slow), var(--duration-base);
+	transition-timing-function: var(--ease-out);
+}
+
+.toaster [data-sonner-toast] > * {
+	transition-duration: var(--duration-slow);
+	transition-timing-function: var(--ease-out);
+}
+
+/* A collapsed stack shows only the front toast's content: the toasts
+   behind it stay as bare cards (the stack's depth), so their clipped text
+   and keys don't peek out. Sonner already does this for its styled toasts;
+   a rich toast's card is its child, so its contents are hidden instead.
+   Every toast, plain or rich, is the toaster's one width. */
+.toaster [data-sonner-toast][data-expanded="false"][data-front="false"] [data-slot="rich-toast"] > * {
+	opacity: 0;
+}
+.toaster [data-sonner-toast] {
+	width: var(--width);
+}
+
+.toaster [data-sonner-toast][data-removed="true"][data-front][data-swipe-out][data-expanded] {
+	transition-duration: var(--duration-fast);
+	transition-timing-function: var(--ease-out);
+}
+
+/* Top-aligned, so the icon, title and action ride the first line instead of
+   floating against the middle of a multi-line block. The float family's
+   hairline ring (over a transparent border, see @utility hairline), and the type role's own leading so the height is an integer. */
+.toaster :is([data-sonner-toast][data-styled="true"], [data-slot="rich-toast"]) {
+	display: flex;
+	align-items: flex-start;
+	gap: calc(var(--spacing) * 3);
+	padding: calc(var(--spacing) * 3) calc(var(--spacing) * 4);
+	border: 1px solid transparent;
+	border-radius: var(--corner-radius-lg);
+	/* The floating-panel surface, as menus and popovers use, so the action
+	   key (--secondary) reads as a key on it in both themes. */
+	background: var(--popover);
+	color: var(--foreground);
+	box-shadow: var(--shadow-toast-ring), var(--shadow-toast);
+	font-family: var(--font-sans);
+	font-size: var(--type-regular);
+	line-height: var(--type-regular-leading);
+}
+
+.toaster
+	:is([data-sonner-toast][data-styled="true"], [data-slot="rich-toast"]):not([data-dismissible="false"]):has(
+		.kinema-toast-close
+	) {
+	padding-inline-end: calc(var(--spacing) * 10.5);
+}
+
+.toaster [data-type="success"] {
+	--toast-accent: var(--status-ready);
+}
+
+.toaster [data-type="error"] {
+	--toast-accent: var(--destructive);
+}
+
+.toaster [data-type="warning"] {
+	--toast-accent: var(--status-waiting);
+}
+
+/* Info is the info blue; loading is in progress, so it takes Running's
+   teal. The two never share a hue. */
+.toaster [data-type="info"] {
+	--toast-accent: var(--info);
+}
+
+.toaster [data-type="loading"] {
+	--toast-accent: var(--status-running);
+}
+
+/* A tone glyph is a bare 16px icon in a 20px slot, the height of the title
+   line it sits on. Only real media (an avatar, a thumbnail) gets the 32px
+   recessed tile. Scoped like the close button below: Sonner's own
+   `[data-sonner-toast][data-styled=true] [data-icon]` (and its `svg`) rules
+   tie a plain `.toaster [data-sonner-toast]` selector and land later, so
+   they won, shrinking the slot to 16px and pulling the glyph 1px off centre
+   with their -1px svg margin. */
+.toaster :is([data-sonner-toast][data-styled="true"], [data-slot="rich-toast"]) .kinema-toast-icon {
+	display: grid;
+	flex-shrink: 0;
+	place-items: center;
+	justify-content: center;
+	width: 20px;
+	height: 20px;
+	margin: 0;
+	border: 0;
+	background: none;
+	color: var(--toast-accent);
+	box-shadow: none;
+}
+
+.toaster [data-sonner-toast] .kinema-toast-icon:has(> :not(svg, .sonner-loader)) {
+	width: 32px;
+	height: 32px;
+	border: 1px solid color-mix(in oklab, var(--toast-accent) 18%, transparent);
+	border-radius: var(--corner-radius-md);
+	background: color-mix(in oklab, var(--toast-accent) 7%, var(--card));
+	box-shadow: var(--shadow-well);
+}
+
+.toaster :is([data-sonner-toast][data-styled="true"], [data-slot="rich-toast"]) .kinema-toast-icon > svg {
+	width: 16px;
+	height: 16px;
+	margin: 0;
+}
+
+/* The loading icon is PixelStatusGlyph: a 16px inline-block box clipping an
+   eight-frame strip. Inside Sonner's absolutely centred loader it would sit
+   on a text baseline, padding the loader below the glyph and pushing it off
+   centre, so the loader lays it out as a grid item instead. Sonner's
+   `[data-icon] svg` margin reaches the strip's svg too and would shift the
+   visible frame inside the box. */
+.toaster :is([data-sonner-toast][data-styled="true"], [data-slot="rich-toast"])
+	.kinema-toast-icon
+	> .sonner-loader {
+	display: grid;
+}
+.toaster
+	:is([data-sonner-toast][data-styled="true"], [data-slot="rich-toast"])
+	.kinema-toast-icon
+	> .sonner-loader
+	[data-pixel-strip]
+	> svg {
+	margin: 0;
+}
+
+.toaster [data-sonner-toast] .kinema-toast-content {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: calc(var(--spacing) * 1);
+	min-width: 0;
+}
+
+.toaster [data-sonner-toast] .kinema-toast-title {
+	color: var(--foreground);
+	font-size: var(--type-regular);
+	font-weight: 500;
+	line-height: var(--type-regular-leading);
+	overflow-wrap: anywhere;
+}
+
+.toaster [data-sonner-toast] .kinema-toast-description {
+	text-wrap: pretty;
+	color: var(--muted-foreground);
+	font-size: var(--type-regular);
+	/* Sonner's title wrapper sets 500, which the body inherited; the title
+	   alone carries the weight. */
+	font-weight: 400;
+	line-height: var(--type-regular-leading);
+	overflow-wrap: anywhere;
+}
+
+/* Sonner injects `[data-sonner-toast][data-styled=true] [data-button]`
+   (specificity 0,3,0; color var(--normal-bg), background var(--normal-text))
+   into a runtime <style> that lands after the production stylesheet, so a
+   0,3,0 rule here loses the tie. The action then rendered as an inverted chip
+   and :hover swapped only its fill, leaving --popover ink on --chip-hover.
+   Scoping through the toast-shell :is() lifts these rules to 0,4,0, and every
+   state sets its foreground with its fill.
+
+   Material: the action is the secondary key (its face, light hairline and
+   drop, hover lift and press step), so an Undo in a toast is the same key
+   as every secondary Button; Cancel is a ghost key. Geometry: the 28px
+   in-container rung (menu rows, InputGroupButton) and the 8px md radius. It
+   rides the title line (-4px centres 28 on the 20px line) and, like every
+   key, doesn't move on press. */
+.toaster :is([data-sonner-toast][data-styled="true"], [data-slot="rich-toast"])
+	:is(.kinema-toast-action, .kinema-toast-cancel) {
+	flex-shrink: 0;
+	align-self: flex-start;
+	height: 28px;
+	min-height: 0;
+	margin: calc(var(--spacing) * -1) 0 0;
+	padding: 0 calc(var(--spacing) * 2.5);
+	border: 0;
+	border-radius: var(--corner-radius-md);
+	color: var(--secondary-foreground);
+	font-family: inherit;
+	font-size: var(--type-regular);
+	font-weight: 500;
+	line-height: var(--type-regular-leading);
+	text-shadow: none;
+	cursor: pointer;
+	transition:
+		background-color var(--duration-fast) var(--ease-out),
+		box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.toaster :is([data-sonner-toast][data-styled="true"], [data-slot="rich-toast"]) .kinema-toast-action {
+	background: var(--card-selected);
+	box-shadow: var(--key-edge), var(--elevation-1);
+}
+
+.toaster :is([data-sonner-toast][data-styled="true"], [data-slot="rich-toast"]) .kinema-toast-cancel {
+	background: transparent;
+}
+
+@media (hover: hover) {
+	.toaster :is([data-sonner-toast][data-styled="true"], [data-slot="rich-toast"]) .kinema-toast-action:hover {
+		background: var(--secondary-key-hover);
+		box-shadow: var(--shadow-key-hover);
+		color: var(--secondary-foreground);
+	}
+	.toaster :is([data-sonner-toast][data-styled="true"], [data-slot="rich-toast"]) .kinema-toast-cancel:hover {
+		background: var(--state-hover);
+		color: var(--secondary-foreground);
+	}
+}
+
+.toaster :is([data-sonner-toast][data-styled="true"], [data-slot="rich-toast"]) .kinema-toast-action:active {
+	background: var(--secondary-key-press);
+	box-shadow: var(--key-edge);
+	color: var(--secondary-foreground);
+	transition-duration: var(--duration-instant);
+}
+
+.toaster :is([data-sonner-toast][data-styled="true"], [data-slot="rich-toast"]) .kinema-toast-cancel:active {
+	background: var(--state-press);
+	color: var(--secondary-foreground);
+	transition-duration: var(--duration-instant);
+}
+
+/* Sonner injects its own [data-close-button] rule (top-0 position, a
+   translate() offset floating the button outside the toast at the top-left
+   corner, plus a bordered circle) into a <style> tag it creates at runtime,
+   which has the same specificity as a plain `.kinema-toast-close` selector
+   and lands after this stylesheet in the document, so it wins ties. Adding
+   `[data-styled="true"]` to the standard-toast branch raises this rule's
+   specificity above Sonner's so ours always wins regardless of injection
+   order; the rich-toast branch never has a competing Sonner rule (rich toasts
+   render their own button rather than Sonner's closeButton prop) so it stays
+   unconditional. */
+.toaster :is([data-sonner-toast][data-styled="true"], [data-slot="rich-toast"]) .kinema-toast-close {
+	position: absolute;
+	top: calc(var(--spacing) * 2.5);
+	right: auto;
+	bottom: auto;
+	left: auto;
+	inset-inline-end: calc(var(--spacing) * 2);
+	display: grid;
+	place-items: center;
+	width: 24px;
+	height: 24px;
+	padding: 0;
+	transform: none;
+	border: 0;
+	border-radius: var(--corner-radius-md);
+	background: transparent;
+	color: var(--muted-foreground);
+	box-shadow: none;
+	cursor: pointer;
+	transition:
+		background-color var(--duration-fast) var(--ease-out),
+		color var(--duration-fast) var(--ease-out);
+}
+
+@media (hover: hover) {
+	.toaster :is([data-sonner-toast][data-styled="true"], [data-slot="rich-toast"]) .kinema-toast-close:hover {
+		background: var(--state-hover);
+		color: var(--foreground);
+	}
+}
+
+.toaster
+	:is([data-sonner-toast][data-styled="true"], [data-slot="rich-toast"])
+	:is(.kinema-toast-action, .kinema-toast-cancel, .kinema-toast-close):focus-visible {
+	outline: 2px solid var(--focus-ring);
+	outline-offset: 2px;
+}
+
+.toaster [data-sonner-toast] .kinema-toast-header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: calc(var(--spacing) * 1) calc(var(--spacing) * 3);
+}
+
+.toaster [data-sonner-toast][data-dismissible="false"] .kinema-toast-close {
+	display: none;
+}
+
+.toaster [data-sonner-toast] .kinema-toast-timestamp {
+	color: var(--muted-foreground);
+	font-family: var(--font-mono);
+	font-size: var(--type-micro);
+	line-height: var(--type-micro-leading);
+	text-transform: uppercase;
+}
+
+/* Reduced motion: toasts fade instead of popping (motion.css leaves them
+   out of its transition reset). Positions still jump, since Sonner places
+   and stacks toasts with transforms; only opacity eases. */
+@media (prefers-reduced-motion: reduce) {
+	.toaster [data-sonner-toast] {
+		transition-property: opacity;
+		transition-duration: var(--duration-fast);
+	}
+}

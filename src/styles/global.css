@@ -1,0 +1,253 @@
+/* Unlayered on purpose: every rule here has to beat the utilities on the
+   elements it targets, because those elements carry utilities that set the
+   same property (min-h-0 on the shell, text-* on inputs, touch-none on
+   touch targets, cursor-default on menu rows, duration-* on tabs, pb-* on
+   composers). Element defaults that no utility contests live in
+   @layer base (base.css), as does the touch-target host's position, which
+   a position utility must be able to override. */
+
+html,
+body,
+#root {
+	min-height: 100%;
+}
+
+/* Phone form controls never render below the iOS zoom threshold
+   (--type-input-zoom-floor in tokens.css). The floor rides on the regular
+   role, so a larger Text size (extra-large regular is 17.5px) still wins and
+   line height stays with the control's own role. */
+@media (max-width: 767px) {
+	input,
+	textarea,
+	select {
+		--type-regular: max(var(--type-input-zoom-floor), calc(var(--type-size-body) * var(--type-scale)));
+		font-size: var(--type-regular);
+	}
+}
+
+/* ──────────────────────────────────────────────────────────────────────── */
+/* Touch and installed-app behaviour. A finger is not a mouse and an        */
+/* installed PWA is not a browser tab. Scoped to coarse pointers so the     */
+/* desktop app keeps its hover-driven design.                               */
+/* ──────────────────────────────────────────────────────────────────────── */
+
+@media (pointer: coarse) {
+	/* Double-tap-to-zoom makes WebKit hold every tap for ~300ms to see whether
+     a second one arrives. The app is a fixed-viewport shell, so nothing here
+     is zoomable and that wait is a pure latency tax on every button. */
+	button,
+	[role="button"],
+	a,
+	label,
+	summary,
+	[role="tab"],
+	[role="menuitem"],
+	[role="option"],
+	input[type="checkbox"],
+	input[type="radio"] {
+		touch-action: manipulation;
+	}
+
+	/* A long press on chrome pops the iOS callout/selection UI mid-interaction.
+     Text content and inputs opt back in below, the same split the macOS
+     desktop shell makes. */
+	button,
+	[role="button"],
+	[data-key],
+	[role="tab"],
+	nav,
+	header {
+		-webkit-touch-callout: none;
+		-webkit-user-select: none;
+		user-select: none;
+	}
+
+	:is(input, textarea, [contenteditable="true"], [data-kinema-selectable]) {
+		-webkit-touch-callout: default;
+		-webkit-user-select: text;
+		user-select: text;
+	}
+
+	/* Apple's HIG floor is 44px and Android's is 48dp, but the design's compact
+     rows are deliberate. Grow only the hit area: a pseudo-element bleeds the
+     target out to 44px, centred, without moving a pixel of paint. Opt in
+     with `data-touch-target`. */
+	[data-touch-target]::after {
+		content: "";
+		position: absolute;
+		top: 50%;
+		left: 50%;
+		translate: -50% -50%;
+		min-width: 44px;
+		min-height: 44px;
+		width: 100%;
+		height: 100%;
+	}
+
+	/* `data-touch-target="y"` grows the height alone, for a control whose
+     neighbours sit closer than 44px side by side (segments, tabs): the
+     area keeps the control's own width, so it never covers the next one. */
+	[data-touch-target="y"]::after {
+		min-width: 0;
+	}
+
+	/* Momentum scrolling and contained overscroll for every real scrollport.
+     Without it a scroll that reaches the end of a thread chains into the
+     document and rubber-bands the whole app, which in standalone mode reads
+     as the UI coming unglued from the screen. */
+	[data-kinema-scroll-root],
+	[data-slot="sheet-content"],
+	.overflow-y-auto,
+	.overflow-auto {
+		-webkit-overflow-scrolling: touch;
+		overscroll-behavior-y: contain;
+	}
+}
+
+/* The touch-target ::after needs a positioned host, but only one: a control
+   with no position of its own becomes the containing block here. Layered
+   (unlike the rest of this file) so any position utility on the host,
+   absolute, fixed or sticky, still wins and a floating key stays put. */
+@layer base {
+	@media (pointer: coarse) {
+		[data-touch-target] {
+			position: relative;
+		}
+	}
+}
+
+/* Bottom sheets hang off the bottom edge: only the home-indicator inset
+   applies, never the status-bar or side insets the side drawers step around
+   (the coarse-pointer sheet padding in features/desktop.css). */
+[data-slot="sheet-content"][data-side="bottom"] {
+	padding-top: 0;
+	padding-left: 0;
+	padding-bottom: var(--kinema-safe-bottom);
+}
+
+/* Touch has no hover, so every affordance the design expresses through
+   `hover:` is invisible to a finger. `:active` fires while the finger is
+   down, exactly the window that needs feedback; with the haptic tick, a tap
+   confirms itself visually and physically. */
+@media (hover: none) and (pointer: coarse) {
+	/* Keys take their press faces (below), the same under a finger as under
+     a mouse. Other tappable rows get a brightness step, so each surface
+     keeps its own fill and the press reads the same in both themes. Thread
+     rows (data-row-frame) take no press at all. */
+	a[href]:not([data-key], [data-row-frame]):active,
+	[role="option"]:active,
+	[role="menuitem"]:active,
+	[role="tab"]:active {
+		filter: brightness(0.96);
+	}
+
+	/* Dark surfaces have to brighten; darkening a near-black row is invisible. */
+	.dark a[href]:not([data-key], [data-row-frame]):active,
+	.dark [role="option"]:active,
+	.dark [role="menuitem"]:active,
+	.dark [role="tab"]:active {
+		filter: brightness(1.35);
+	}
+
+	/* The press must read instantly: an eased transition would make the
+     acknowledgment lag the finger. Only the release eases. */
+	[data-key],
+	[role="option"],
+	[role="tab"] {
+		transition-duration: var(--duration-press);
+	}
+	[data-key]:active,
+	[role="option"]:active,
+	[role="tab"]:active {
+		transition-duration: var(--duration-instant);
+	}
+}
+
+/* A subtle press on action keys. Rows, menus and selection controls
+   keep their geometry while the pointer moves between options. */
+@media (prefers-reduced-motion: no-preference) {
+	[data-key][data-size]:is(
+			[data-variant="primary"],
+			[data-variant="secondary"],
+			[data-variant="ghost"]
+		):active:not(:disabled, [data-press="none"], [aria-haspopup], [aria-pressed], [data-size="inline"]) {
+		scale: 0.97;
+	}
+}
+
+/* A press settles a key below rest, under a mouse or a
+   finger: the face steps to its press token (darker in light, dimmer in
+   dark) and flattens to its edge, the resting rims and drop gone, as if
+   pushed in. Ghost keys take the press wash; destructive washes deepen.
+   Instant in; the release eases on the key's fast clock. A key that
+   navigates the moment it's pressed (the sidebar's New thread) opts out
+   with data-press="none": its press only flickers before the page changes. */
+@media (hover: hover) and (pointer: fine) {
+	[data-key]:active:not(:disabled, [data-press="none"]) {
+		transition-duration: var(--duration-instant);
+	}
+}
+[data-key][data-variant="primary"]:active:not(:disabled, [data-press="none"]) {
+	--key-face: var(--primary-key-press);
+	box-shadow: var(--key-edge);
+}
+/* Dropdown triggers take no press: the select and field
+   triggers, and any key that opens a popup (aria-haspopup: menus, listboxes,
+   picker popovers). They open something rather than fire. */
+[data-key][data-variant="secondary"]:active:not(:disabled, [data-press="none"], [aria-haspopup]) {
+	background-color: var(--secondary-key-press);
+	box-shadow: var(--key-edge);
+}
+[data-key][data-variant="ghost"]:active:not(:disabled, [data-press="none"], [aria-haspopup]) {
+	background-color: var(--state-press);
+}
+/* A menu's trigger, while its menu is open, keeps the hover look it was
+   clicked with (the pointer has moved into the menu): the ghost wash, or the
+   raised key's lifted face (dropdown-menu.tsx). */
+[data-key][data-variant="ghost"][data-menu-trigger][data-popup-open] {
+	background-color: var(--state-hover);
+}
+[data-key][data-variant="secondary"][data-menu-trigger][data-popup-open] {
+	background-color: var(--secondary-key-hover);
+	box-shadow: var(--shadow-key-hover);
+}
+[data-key][data-variant="link"]:active:not(:disabled) {
+	color: var(--muted-foreground);
+	text-decoration-color: var(--muted-foreground);
+}
+[data-key][data-variant="destructive"]:active:not(:disabled) {
+	background-color: color-mix(in oklab, var(--destructive) 24%, transparent);
+	color: var(--destructive-ink-active);
+}
+
+/* Tailwind 4's outline-none/outline-hidden also set --tw-outline-style:
+   none, and the width utilities draw with outline-style:
+   var(--tw-outline-style). So a control that resets its outline at rest
+   and declares focus-visible:outline-2 would never show the ring. Restore
+   the style on focus. Controls that opt out with focus-visible:outline-none
+   set outline-style: none directly, which this doesn't touch. */
+:focus-visible {
+	--tw-outline-style: solid;
+}
+
+/* The app keeps the arrow everywhere, as a desktop app does: buttons,
+   the nav, thread and pull request rows, chips and menus, even where one is
+   a link underneath. Only a link that reads as a URL in text takes the
+   pointer: an underlined link (the link button, an inline reference, a
+   plain link in message prose). Text fields keep the I-beam. */
+a[href],
+[role="link"] {
+	cursor: default;
+}
+a[href]:is(.underline, .hover\:underline, [data-variant="link"], [data-reference-link]) {
+	cursor: pointer;
+}
+
+/* Chips and small keys ease their fill and ink on hover, on the Button's
+   clock; nothing moves on press. It overrides the transition of the Button
+   it is often added to. */
+.chip-transition {
+	transition:
+		background-color var(--duration-fast) var(--ease-out),
+		color var(--duration-fast) var(--ease-out);
+}

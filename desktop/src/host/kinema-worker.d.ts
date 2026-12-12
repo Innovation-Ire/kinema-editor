@@ -1,0 +1,53 @@
+// The host bundle imports the real Worker (vite.host.config.ts aliases
+// `kinema-worker/` to ../worker/ and `kinema-shared/` to ../shared/). The
+// Worker is type-checked by the repo's own tsconfig.worker.json, against the
+// Workers runtime types; desktop/ only declares the surface it calls.
+
+declare module "kinema-worker/index.ts" {
+	const handler: {
+		fetch(request: Request, env: unknown, ctx: unknown): Response | Promise<Response>;
+		queue(batch: unknown, env: unknown, ctx: unknown): Promise<void>;
+		scheduled(controller: unknown, env: unknown, ctx: unknown): Promise<void>;
+	};
+	export default handler;
+}
+
+declare module "kinema-worker/api/key-secret.ts" {
+	export function newKeyId(): string;
+	export function newSecret(): string;
+	export function formatToken(keyId: string, secret: string): string;
+	export function secretHint(secret: string): string;
+	export function hashSecret(secret: string): Promise<string>;
+}
+
+declare module "kinema-worker/auth.ts" {
+	export function upsertUser(
+		db: unknown,
+		env: unknown,
+		email: string,
+	): Promise<{ id: string; email: string; role: string }>;
+}
+
+declare module "kinema-worker/bootstrap.ts" {
+	export function ensureDefaultTeam(db: unknown): Promise<void>;
+}
+
+declare module "kinema-worker/db/client.ts" {
+	export function getDb(env: unknown): unknown;
+}
+
+declare module "kinema-shared/api.ts" {
+	export const SCOPES: readonly string[];
+}
+
+/** Every migrations/*.sql as [name, sql], sorted; inlined at build time. */
+declare module "virtual:kinema-migrations" {
+	const migrations: [name: string, sql: string][];
+	export default migrations;
+}
+
+/** wrangler.jsonc, parsed at build time. */
+declare module "virtual:kinema-wrangler" {
+	const config: import("./env.ts").WranglerConfig;
+	export default config;
+}
