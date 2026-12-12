@@ -204,7 +204,8 @@ async function main(): Promise<void> {
 			MUX_SIGNING_KEY: secrets.muxKid,
 			MUX_PRIVATE_KEY: secrets.muxPrivateKeyPem,
 			MUX_WEBHOOK_SECRET: secrets.webhookSecret,
-			// No Access locally: every caller presents a local API key.
+			// Use the Worker's key-only path. Local callers always present a bearer key.
+			AUTH_MODE: "access",
 			ACCESS_TEAM_DOMAIN: "",
 			ACCESS_AUD: "",
 			DEV_ACCESS_EMAIL: "",
@@ -254,36 +255,27 @@ async function main(): Promise<void> {
 	const { getDb } = await import("kinema-worker/db/client.ts");
 	const { upsertUser } = await import("kinema-worker/auth.ts");
 	const { ensureDefaultTeam } = await import("kinema-worker/bootstrap.ts");
-	const keySecret = await import("kinema-worker/api/key-secret.ts");
+	const { createAuth } = await import("kinema-worker/signin/better-auth.ts");
+	const { issueKey, loadKey, updateKey } = await import("kinema-worker/api/key-store.ts");
 	const { SCOPES } = await import("kinema-shared/api.ts");
 	const db = getDb(env);
 	await ensureDefaultTeam(db);
 	const user = await upsertUser(db, env, init.localEmail);
-	const now = Date.now();
-	if (secrets.keyIds.length) {
-		const placeholders = secrets.keyIds.map(() => "?").join(",");
-		sqlite
-			.prepare(`UPDATE api_keys SET revoked_at = ? WHERE revoked_at IS NULL AND id IN (${placeholders})`)
-			.run(now, ...secrets.keyIds);
+	const auth = createAuth(env, new Request(server.origin), db);
+	for (const id of secrets.keyIds) {
+		const key = await loadKey(db, id);
+		if (key && key.revokedAt === null) await updateKey(auth, key, { revokedAt: Date.now() });
 	}
 	const createKey = async (name: string) => {
-		const keyId = keySecret.newKeyId();
-		const secret = keySecret.newSecret();
-		sqlite
-			.prepare(
-				"INSERT INTO api_keys (id, secret_hash, hint, name, user_id, scopes, rate_limit_per_minute, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-			)
-			.run(
-				keyId,
-				await keySecret.hashSecret(secret),
-				keySecret.secretHint(secret),
-				name,
-				user.id,
-				JSON.stringify([...SCOPES]),
-				600,
-				now,
-			);
-		return { keyId, token: keySecret.formatToken(keyId, secret) };
+		const { row, secret } = await issueKey(auth, {
+			userId: user.id,
+			name,
+			scopes: SCOPES,
+			constraints: { folderIds: null, videoKinds: null, allowedIps: null, rateLimitPerMinute: 600 },
+			createdByKeyId: null,
+			expiresInSeconds: null,
+		});
+		return { keyId: row.id, token: secret };
 	};
 	const windowKey = await createKey(WINDOW_KEY_NAME);
 	const agentKey = await createKey(AGENT_KEY_NAME);

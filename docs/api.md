@@ -8202,7 +8202,7 @@ POST /api/webhooks
     "lastDeliveryAt": 1764999940000,
     "lastDeliveryStatus": 200
   },
-  "secret": "whsec_n7Qk2VbL9xYc4Rt1mZp8sHf3Wd6Ja0Ue5Go2Ki7Bv4c"
+  "secret": "whsec_<your-webhook-secret>"
 }
 ```
 *A private address*
@@ -8347,7 +8347,7 @@ POST /api/webhooks/wh_ci/rotate-secret
     "lastDeliveryAt": 1764999940000,
     "lastDeliveryStatus": 200
   },
-  "secret": "whsec_n7Qk2VbL9xYc4Rt1mZp8sHf3Wd6Ja0Ue5Go2Ki7Bv4c"
+  "secret": "whsec_<your-webhook-secret>"
 }
 ```
 

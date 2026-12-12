@@ -151,7 +151,7 @@ describe("PUT /videos/:id/files/:role", () => {
 		expect(await storedBytes(key)).toEqual(bytes);
 		expect((await env.BUCKET.head(key))?.httpMetadata?.contentType).toBe("video/mp4");
 		const asset = cloud.assets.get((await videoRow(videoId)).muxAssetId ?? "");
-		expect(new URL(asset?.inputUrl ?? "").pathname).toBe(`/kinema-test/${key.replace(" ", "%20")}`);
+		expect(new URL(asset?.inputUrl ?? "").pathname).toBe(`/kinema-test/raw/${videoId}/source/clip%201.mp4`);
 		const [event] = await uploadEvents();
 		expect(event?.data).toMatchObject({ role: "source", method: "put" });
 		expect(event?.actorUserId).toBe(await userId(MEMBER));

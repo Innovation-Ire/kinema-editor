@@ -131,7 +131,7 @@ async function showWindow(url?: string) {
 	const window = await createWindow(
 		{
 			session: kinemaSession(),
-			preload: join(__dirname, "../preload/preload.js"),
+			preload: join(__dirname, "../preload/preload.cjs"),
 			muted,
 			hidden: benchHidden,
 			log,

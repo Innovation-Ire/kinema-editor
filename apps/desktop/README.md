@@ -16,6 +16,7 @@ through the local API.
 
 ## Develop
 
+Use Node.js 22.17 or newer for Electron Forge 8.
 If you already have a desktop checkout, move your local `desktop/.env`
 to `apps/desktop/.env` before building. Run these commands from the repo root.
 

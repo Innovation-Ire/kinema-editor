@@ -27,9 +27,19 @@ const ENTITIES: Record<string, string> = {
 
 /** Cue payload -> plain text: drop markup (`<v Speaker>`, `<c>`, inline timestamps), decode entities, one line. */
 function cueText(lines: readonly string[]): string {
-	return lines
-		.join(" ")
-		.replace(/<[^>]*>/g, "")
+	const payload = lines.join(" ");
+	// Read text runs from the original cue. Decoded entities are literal text, never markup.
+	let text = "";
+	let start = 0;
+	while (start < payload.length) {
+		const open = payload.indexOf("<", start);
+		if (open === -1) break;
+		const close = payload.indexOf(">", open + 1);
+		if (close === -1) break;
+		text += payload.slice(start, open);
+		start = close + 1;
+	}
+	return (text + payload.slice(start))
 		.replace(/&(?:amp|lt|gt|quot|apos|#39|nbsp|lrm|rlm);/g, (e) => ENTITIES[e] ?? e)
 		.replace(/\s+/g, " ")
 		.trim();

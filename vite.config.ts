@@ -96,14 +96,17 @@ export function routeFilePattern(file: string, isLayout: boolean): string | null
 
 type PreloadRoute = { pattern: string; files: string[]; mux: boolean };
 
+// Escape the HTML parser's tag opener even inside a JavaScript string literal.
+function scriptJson(value: readonly unknown[]): string {
+	return JSON.stringify(value).replaceAll("<", "\\u003c");
+}
+
 /** The inline script: a file table, then [pattern, file indexes, preconnect to Mux] per route. */
 export function routePreloadScript(routes: PreloadRoute[]): string {
 	const table = [...new Set(routes.flatMap((r) => r.files))];
 	const index = new Map(table.map((file, i) => [file, i]));
-	const data = JSON.stringify(
-		routes.map((r) => [r.pattern, r.files.map((f) => index.get(f)), r.mux ? 1 : 0]),
-	);
-	return `(()=>{try{const t=${JSON.stringify(table)},p=location.pathname,h=document.head,a=(r,u,c)=>{const l=document.createElement("link");l.rel=r;l.href=u;if(c)l.crossOrigin="";h.appendChild(l);return l};let m=0;const s=new Set();for(const[x,f,v]of ${data})if(new RegExp(x).test(p)){for(const i of f)s.add(t[i]);m|=v}for(const u of s)u.endsWith(".css")?a("preload",u).as="style":a("modulepreload",u);if(m)for(const o of ${JSON.stringify(MUX_ORIGINS)})a("preconnect",o,1)}catch{}})();`;
+	const data = scriptJson(routes.map((r) => [r.pattern, r.files.map((f) => index.get(f)), r.mux ? 1 : 0]));
+	return `(()=>{try{const t=${scriptJson(table)},p=location.pathname,h=document.head,a=(r,u,c)=>{const l=document.createElement("link");l.rel=r;l.href=u;if(c)l.crossOrigin="";h.appendChild(l);return l};let m=0;const s=new Set();for(const[x,f,v]of ${data})if(new RegExp(x).test(p)){for(const i of f)s.add(t[i]);m|=v}for(const u of s)u.endsWith(".css")?a("preload",u).as="style":a("modulepreload",u);if(m)for(const o of ${scriptJson(MUX_ORIGINS)})a("preconnect",o,1)}catch{}})();`;
 }
 
 function routePreloads(): Plugin {

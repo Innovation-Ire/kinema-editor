@@ -9,7 +9,6 @@ useDefault = true
 description = "Documented example secrets"
 regexes = [
   '''knm_Ab3dQ8pLujzPdeIgxLdGncfBAepfJBdKhoOOLdKLzdocJisAjIhKtJRlgLKOmxgJ''',
-  '''whsec_n7Qk2VbL9xYc4Rt1mZp8sHf3Wd6Ja0Ue5Go2Ki7Bv4c''',
 ]
 
 [[allowlists]]

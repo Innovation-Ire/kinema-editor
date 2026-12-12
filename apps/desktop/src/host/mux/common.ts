@@ -1,14 +1,14 @@
 // What the Mux emulator's parts share (emulator.ts, images.ts, stream.ts,
 // transcripts.ts): Mux-style JSON and error responses, random ids, and the
 // log they write through.
-import { randomBytes } from "node:crypto";
+import { randomInt } from "node:crypto";
 
 export type Log = (level: "info" | "warn" | "error", message: string, extra?: unknown) => void;
 
 const BASE62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 export function randomId(length: number): string {
 	let out = "";
-	for (const byte of randomBytes(length)) out += BASE62[byte % 62];
+	for (let i = 0; i < length; i++) out += BASE62[randomInt(BASE62.length)];
 	return out;
 }
 

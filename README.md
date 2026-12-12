@@ -43,10 +43,11 @@ If you edit in Cine3, run Cine3 setup with `CINE3_KINEMA=1` and your server URL 
 
 On an Apple silicon Mac, the CLI makes a 1080p review copy of each clip with the hardware encoder and sends those copies first. Your team can start picking takes while the originals upload. If the connection drops, `kinema resume` picks up from the last completed part.
 
-Install [Bun](https://bun.sh/) 1.3 or later and FFmpeg, then run these commands from the repository root with your server URL, file and folder ID. The login prompt takes an API key from Settings → API keys.
+Install the [CLI for macOS or Linux](https://github.com/usehoplite/kinema/releases/latest) and FFmpeg. To build the CLI from source on Apple silicon, install [Bun](https://bun.sh/) 1.3 or later and run `pnpm cli:install` from the repository root.
+
+Use your server URL, file and folder ID below. The login prompt takes an API key from Settings → API keys. On Linux, add `--no-proxy` to upload the original directly.
 
 ```sh
-pnpm cli:install
 kinema login --key --server https://kinema.example.com
 kinema upload C0040.MP4 --folder f_waterfront
 ```

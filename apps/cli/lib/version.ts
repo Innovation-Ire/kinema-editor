@@ -2,7 +2,7 @@
 // set by apps/cli/build.ts with `bun build --define`; run from source it says so.
 
 /** Bump with user-visible CLI changes. */
-export const VERSION = "0.5.0";
+export const VERSION = "1.0.0";
 
 type BuildInfo = { commit: string; dirty: boolean; builtAt: string; target: string };
 declare const KINEMA_BUILD: BuildInfo | undefined;

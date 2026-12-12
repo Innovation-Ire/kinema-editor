@@ -1,0 +1,10 @@
+diff --git a/lib/appdmg.js b/lib/appdmg.js
+--- a/lib/appdmg.js
++++ b/lib/appdmg.js
+@@ -7,5 +7,5 @@
+ const async = require('async')
+ const DSStore = require('ds-store')
+-const sizeOf = require('image-size')
++const sizeOf = require('node:util').callbackify(require('image-size/fromFile').imageSizeFromFile)
+ const validator = require('is-my-json-valid')
+ const parseColor = require('parse-color')

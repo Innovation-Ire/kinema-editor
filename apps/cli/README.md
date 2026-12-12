@@ -11,6 +11,13 @@ resumably). Every command has `--json` for scripts and agents; see
 
 ## Install
 
+Download the [latest CLI release](https://github.com/usehoplite/kinema/releases/latest) for macOS or Linux.
+Choose `arm64` for Apple silicon or ARM Linux, and `x64` for Intel Macs or x86-64 Linux.
+Verify the archive against `SHA256SUMS`, extract it, and put `kinema` on your PATH.
+On Linux, use `kinema upload --no-proxy` to upload originals. Local proxy encoding requires macOS VideoToolbox.
+
+To build from source on Apple silicon:
+
 ```sh
 pnpm cli:install      # builds dist/cli/kinema and copies it to ~/.local/bin/kinema
 kinema --version

@@ -12,12 +12,25 @@ declare module "kinema-worker/index.ts" {
 	export default handler;
 }
 
-declare module "kinema-worker/api/key-secret.ts" {
-	export function newKeyId(): string;
-	export function newSecret(): string;
-	export function formatToken(keyId: string, secret: string): string;
-	export function secretHint(secret: string): string;
-	export function hashSecret(secret: string): Promise<string>;
+declare module "kinema-worker/signin/better-auth.ts" {
+	export function createAuth(env: unknown, request: Request, db: unknown): unknown;
+}
+
+declare module "kinema-worker/api/key-store.ts" {
+	type Key = { id: string; revokedAt: number | null };
+	export function loadKey(db: unknown, id: string): Promise<Key | null>;
+	export function updateKey(auth: unknown, key: Key, changes: { revokedAt: number }): Promise<Key>;
+	export function issueKey(
+		auth: unknown,
+		key: {
+			userId: string;
+			name: string;
+			scopes: readonly string[];
+			constraints: { folderIds: null; videoKinds: null; allowedIps: null; rateLimitPerMinute: number };
+			createdByKeyId: null;
+			expiresInSeconds: null;
+		},
+	): Promise<{ row: Key; secret: string }>;
 }
 
 declare module "kinema-worker/auth.ts" {

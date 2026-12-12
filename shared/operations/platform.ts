@@ -83,7 +83,7 @@ const eventFilters = {
 export const MAX_EVENT_WAIT_SECONDS = 25;
 
 const EX_KEY_SECRET = "knm_Ab3dQ8pLujzPdeIgxLdGncfBAepfJBdKhoOOLdKLzdocJisAjIhKtJRlgLKOmxgJ";
-const EX_WEBHOOK_SECRET = "whsec_n7Qk2VbL9xYc4Rt1mZp8sHf3Wd6Ja0Ue5Go2Ki7Bv4c";
+const EX_WEBHOOK_SECRET = "whsec_<your-webhook-secret>";
 
 const EX_AUDIT = {
 	id: 5531,

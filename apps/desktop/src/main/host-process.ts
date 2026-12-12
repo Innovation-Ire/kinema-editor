@@ -33,7 +33,7 @@ export class HostProcess {
 	) {}
 
 	start(): void {
-		const entry = join(__dirname, "../host/host.js");
+		const entry = join(__dirname, "../host/host.cjs");
 		const env: Record<string, string> = {};
 		for (const [k, v] of Object.entries(process.env))
 			if (v !== undefined && k !== "ELECTRON_RUN_AS_NODE") env[k] = v;
