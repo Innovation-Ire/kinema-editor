@@ -7,7 +7,8 @@ deployment, paid dispatch or Actions-setting changes are authorized.
 
 Executable candidate: `394e836f0528c82868f039844d20f95f49aa2cc2`.
 Published evidence checkpoint: `d1db413fb5b8b2131ac5bcf9542021211e8ea597`.
-Subsequent handoff/supply documentation does not alter executable source.
+These checks predate the offline PostgreSQL packaging recipe below; they are
+not attributed to the new packaging source.
 
 All commands below exited 0 on the executable candidate; complete local logs
 are retained under `.hoplite/artifacts/`:
@@ -27,15 +28,16 @@ it does not seed edit revisions/comments/jobs or exercise network/system service
 
 ## Remaining implementation deliverables
 
-Mac source acquisition/build/relocation automation and verified runtime supply
-are incomplete. `docs/editor-runtime-supply.md` records candidate inputs,
+Offline PostgreSQL build/relocation automation is now authored and fixture-tested,
+not natively executed. Verified runtime supply and complete Mac packaging remain
+incomplete. `docs/editor-runtime-supply.md` records candidate inputs,
 dependency/license boundaries and the required build/provenance contract.
 `scripts/editor/stage-tools.ts` and
 `apps/desktop/scripts/prepare-package.mjs` implement supplied-runtime staging,
 architecture/layout checks and a file-hash manifest, not source builds. They must
 not be described as delivered Mac packaging. Exact GPG/keyring/pkg-config supply,
-minimum deployment target and source/GPL redistribution authorization remain
-unresolved. No sources were downloaded or executed for this proposal.
+and source/GPL redistribution authorization remain unresolved. The shared runtime
+configuration now pins the minimum deployment target to macOS 12.0. No sources were downloaded or executed for this proposal.
 
 ## Remaining acceptance gates
 
@@ -52,3 +54,14 @@ runs/checks. `gh pr checks` returned “no checks reported”; no green CI is cl
 The linked review loop was confirmed enabled with auto-merge disabled. Full
 requirement-level status and diagnostic history remain in
 `docs/editor-acceptance.md`; this handoff does not supersede that ledger.
+
+## Incremental offline PostgreSQL implementation
+
+The follow-up to `f9d63ae` adds the offline recipe and fixture tests in
+`scripts/editor/postgres-runtime.ts` / `postgres-runtime.test.ts`, shared desktop
+runtime targets and Forge minimum-version integration. Default planning is safe
+without a source archive; native execution is separately gated. See the supply
+document for invocation and output layout. Fixture tests, scoped strict typecheck
+and Biome pass; desktop typecheck passes and its suite retains explicitly skipped
+native cases. Exact commands/logs are in the acceptance ledger's offline recipe
+milestone. No real Mac source build, relocation, signing or smoke was performed.

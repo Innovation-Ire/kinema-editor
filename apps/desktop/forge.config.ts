@@ -1,4 +1,4 @@
-import { constants } from "node:fs";
+import { constants, readFileSync } from "node:fs";
 import { access } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { FuseV1Options, FuseVersion } from "@electron/fuses";
@@ -12,6 +12,10 @@ import { buildEnv } from "./src/shared/build-env.ts";
 // KINEMA_DESKTOP_BUNDLE_ID (environment or apps/desktop/.env). Changing it makes a
 // different app to macOS: new data folder, keychain items and permissions.
 const APP_BUNDLE_ID = buildEnv().KINEMA_DESKTOP_BUNDLE_ID?.trim() || "dev.kinema.desktop";
+
+const runtimeTargets = JSON.parse(
+	readFileSync(new URL("./runtime-targets.json", import.meta.url), "utf8"),
+) as { minimumDeploymentTarget: string };
 
 const distribution = resolve("../../dist");
 const config: ForgeConfig = {
@@ -40,6 +44,7 @@ const config: ForgeConfig = {
 	},
 	packagerConfig: {
 		asar: true,
+		extendInfo: { LSMinimumSystemVersion: runtimeTargets.minimumDeploymentTarget },
 		extraResource: [
 			join(distribution, "host"),
 			join(distribution, "editor-client"),

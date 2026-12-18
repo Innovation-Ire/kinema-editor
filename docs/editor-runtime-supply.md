@@ -2,8 +2,9 @@
 
 Approval is pending for all source acquisition, compilation and execution below.
 The existing approval covers Debian PostgreSQL 15.18 binaries, not Mac source
-builds. This document authorizes nothing. No acquisition/build script is supplied
-until signature verification, toolchain inventory and source approval are settled.
+builds. This document authorizes nothing. The offline PostgreSQL recipe below can be
+reviewed and fixture-tested without acquiring or executing upstream sources.
+Actual native execution still requires separately granted approval.
 Existing packaging completeness checks remain mandatory.
 
 ## Pinned candidate inputs
@@ -32,8 +33,10 @@ Build natively and separately on macOS arm64 and x86_64; no universal binaries.
 Candidate toolchain: preinstalled Xcode 16.4 with recorded SDK/clang versions,
 GNU make >=3.81, shell, tar/xz/bzip2, ar/ranlib, shasum, otool,
 install_name_tool and codesign. Verify availability rather than downloading tools.
-Record runner image version and deployment target. Choose the minimum macOS
-version jointly with Electron support; it is not established by this proposal.
+Record runner image version and deployment target. The shared `apps/desktop/runtime-targets.json` records macOS 12.0 as the
+minimum deployment target and Electron 43.9.1; Forge uses the same value for
+`LSMinimumSystemVersion`. This follows the [Electron 38+ support floor](https://www.electronjs.org/blog/electron-38-0).
+It is a build policy, not proof of compatibility on every supported OS.
 Signature verification additionally requires approved GPG/keyring tooling.
 FFmpeg's x264 discovery may require pkg-config/pkgconf: inspect and pin that
 build-tool input before implementing the recipe; do not silently install it.
@@ -111,6 +114,48 @@ authenticity-verification evidence, compiler/SDK/build-tool versions, deployment
 target, configure arguments, dependency inspection results, license/source-bundle
 locations, relocation/signing steps and per-architecture acceptance results.
 Those fields are a required future release record, not claims made by the current
-staging manifest. GPG/keyring and pkg-config supply, minimum macOS target and
-source/license authorization remain unresolved inputs. Accordingly, no executable
-source-build recipe is represented as finished or reproducible today.
+staging manifest. GPG/keyring and pkg-config supply and source/license authorization remain
+unresolved inputs for the FFmpeg dependency chain. PostgreSQL has a separately
+pinned offline build recipe; its native execution/relocation results remain
+pending, and it does not supply FFmpeg or complete the desktop package.
+
+## Offline PostgreSQL recipe
+
+`scripts/editor/postgres-runtime.ts` accepts a locally supplied official archive;
+it contains no acquisition command. The default operation prints a command plan
+without creating a build directory or executing native tools:
+
+```sh
+pnpm editor:postgres-runtime --archive /approved/postgresql-15.18.tar.bz2 \
+  --work /tmp/kinema-pg-build --arch arm64 --deployment-target 12.0
+pnpm editor:test:postgres-runtime
+```
+
+Use a fresh whitespace-free build directory. The recipe deliberately relocates
+its output to `<work>/relocated runtime/postgres`, with the original install
+prefix absent, before auditing and smoke testing. The requested native
+architecture must match the Mac, and the deployment target must match the shared
+Forge runtime target. Optional `--electron-info` accepts local XML Info.plist
+metadata for the pinned Electron version as an additional compatibility check.
+
+Actual execution requires **both** `--execute` and the explicit acknowledgement
+`KINEMA_POSTGRES_BUILD_APPROVAL=approved-postgresql-15.18-build-relocate-sign-smoke`.
+Setting that variable is not authorization; only set it after the owner approves
+source execution, compilation, relocation, ad-hoc signing and native smoke.
+No approval for these actions has been granted by this document.
+
+Execution verifies the pinned source checksum before extraction, rejects archive
+links/traversal/special files, uses a sanitized build environment, configures the
+minimal dependency set, and stages bin/lib/share. It rewrites bundled dylib IDs
+and dependencies to loader-relative paths, rejects non-system unresolved links,
+audits thin Mach-O architecture and deployment target, and signs after mutation.
+The build manifest records inputs, toolchain, environment, dependency audit and
+file hashes; smoke remains pending until private-socket SQL and uncompressed
+dump/restore pass with the relocated tools. Failure to stop a started cluster
+preserves its data/logs rather than deleting a live cluster.
+
+Only command-construction, validation and CLI planning fixtures have run on
+Linux. The official archive was not acquired/extracted; no configure, make,
+install_name_tool, codesign or PostgreSQL Mac smoke command was executed.
+The output is only the PostgreSQL subtree. FFmpeg supply and complete desktop
+staging/packaging remain separate requirements.

@@ -1,0 +1,6 @@
+{
+	"platform": "darwin",
+	"architectures": ["arm64", "x64"],
+	"minimumDeploymentTarget": "12.0",
+	"electronVersion": "43.9.1"
+}

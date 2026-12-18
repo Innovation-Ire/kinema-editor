@@ -475,3 +475,33 @@ supported read succeeded without credential changes. No settings, paid dispatch,
 merge or deployment were performed. Existing preview listener remains untouched;
 current-backend browser verification and all external acceptance gates above
 remain pending. This ledger-only follow-up does not change executable source.
+
+## Offline PostgreSQL packaging recipe milestone
+
+After documentation checkpoint `f9d63ae`, the branch adds
+`scripts/editor/postgres-runtime.ts` and its fixture tests. It accepts only a
+local pinned PostgreSQL 15.18 archive, defaults to a read-only plan, and gates
+native execution on explicit acknowledgement plus matching Darwin architecture.
+The authored path verifies archive checksum/members, builds with optional
+libraries disabled and sanitized environment, moves the installation away from
+its build prefix, rewrites/audits dylibs and deployment targets, ad-hoc signs,
+and runs private-socket SQL plus uncompressed dump/restore with cleanup.
+The desktop Forge minimum and CLI share `apps/desktop/runtime-targets.json`;
+explicit deployment target must equal that policy, not merely exceed its floor.
+
+Local verification: `pnpm editor:test:postgres-runtime` passes all seven fixture
+checks (`pg-recipe-fixtures.log`); scoped TypeScript with `--strict` and
+`--noUncheckedIndexedAccess` passes (`pg-recipe-typecheck.log`); scoped Biome and
+`git diff --check` pass. `pnpm --dir apps/desktop typecheck` passes
+(`pg-recipe-desktop-typecheck.log`). Desktop tests pass with 220 passed and nine
+skipped (`pg-recipe-desktop-test.log`); native FFmpeg/Whisper-dependent cases are
+not reclassified as passing. Desktop dependency installation used the frozen
+lockfile with lifecycle scripts disabled; no Electron binary was downloaded.
+All log paths are under `.hoplite/artifacts/`.
+
+These are Linux fixture/configuration checks, not Mac execution evidence.
+No upstream source archive was acquired or executed; actual compilation,
+relocation, signing and relocated-cluster smoke remain unverified on both Mac
+architectures and require approval. FFmpeg supply/license closure remains
+separate. Full runtime checks at `394e836` above are not attributed to this new
+packaging code. The application runtime itself is unchanged by this milestone.
