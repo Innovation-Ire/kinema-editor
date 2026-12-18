@@ -247,3 +247,12 @@ Shutdown drains active indexing and maintenance before closing PostgreSQL.
 For the approved sandbox publication tooling, run `bash scripts/editor/github-cli.sh`.
 It installs the pinned official GitHub CLI only after verifying release checksums;
 it does not provision credentials or change repository authorization.
+
+### Optional local speech evidence
+
+For speech evidence, provision an approved whisper.cpp-compatible executable and
+model on the host, then set both `KINEMA_WHISPER_EXECUTABLE` and
+`KINEMA_WHISPER_MODEL` to their absolute paths. Kinema does not download either
+or fall back to hosted audio inference. Inspections are bounded to five minutes;
+missing configuration or files is reported as unavailable, not silent dialogue.
+Actual transcription accuracy remains dependent on the installed model.

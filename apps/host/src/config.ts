@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import { z } from "zod";
 
 export type HostConfig = {
@@ -16,9 +16,18 @@ export type HostConfig = {
 	watchRoots?: { id: string; projectId: string; path: string }[];
 	ffmpeg: string;
 	ffprobe: string;
+	transcription?: { executable: string; modelPath: string };
 };
 const identitySchema = z.object({ hostId: z.string().uuid(), setupToken: z.string().min(32) }).strict();
 export async function readConfig(env: NodeJS.ProcessEnv = process.env): Promise<HostConfig> {
+	let transcription: HostConfig["transcription"];
+	if (env.KINEMA_WHISPER_EXECUTABLE || env.KINEMA_WHISPER_MODEL) {
+		const executable = env.KINEMA_WHISPER_EXECUTABLE;
+		const modelPath = env.KINEMA_WHISPER_MODEL;
+		if (!executable || !modelPath || !isAbsolute(executable) || !isAbsolute(modelPath))
+			throw new Error("Configure both KINEMA_WHISPER_EXECUTABLE and KINEMA_WHISPER_MODEL as absolute paths");
+		transcription = { executable, modelPath };
+	}
 	const dataDir = resolve(env.KINEMA_DATA_DIR ?? ".kinema");
 	const port = z.coerce
 		.number()
@@ -79,6 +88,7 @@ export async function readConfig(env: NodeJS.ProcessEnv = process.env): Promise<
 					.parse(JSON.parse(env.KINEMA_WATCH_ROOTS))
 					.map((root) => ({ ...root, path: resolve(root.path) }))
 			: [],
+		transcription,
 		ffmpeg: env.KINEMA_FFMPEG ?? "ffmpeg",
 		ffprobe: env.KINEMA_FFPROBE ?? "ffprobe",
 	};

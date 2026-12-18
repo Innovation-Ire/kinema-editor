@@ -42,6 +42,7 @@ export async function createRuntime(
 	const media = new IndexedMediaService<JobContext>({
 		root: join(config.dataDir, "media"),
 		importRoots: config.mediaRoots,
+		transcription: config.transcription,
 		repository: mediaRepository,
 		run: createToolRunner({ ffmpeg: config.ffmpeg, ffprobe: config.ffprobe }),
 		authorize: async (context, projectId, action) => {
