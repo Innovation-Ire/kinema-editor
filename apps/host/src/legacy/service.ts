@@ -1,3 +1,9 @@
+import { join } from "node:path";
+import { PostgresObjectStore } from "./objects.ts";
+import { attachmentsRoutes } from "./attachments.ts";
+import { bindAttachmentStorage, receiveAttachment } from "./attachment-storage.ts";
+import { legacyTrashRoutes } from "./trash.ts";
+import { legacyMemberRoutes } from "./members.ts";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { Hono, type ErrorHandler } from "hono";
@@ -42,7 +48,8 @@ export type LegacyOptions = {
 	pool: Pool;
 	sessions: SessionService;
 	media?: LegacyMedia;
-	config?: { origin?: string };
+	config?: { origin?: string; dataDir?: string };
+	objects?: PostgresObjectStore;
 };
 const disabled = (c: import("hono").Context<AppEnv>) =>
 	c.json(
@@ -58,6 +65,12 @@ const disabled = (c: import("hono").Context<AppEnv>) =>
 /** Mount at /; the existing handlers retain their /api paths and contracts. */
 export function createLegacyService(options: LegacyOptions) {
 	const { pool, sessions } = options;
+	const objects =
+		options.objects ??
+		(options.config?.dataDir
+			? new PostgresObjectStore(pool, join(options.config.dataDir, "legacy-objects"))
+			: undefined);
+	let ready: Promise<void> | undefined;
 	const app = new Hono<AppEnv>();
 	const authenticated = new WeakMap<Request, AuthenticatedSession>();
 	if (options.config?.origin && options.config.origin !== sessions.origin)
@@ -81,6 +94,11 @@ export function createLegacyService(options: LegacyOptions) {
 					501,
 				);
 		}
+		if (error && "code" in error && error.code === "23503")
+			return c.json(
+				{ error: { code: "referenced_media", message: "This item is retained by host history." } },
+				409,
+			);
 		if (error instanceof HTTPException) {
 			const cause = error.cause as { code?: unknown } | undefined;
 			return c.json(
@@ -97,11 +115,38 @@ export function createLegacyService(options: LegacyOptions) {
 		for (const [key, value] of Object.entries(sessions.securityHeaders())) c.header(key, value);
 		// A cloud bearer key or spoofed Access header is never a host identity.
 		const session = await sessions.authenticate(c.req.raw);
-		if (!["GET", "HEAD", "OPTIONS"].includes(c.req.method)) sessions.assertCsrf(c.req.raw, session);
+		const upload = /^\/api\/attachments\/upload\/([a-zA-Z0-9_-]{43})$/.exec(c.req.path);
+		if (!(upload && c.req.method === "PUT") && !["GET", "HEAD", "OPTIONS"].includes(c.req.method))
+			sessions.assertCsrf(c.req.raw, session);
 		await sessions.rateLimit(`legacy:${session.id}`, 600, 60);
 		const owner = await pool.query("SELECT user_id FROM host_owner WHERE user_id=$1", [session.userId]);
 		if (!owner.rows.length)
 			throw new HostError("forbidden", "Standalone review is restricted to the host owner", 403);
+		if (objects) await (ready ??= objects.initialize());
+		if (upload && c.req.method === "PUT") {
+			if (!objects) return disabled(c);
+			c.res = await receiveAttachment(objects, session, c.req.raw, upload[1]!, sessions.origin);
+			return;
+		}
+		const content = /^\/api\/attachments\/([^/]+)\/content$/.exec(c.req.path);
+		if (content && ["GET", "HEAD"].includes(c.req.method)) {
+			if (!objects) return disabled(c);
+			const row = (
+				await pool.query(
+					"SELECT a.* FROM comment_attachments a JOIN videos v ON v.id=a.video_id WHERE a.id=$1 AND a.status='ready' AND (a.comment_id IS NULL OR EXISTS(SELECT 1 FROM comments WHERE id=a.comment_id))",
+					[decodeURIComponent(content[1]!)],
+				)
+			).rows[0];
+			if (!row || (!row.comment_id && row.uploader_id !== session.userId))
+				throw new HostError("not_found", "Attachment not found", 404);
+			c.res = await objects.serve(
+				String(row.key),
+				c.req.raw,
+				c.req.query("download") === "1" ? String(row.filename) : undefined,
+			);
+			return;
+		}
+
 		if (c.req.method === "GET" && ["/api/events", "/api/events/stream"].includes(c.req.path)) {
 			c.res = await legacyEvents(pool, sessions, c.req.raw);
 			return;
@@ -157,6 +202,8 @@ export function createLegacyService(options: LegacyOptions) {
 				VIDEO_ROOM: signal,
 				TEAM_ROOM: signal,
 			} as unknown as Env;
+			if (objects)
+				bindAttachmentStorage(c.env, { store: objects, db: client, session, origin: sessions.origin });
 			// The child router receives a real ExecutionContext; await side effects before releasing its transaction.
 			const response = await routes.fetch(c.req.raw, c.env, {
 				waitUntil: (work: Promise<unknown>) => {
@@ -201,20 +248,10 @@ export function createLegacyService(options: LegacyOptions) {
 			return disabled(c);
 		await next();
 	});
-	routes.use("/api/team/members/*", async (c, next) => {
-		if (!["GET", "HEAD"].includes(c.req.method)) return disabled(c);
-		await next();
-	});
-	routes.use("/api/*", async (c, next) => {
-		if (
-			c.req.method === "DELETE" &&
-			/^\/api\/(videos|folders)\/[^/]+$/.test(c.req.path) &&
-			c.req.query("dryRun") !== "true"
-		)
-			return disabled(c);
-		await next();
-	});
 	for (const router of [
+		legacyMemberRoutes,
+		legacyTrashRoutes,
+		attachmentsRoutes,
 		whoamiRoutes,
 		teamRoutes,
 		foldersRoutes,

@@ -1,3 +1,9 @@
+import { maintainLegacyStores } from "./maintenance.ts";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { PostgresObjectStore } from "./objects.ts";
+import { PostgresWatcherIndex } from "./watcher.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -21,6 +27,7 @@ test("existing review handlers on PostgreSQL: drawings, replies, queries, versio
 	skip: !url,
 }, async () => {
 	const admin = createPool(url!);
+	const directory = await mkdtemp(join(tmpdir(), "legacy-pg-"));
 	const schema = `legacy_${randomUUID().replaceAll("-", "")}`;
 	let pool: Pool | undefined;
 	try {
@@ -61,7 +68,9 @@ test("existing review handlers on PostgreSQL: drawings, replies, queries, versio
 			"Browser",
 			"test",
 		);
-		let app = createLegacyService({ pool, sessions });
+		const objects = new PostgresObjectStore(pool, directory);
+		await objects.initialize();
+		let app = createLegacyService({ pool, sessions, objects });
 		async function request(path: string, method = "GET", body?: unknown, grant = first) {
 			const response = await app.request(`https://kinema.example/api${path}`, {
 				method,
@@ -145,20 +154,211 @@ test("existing review handlers on PostgreSQL: drawings, replies, queries, versio
 		assert.equal((await request(`/videos/${video.id}?expand=links,versions`)).video.versionNumber, 4);
 		await request(`/comments/${comment.id}`, "PATCH", { annotation: null, text: "Updated note" });
 		assert.equal((await request(`/comments/${comment.id}`)).comment.annotation, null);
+		const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0]);
+		const start = await request(`/videos/${video.id}/attachments`, "POST", {
+			filename: "drawing.png",
+			contentType: "image/png",
+			sizeBytes: png.length,
+		});
+		const upload = async (grant = first, origin = sessions.origin) =>
+			app.request(start.upload.url, {
+				method: "PUT",
+				headers: { cookie: grant.cookie.split(";")[0]!, origin },
+				body: png,
+			});
+		assert.equal((await upload(second)).status, 403);
+		assert.equal((await upload(first, "https://evil.example")).status, 403);
+		assert.equal((await upload()).status, 200);
+		const done = await request(`/attachments/${start.attachment.id}/complete`, "POST", {
+			commentId: comment.id,
+		});
+		assert.equal(done.attachment.status, "ready");
+		const bytes = await app.request(done.attachment.url, {
+			headers: { cookie: second.cookie.split(";")[0]!, range: "bytes=0-7" },
+		});
+		assert.equal(bytes.status, 206);
+		assert.deepEqual(Buffer.from(await bytes.arrayBuffer()), png.subarray(0, 8));
+		assert.equal((await request(`/comments/${comment.id}`)).comment.attachments.length, 1);
+		const bad = await request(`/videos/${video.id}/attachments`, "POST", {
+			filename: "fake.png",
+			contentType: "image/png",
+			sizeBytes: 3,
+		});
+		assert.equal(
+			(
+				await app.request(bad.upload.url, {
+					method: "PUT",
+					headers: { cookie: first.cookie.split(";")[0]!, origin: sessions.origin },
+					body: "bad",
+				})
+			).status,
+			200,
+		);
+		assert.equal(
+			(
+				await app.request(`https://kinema.example/api/attachments/${bad.attachment.id}/complete`, {
+					method: "POST",
+					headers: {
+						cookie: first.cookie.split(";")[0]!,
+						origin: sessions.origin,
+						"x-csrf-token": first.csrfToken,
+						"content-type": "application/json",
+					},
+					body: "{}",
+				})
+			).status,
+			400,
+		);
+		const uploadId = await objects.start("multipart-test", 6, 3, "application/octet-stream");
+		const part1 = await objects.part(uploadId, 1, new Response("abc").body!);
+		const restarted = new PostgresObjectStore(pool, directory);
+		assert.equal((await restarted.status(uploadId)).parts[0]!.etag, part1);
+		const part2 = await restarted.part(uploadId, 2, new Response("def").body!);
+		await assert.rejects(
+			restarted.complete(uploadId, [
+				{ partNumber: 1, etag: "wrong" },
+				{ partNumber: 2, etag: part2 },
+			]),
+		);
+		const complete = await restarted.complete(uploadId, [
+			{ partNumber: 1, etag: part1 },
+			{ partNumber: 2, etag: part2 },
+		]);
+		assert.equal(Number(complete.size_bytes), 6);
+		assert.equal(
+			(
+				await restarted.complete(uploadId, [
+					{ partNumber: 1, etag: part1 },
+					{ partNumber: 2, etag: part2 },
+				])
+			).sha256,
+			complete.sha256,
+		);
+		assert.equal(
+			await (await restarted.serve("multipart-test", new Request("https://kinema.example/object"))).text(),
+			"abcdef",
+		);
+		const aborted = await objects.start("aborted", 3, 3, "text/plain");
+		await objects.abort(aborted);
+		await assert.rejects(objects.part(aborted, 1, new Response("abc").body!));
+		const index = new PostgresWatcherIndex(pool);
+		await index.putWorkspace({
+			id: "ws",
+			root: directory,
+			name: "Workspace",
+			folderId: String(folder.id),
+			folders: [],
+		});
+		const file = {
+			workspaceId: "ws",
+			relPath: "clip.mp4",
+			size: 6,
+			mtimeMs: 10,
+			fingerprint: "hash-a",
+			videoId: video.id,
+			kind: "cut" as const,
+			folder: "",
+			stack: null,
+			version: 1,
+			variant: null,
+			missing: false,
+			error: null,
+		};
+		await index.putFile(file);
+		await index.setFileMissing("ws", "clip.mp4", true);
+		assert.equal((await new PostgresWatcherIndex(pool).missingByFingerprint("ws", "hash-a")).length, 1);
+		await index.putVideo({
+			videoId: video.id,
+			workspaceId: "ws",
+			relPath: file.relPath,
+			kind: "cut",
+			folder: "",
+			stack: "stack",
+			number: 1,
+			generation: 0,
+			variant: null,
+			fingerprint: "hash-a",
+			size: 6,
+			mtimeMs: 10,
+			uploaded: true,
+			retired: false,
+			createdAt: 1,
+		});
+		assert.equal((await index.stackVideos("ws", "", "stack"))[0]!.videoId, video.id);
+		await assert.rejects(index.putFile({ ...file, relPath: "../escape" }));
+
+		await request(`/videos/${video.id}`, "DELETE");
+		const attachedTrash = (await request("/trash")).data.find((r: any) => r.rootId === video.id);
+		assert.ok(await objects.head(`attachments/${video.id}/${start.attachment.id}/drawing.png`));
+		await request(`/trash/${attachedTrash.id}/restore`, "POST", {});
+		assert.equal((await request(`/comments/${comment.id}`)).comment.attachments.length, 1);
+		const removable = (
+			await request("/videos", "POST", { folderId: folder.id, kind: "cut", title: "Restore me" })
+		).video;
+		await request("/comments", "POST", { videoId: removable.id, text: "Preserved note" });
+		await request(`/videos/${removable.id}`, "DELETE");
+		const trashed = (await request("/trash")).data.find((r: any) => r.rootId === removable.id);
+		assert.ok(trashed);
+		await request(`/trash/${trashed.id}/restore`, "POST", {});
+		assert.equal((await request(`/comments?video=${removable.id}`)).data[0].text, "Preserved note");
+		const trashFolder = (await request("/folders", "POST", { name: "Disposable folder" })).folder;
+		await pool.query("INSERT INTO host_project_members(project_id,user_id,role) VALUES($1,$2,'owner')", [
+			trashFolder.id,
+			first.session.userId,
+		]);
+		await request(`/folders/${trashFolder.id}`, "DELETE");
+		const folderTrash = (await request("/trash")).data.find((r: any) => r.rootId === trashFolder.id);
+		await request(`/trash/${folderTrash.id}/restore`, "POST", {});
+		assert.equal(
+			(await pool.query("SELECT role FROM host_project_members WHERE project_id=$1", [trashFolder.id]))
+				.rows[0]!.role,
+			"owner",
+		);
+		await request(`/folders/${trashFolder.id}`, "DELETE");
+		await pool.query("UPDATE host_legacy_trash SET expires_at=0 WHERE root_id=$1", [trashFolder.id]);
+		assert.equal((await maintainLegacyStores(pool, objects)).expiredTrash, 1);
+		assert.equal((await objects.list("multipart")).objects.length, 1);
+
+		const memberId = randomUUID();
+		await pool.query(
+			"INSERT INTO users(id,email,name,role,created_at) VALUES($1,'reviewer@example.com','Reviewer','member',0)",
+			[memberId],
+		);
+		assert.equal(
+			(await request(`/team/members/${memberId}`, "PATCH", { role: "viewer" })).member.role,
+			"viewer",
+		);
+		await pool.query(
+			"INSERT INTO host_device_sessions(id,user_id,token_hash,csrf_hash,device_name,expires_at) VALUES($1,$2,$3,$4,'Removed device',clock_timestamp()+interval '1 day')",
+			[randomUUID(), memberId, randomUUID(), randomUUID()],
+		);
+		assert.equal((await request(`/team/members/${memberId}`, "DELETE")).removed, true);
+		assert.ok(
+			(await pool.query("SELECT revoked_at FROM host_device_sessions WHERE user_id=$1", [memberId])).rows[0]!
+				.revoked_at,
+		);
+		assert.ok((await pool.query("SELECT removed_at FROM users WHERE id=$1", [memberId])).rows[0]!.removed_at);
+
 		app = createLegacyService({
 			pool,
+			objects,
 			sessions: new SessionService(pool, { origin: sessions.origin, setupToken: "s".repeat(32) }),
 		});
 		assert.equal((await request(`/comments/${comment.id}`, "GET", undefined, second)).comment.resolved, true);
 		const eventPage = await request(`/events?video=${video.id}`, "GET", undefined, second);
 		assert.ok(eventPage.data.some((event: any) => event.type === "comment.created"));
 		const stream = await app.request(
-			`https://kinema.example/api/events/stream?cursor=${eventPage.nextCursor}`,
+			`https://kinema.example/api/events/stream?video=${video.id}&cursor=${eventPage.nextCursor}`,
 			{ headers: { cookie: first.cookie.split(";")[0]! } },
 		);
 		const reader = stream.body!.getReader();
 		await reader.read();
 		await sessions.revoke(first.session.userId, first.session.id);
+		assert.equal((await upload()).status, 401);
+		assert.equal(
+			(await app.request(done.attachment.url, { headers: { cookie: first.cookie.split(";")[0]! } })).status,
+			401,
+		);
 		const closed = await Promise.race([
 			reader.read(),
 			new Promise<never>((_, reject) =>
@@ -198,10 +398,20 @@ test("existing review handlers on PostgreSQL: drawings, replies, queries, versio
 			501,
 		);
 		await request(`/comments/${comment.id}`, "DELETE", undefined, second);
-		assert.equal((await pool.query("SELECT count(*) AS count FROM comments")).rows[0]!.count, "0");
+		assert.equal(
+			(await pool.query("SELECT count(*) AS count FROM comments WHERE video_id=$1", [video.id])).rows[0]!
+				.count,
+			"0",
+		);
+		assert.equal(
+			(await pool.query("SELECT id FROM comment_attachments WHERE id=$1", [start.attachment.id])).rows.length,
+			0,
+		);
+		assert.equal(await objects.head(`attachments/${video.id}/${start.attachment.id}/drawing.png`), undefined);
 	} finally {
 		await pool?.end();
 		await admin.query(`DROP SCHEMA ${schema} CASCADE`);
 		await admin.end();
+		await rm(directory, { recursive: true, force: true });
 	}
 });
