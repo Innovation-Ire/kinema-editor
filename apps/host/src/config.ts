@@ -61,7 +61,7 @@ export async function readConfig(env: NodeJS.ProcessEnv = process.env): Promise<
 		origin,
 		bind,
 		port,
-		assetsDir: resolve(env.KINEMA_ASSETS_DIR ?? "dist/editor"),
+		assetsDir: resolve(env.KINEMA_ASSETS_DIR ?? "dist/editor-client"),
 		mediaRoots: env.KINEMA_MEDIA_ROOTS
 			? z
 					.array(z.string().min(1))

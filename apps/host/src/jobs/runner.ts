@@ -11,7 +11,8 @@ import { applyEdits, validateSequence } from "../../../../shared/editor/sequence
 import type { Row } from "../db/pool.ts";
 import { HostError, type HostRepository, type Lease } from "../db/repository.ts";
 import type { MediaService } from "../media/service.ts";
-import type { Artifact, RenderService } from "../render/service.ts";
+import type { Artifact } from "../render/service.ts";
+import type { createRenderService } from "../render/core-adapter.ts";
 
 export type JobContext = { userId: string; lease?: Lease };
 export type AgentResult =
@@ -20,7 +21,7 @@ export type AgentResult =
 export type RunnerOptions = {
 	repository: HostRepository;
 	media: MediaService<JobContext>;
-	renderer: RenderService<JobContext>;
+	renderer: ReturnType<typeof createRenderService<JobContext>>;
 	agent(request: Row, document: SequenceDocument, lease: Lease, signal: AbortSignal): Promise<AgentResult>;
 	concurrency?: number;
 };
@@ -74,6 +75,7 @@ export class JobRunner {
 			const seq = (await repo.pool.query("SELECT * FROM host_sequences WHERE id=$1", [job.sequence_id]))
 				.rows[0];
 			if (!seq) throw new HostError("not_found", "Sequence no longer exists", 404);
+			const profile = (job.profile ?? {}) as Record<string, unknown>;
 			const base = request.original_revision_id
 				? (
 						await repo.pool.query("SELECT snapshot FROM host_revisions WHERE id=$1 AND sequence_id=$2", [
@@ -81,7 +83,7 @@ export class JobRunner {
 							seq.id,
 						])
 					).rows[0]?.snapshot
-				: {
+				: (profile.initialDocument ?? {
 						version: 1,
 						width: Number(seq.width),
 						height: Number(seq.height),
@@ -95,9 +97,8 @@ export class JobRunner {
 							{ id: "music", kind: "audio", role: "independent" },
 						],
 						clips: [],
-					};
+					});
 			const document = SequenceDocumentSchema.parse(base);
-			const profile = (job.profile ?? {}) as Record<string, unknown>;
 			if (job.kind === "export") {
 				const revision = (
 					await repo.pool.query("SELECT * FROM host_revisions WHERE id=$1 AND sequence_id=$2", [
@@ -128,6 +129,7 @@ export class JobRunner {
 				else
 					artifact = await this.options.renderer.exportTimeline(context, input, {
 						portable: profile.format === "portable",
+						omitAudioGain: profile.omitAudioGain === true,
 						signal,
 					});
 				const saved = await repo.recordArtifact(job.lease, {
@@ -148,8 +150,9 @@ export class JobRunner {
 			let candidate = (
 				await repo.pool.query("SELECT * FROM host_revisions WHERE request_id=$1", [request.id])
 			).rows[0];
-			let explanation = "Restored the saved edit.";
-			let selections: unknown[] = [];
+			const provenance = request.result as { explanation?: string; selections?: unknown[] } | null;
+			let explanation = provenance?.explanation ?? "Restored the saved edit.";
+			let selections: unknown[] = provenance?.selections ?? [];
 			if (!candidate) {
 				let operations: EditOperation[];
 				if (job.kind === "restore") {
@@ -196,6 +199,7 @@ export class JobRunner {
 				candidate = await repo.saveCandidate(job.lease, {
 					snapshot,
 					operations,
+					result: { explanation, selections },
 					media: [
 						...new Map(
 							snapshot.clips.map((c) => [c.mediaId, { id: c.mediaId, sha256: c.fingerprint }]),

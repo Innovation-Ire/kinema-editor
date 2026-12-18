@@ -1,14 +1,21 @@
+import type { HttpBindings } from "@hono/node-server";
 import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
+import { registerEditorRoutes, type EditorRouteServices } from "./editor-routes.ts";
 import type { HostConfig } from "./config.ts";
 import { type Row, transaction } from "./db/pool.ts";
 import { appendEvent, assertProjectAccess, HostError, type HostRepository } from "./db/repository.ts";
 import type { AuthenticatedSession, SessionService } from "./security/sessions.ts";
 
-export type HostEnv = { Variables: { session: AuthenticatedSession; peer: string } };
-export type AppServices = { config: HostConfig; repository: HostRepository; sessions: SessionService };
+export type HostEnv = { Bindings: HttpBindings; Variables: { session: AuthenticatedSession; peer: string } };
+export type AppServices = {
+	config: HostConfig;
+	repository: HostRepository;
+	sessions: SessionService;
+	editor?: EditorRouteServices;
+};
 const identifier = z.string().min(1).max(256);
 const nameSchema = z.object({ name: z.string().trim().min(1).max(200) });
 const rangeSchema = z
@@ -30,7 +37,7 @@ const requestSchema = z.object({
 	idempotencyKey: identifier,
 });
 
-export function createHostApp({ config, repository: repo, sessions }: AppServices) {
+export function createHostApp({ config, repository: repo, sessions, editor }: AppServices) {
 	const app = new Hono<HostEnv>();
 	app.onError((error, c) => {
 		if (error instanceof z.ZodError)
@@ -53,6 +60,7 @@ export function createHostApp({ config, repository: repo, sessions }: AppService
 		);
 	});
 	app.use("*", async (c, next) => {
+		c.set("peer", c.env?.incoming?.socket?.remoteAddress ?? "in-process");
 		for (const [k, v] of Object.entries(sessions.securityHeaders())) c.header(k, v);
 		await next();
 	});
@@ -185,6 +193,11 @@ export function createHostApp({ config, repository: repo, sessions }: AppService
 		});
 		return c.json(project, 201);
 	});
+	if (editor) {
+		const routes = new Hono<{ Variables: { session: AuthenticatedSession; peer: string } }>();
+		registerEditorRoutes(routes, editor);
+		app.route("/", routes);
+	}
 	app.post("/api/editor/projects/:id/sequences", async (c) => {
 		const input = nameSchema.parse(await c.req.json());
 		const seq = await repo.createSequence(c.get("session").userId, {
@@ -231,6 +244,8 @@ export function createHostApp({ config, repository: repo, sessions }: AppService
 			expectedRevisionId: input.expectedRevisionId,
 			selectedRange: input.range,
 			originalVideoId: input.origin?.videoId,
+			originCommentId: input.origin?.commentId,
+			originRevisionId: input.origin?.revisionId,
 			parentCommentId: input.origin?.parentId,
 			followUpRequestId: input.followUpRequestId,
 		});

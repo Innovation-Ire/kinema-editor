@@ -10,6 +10,11 @@ if ! command -v node >/dev/null; then
     exit 1
   fi
 fi
+# Desktop verification uses the login PATH rather than this script's exports.
+if [ ! -e "$HOME/.local/bin/node" ]; then
+  mkdir -p "$HOME/.local/bin"
+  ln -s "$(command -v node)" "$HOME/.local/bin/node"
+fi
 export PATH="$TOOLS/node_modules/.bin:$TOOLS/bun:$PATH"
 if ! command -v pnpm >/dev/null || [ "$(pnpm --version)" != 10.16.0 ]; then
   npm install --prefix "$TOOLS" pnpm@10.16.0 --ignore-scripts
