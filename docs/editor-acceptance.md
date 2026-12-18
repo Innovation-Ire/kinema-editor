@@ -422,3 +422,32 @@ that private runtime, not an arbitrary remote database. Other-major clusters
 remain blocked by `PG_VERSION` until a separately validated migration. FFmpeg
 source/dependency/license closure and both-architecture packaging proof remain
 incomplete; no unrelated major upgrade is assumed.
+
+## Integrated recovery milestone
+
+Source `3707518` adds executable application-level restore acceptance and requires
+PostgreSQL dump/restore tools in the canonical native entrypoint, avoiding a new
+silent skip. `pnpm editor:typecheck` and
+`HOST_TEST_DATABASE_URL=postgres://hoplite@127.0.0.1:55432/kinema_test pnpm editor:test`
+pass: 68 Node tests, zero failed/skipped, and 83 Bun tests. Logs:
+`integrated-source.txt`, `integrated-typecheck.log`, `integrated-native.log`.
+`pnpm lint` and `pnpm editor:build` also pass (`integrated-lint.log`,
+`integrated-build.log`); root check is recorded separately when complete.
+
+The restore fixture creates disposable databases/media, closes the source host,
+dumps the database and archives state/originals, then removes the source database
+and files. It restores at the same isolated absolute paths, constructs the actual
+host runtime without a network listener, revokes copied device sessions (old
+cookie receives 401), signs in afresh, reopens the project/catalogue, and verifies
+full-original checksum plus authenticated original/playback byte ranges (206).
+The restored source also passes ffprobe frame verification. No preview process,
+system service or real library was touched. This closes the application-level
+recovery subcase, not installed systemd/nginx, production ownership, encrypted
+backups or native/browser service recovery.
+
+The production connector-composition regression now runs in this native suite;
+actual `createConnectorRuntime` preserves watched-source inspection and validation
+while staging-only media and forged outside-root paths fail. The only subsequent
+change in `ef65897` is the no-download source proposal in
+`docs/editor-runtime-supply.md`; it does not deliver Mac packaging or grant
+source/build/license approval.
