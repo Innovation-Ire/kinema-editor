@@ -126,6 +126,14 @@ export const editorKey = (session: EditorSession) =>
 export const editorPath = (kind: "projects" | "sequences" | "jobs" | "devices", id: string) =>
 	`/${kind}/${encodeURIComponent(id)}`;
 
+export function driveFolderId(input: string) {
+	const value = input.trim();
+	if (/^[\w-]{1,256}$/.test(value)) return value;
+	return /^https:\/\/drive\.google\.com\/drive\/(?:u\/\d+\/)?folders\/([\w-]{1,256})\/?(?:[?#].*)?$/.exec(
+		value,
+	)?.[1];
+}
+
 export async function editorApi<T>(
 	path: string,
 	options: { session?: EditorSession; body?: unknown; signal?: AbortSignal; method?: "DELETE" } = {},

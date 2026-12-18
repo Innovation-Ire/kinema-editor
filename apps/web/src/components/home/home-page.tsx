@@ -2,9 +2,11 @@
 // Three sections, each hidden when there's nothing in it: cuts with open
 // comments, the newest uploads, and the top-level folders. It doesn't
 // restate the sidebar beyond the folder tiles, and has no primary key.
+
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
+import { DriveDialog } from "#/components/editor/project-drive.tsx";
 import { MoveDialog } from "#/components/folders/move-dialog.tsx";
 import {
 	ArrowRightIcon,
@@ -40,6 +42,7 @@ import { useFolderCounts, useFolders, useUpdateFolder } from "#/lib/queries/fold
 import { versionLabel } from "#/lib/queries/video.ts";
 import { recentVideosQueryOptions } from "#/lib/queries/videos.ts";
 import { formatShortcut, useShortcuts } from "#/lib/shortcuts.ts";
+import { isStandalone } from "#/lib/standalone.ts";
 import { type Folder, type ListResponse, QUERY_KEYS, type VideoExpanded } from "#shared/contract.ts";
 
 const RECENT_LIMIT = 8;
@@ -207,7 +210,7 @@ export function HomePage({
 
 	return (
 		<>
-			<PageHeader title="Home" phoneBack={false} />
+			<PageHeader title="Home" phoneBack={false} actions={canEdit && isStandalone() && <DriveDialog />} />
 			<PageBody width="fluid">
 				{emptyTeam ? (
 					<EmptyPanel

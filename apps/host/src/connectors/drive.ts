@@ -1,8 +1,71 @@
+import { z } from "zod";
+import { HostError } from "../db/repository.ts";
+
 const API = "https://www.googleapis.com/drive/v3/files";
 const FOLDER = "application/vnd.google-apps.folder";
 const SHORTCUT = "application/vnd.google-apps.shortcut";
 const FIELDS =
 	"id,name,mimeType,parents,trashed,createdTime,size,version,md5Checksum,sha256Checksum,capabilities(canDownload)";
+const folderId = z.string().regex(/^[\w-]{1,256}$/);
+const folderPage = z.object({
+	files: z
+		.array(
+			z.object({
+				id: folderId,
+				name: z.string().min(1).max(4096),
+				parents: z.array(folderId).max(100).optional(),
+				mimeType: z.literal(FOLDER),
+				trashed: z.literal(false),
+			}),
+		)
+		.max(1000),
+	nextPageToken: z.string().min(1).max(4096).optional(),
+	incompleteSearch: z.boolean().optional(),
+});
+
+export async function listDriveFolders(
+	token: string,
+	pageToken: string | undefined,
+	signal: AbortSignal,
+	fetcher: typeof fetch = fetch,
+) {
+	const url = new URL(API);
+	url.search = new URLSearchParams({
+		q: `mimeType = '${FOLDER}' and trashed = false`,
+		corpora: "allDrives",
+		spaces: "drive",
+		supportsAllDrives: "true",
+		includeItemsFromAllDrives: "true",
+		fields: "nextPageToken,incompleteSearch,files(id,name,parents,mimeType,trashed)",
+		pageSize: "1000",
+		orderBy: "name_natural",
+		...(pageToken ? { pageToken } : {}),
+	}).toString();
+	const response = await fetcher(url, {
+		headers: { Authorization: `Bearer ${token}` },
+		redirect: "error",
+		signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
+	});
+	if (!response.ok) {
+		await response.body?.cancel();
+		throw new HostError(
+			"drive_list_failed",
+			response.status === 401
+				? "Google access expired. Disconnect and sign in again."
+				: "Google Drive could not list folders. Check Drive API access and retry.",
+			502,
+		);
+	}
+	const page = folderPage.safeParse(await response.json());
+	if (!page.success || (pageToken && page.data.nextPageToken === pageToken))
+		throw new HostError("drive_list_invalid", "Google Drive returned an invalid folder list. Retry.", 502);
+	return {
+		folders: page.data.files.map(({ id, name, parents }) => ({ id, name, parentId: parents?.[0] })),
+		nextPageToken: page.data.nextPageToken,
+		incomplete: page.data.incompleteSearch === true,
+	};
+}
+
 export interface DriveFile {
 	id: string;
 	name: string;
