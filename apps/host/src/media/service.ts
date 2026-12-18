@@ -1,14 +1,20 @@
+import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { constants } from "node:fs";
-import { chmod, open, stat, unlink } from "node:fs/promises";
-import { basename, extname, join, resolve } from "node:path";
+import { access, chmod, mkdtemp, open, readFile, rm, stat, unlink } from "node:fs/promises";
+import { basename, extname, isAbsolute, join, resolve } from "node:path";
+import { promisify } from "node:util";
 import { parseByteRange } from "../../../desktop/src/shared/byte-range.ts";
 import {
 	type Authorize,
+	type InspectionOptions,
+	type LocalTranscription,
 	MediaError,
 	type MediaRecord,
 	type MediaRepository,
 	type ToolRunner,
+	type TranscriptCue,
+	type TranscriptResult,
 	type UploadRecord,
 } from "./contracts.ts";
 import {
@@ -20,7 +26,7 @@ import {
 	safeId,
 	writeAll,
 } from "./files.ts";
-import { FFMPEG_BASE, INPUT_SECURITY, probeMedia } from "./process.ts";
+import { FFMPEG_BASE, INPUT_SECURITY, ProcessPool, probeMedia } from "./process.ts";
 
 const TYPES: Record<string, { extensions: string[]; signature: (b: Buffer) => boolean }> = {
 	"video/mp4": { extensions: [".mp4", ".m4v"], signature: (b) => b.toString("ascii", 4, 8) === "ftyp" },
@@ -80,12 +86,14 @@ export type MediaServiceOptions<Context> = {
 	authorize: Authorize<Context>;
 	run: ToolRunner;
 	maxFileBytes?: number;
+	transcription?: LocalTranscription;
 	uploadOwner?: (context: Context) => string;
 };
 /** Internal service: route handlers must not serialize path/probe or expose importFile to remote callers. */
 export class MediaService<Context> {
 	readonly root: string;
 	readonly maxFileBytes: number;
+	private readonly transcriptionPool = new ProcessPool(1, 4);
 	private readonly derived = new Map<string, Promise<string>>();
 	constructor(readonly options: MediaServiceOptions<Context>) {
 		this.root = resolve(options.root);
@@ -584,17 +592,173 @@ export class MediaService<Context> {
 			times,
 		};
 	}
-	async transcript(context: Context, projectId: string, id: string, start = 0, end = 86400) {
-		await this.resolve(context, projectId, id);
-		if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start)
+
+	async inspect(
+		context: Context,
+		projectId: string,
+		id: string,
+		options: InspectionOptions = {},
+		signal?: AbortSignal,
+	) {
+		const record = await this.resolve(context, projectId, id);
+		const { start, end, frames } = inspectionFrames(record, options);
+		const stills: { frame: number; mime: "image/jpeg"; base64: string }[] = [];
+		const rate = record.descriptor.frameRate.numerator / record.descriptor.frameRate.denominator;
+		if (record.descriptor.hasVideo)
+			for (const frame of frames) {
+				signal?.throwIfAborted();
+				const image = await this.thumbnail(context, projectId, id, frame / rate, 640, signal);
+				if (
+					!image.ok ||
+					image.headers.get("content-type") !== "image/jpeg" ||
+					Number(image.headers.get("content-length")) > 1_500_000
+				) {
+					await image.body?.cancel();
+					throw new MediaError("invalid_still", "Invalid inspection still.");
+				}
+				const reader = image.body?.getReader();
+				if (!reader) throw new MediaError("invalid_still", "Missing inspection still.");
+				const parts: Uint8Array[] = [];
+				let size = 0;
+				try {
+					for (;;) {
+						signal?.throwIfAborted();
+						const part = await reader.read();
+						if (part.done) break;
+						size += part.value.length;
+						if (size > 1_500_000) throw new MediaError("size_limit", "Inspection still exceeds budget.");
+						parts.push(part.value);
+					}
+				} finally {
+					await reader.cancel();
+					reader.releaseLock();
+				}
+				stills.push({ frame, mime: "image/jpeg", base64: Buffer.concat(parts).toString("base64") });
+			}
+		const transcript = await this.transcript(context, projectId, id, start, end, signal);
+		await this.options.authorize(context, projectId, "read");
+		return {
+			assetId: id,
+			fingerprint: record.fingerprint,
+			startFrame: Math.floor(start * rate),
+			endFrame: Math.min(record.descriptor.durationFrames, Math.ceil(end * rate)),
+			stills,
+			transcript,
+		};
+	}
+	async transcript(
+		context: Context,
+		projectId: string,
+		id: string,
+		start = 0,
+		end = 86400,
+		signal?: AbortSignal,
+	): Promise<TranscriptResult> {
+		const record = await this.resolve(context, projectId, id);
+		if (
+			!Number.isFinite(start) ||
+			!Number.isFinite(end) ||
+			start < 0 ||
+			end <= start ||
+			start >= record.probe.duration
+		)
 			throw new MediaError("invalid_range", "Invalid transcript range.");
-		const cues = await this.options.repository.transcript(projectId, id);
-		return cues === null
-			? { status: "unavailable" as const, cues: [] }
-			: {
-					status: "ready" as const,
-					cues: cues.filter((cue) => cue.start < end && cue.end > start).slice(0, 2000),
-				};
+		end = Math.min(end, record.probe.duration);
+		const existing = await this.options.repository.transcript(projectId, id);
+		if (existing !== null)
+			return { status: "ready", cues: existing.filter((c) => c.start < end && c.end > start).slice(0, 2000) };
+		if (!record.descriptor.hasAudio) return { status: "unavailable", cues: [] };
+		const config = this.options.transcription;
+		if (!config) return { status: "unavailable", cues: [], reason: "Local transcription is not configured." };
+		if (end - start > 300)
+			return {
+				status: "unavailable",
+				cues: [],
+				reason: "Select a transcription range of at most 300 seconds.",
+			};
+		if (!isAbsolute(config.executable) || !isAbsolute(config.modelPath))
+			return {
+				status: "unavailable",
+				cues: [],
+				reason: "Local transcription requires absolute executable and existing model paths.",
+			};
+		try {
+			await access(config.executable, constants.X_OK);
+			if (!(await stat(config.modelPath)).isFile()) throw new Error();
+		} catch {
+			return {
+				status: "unavailable",
+				cues: [],
+				reason: "Configured local executable or model is unavailable.",
+			};
+		}
+		return this.transcriptionPool.run(async () => {
+			const directory = await mkdtemp(join(await this.directory("derived"), "transcript-"));
+			try {
+				signal?.throwIfAborted();
+				await this.options.authorize(context, projectId, "read");
+				const audio = join(directory, "speech.wav");
+				await this.options.run(
+					"ffmpeg",
+					[
+						...FFMPEG_BASE,
+						...INPUT_SECURITY,
+						"-ss",
+						String(start),
+						"-i",
+						record.path,
+						"-t",
+						String(end - start),
+						"-vn",
+						"-ac",
+						"1",
+						"-ar",
+						"16000",
+						"-c:a",
+						"pcm_s16le",
+						"-threads",
+						"1",
+						audio,
+					],
+					{ signal, timeoutMs: 120000 },
+				);
+				await promisify(execFile)(
+					config.executable,
+					[
+						audio,
+						"--model",
+						config.modelPath,
+						"--output_format",
+						"json",
+						"--output_dir",
+						directory,
+						"--fp16",
+						"False",
+						"--verbose",
+						"False",
+						"--threads",
+						"1",
+					],
+					{
+						signal,
+						timeout: Math.min(600000, Math.max(1000, config.timeoutMs ?? 300000)),
+						maxBuffer: 1024 * 1024,
+						shell: false,
+					},
+				);
+				const output = join(directory, "speech.json");
+				if ((await stat(output)).size > 2 * 1024 * 1024)
+					throw new MediaError("size_limit", "Transcript output exceeds budget.");
+				const cues = parseLocalTranscript(JSON.parse(await readFile(output, "utf8")), start, end);
+				await this.resolve(context, projectId, id, record.fingerprint);
+				signal?.throwIfAborted();
+				if (start === 0 && end === record.probe.duration)
+					await this.options.repository.putTranscript?.(projectId, id, cues);
+				return { status: "ready" as const, cues };
+			} finally {
+				await rm(directory, { recursive: true, force: true });
+			}
+		}, signal);
 	}
 }
 
@@ -660,4 +824,66 @@ export async function serveFile(
 		await handle.close().catch(() => {});
 		throw error;
 	}
+}
+
+export function inspectionFrames(record: MediaRecord, options: InspectionOptions = {}) {
+	const rate = record.descriptor.frameRate.numerator / record.descriptor.frameRate.denominator;
+	const duration = Math.min(record.probe.duration, record.descriptor.durationFrames / rate);
+	const start = options.startSeconds ?? 0,
+		end = options.endSeconds ?? duration,
+		count = options.sampleCount ?? 6,
+		adjacent = options.adjacentFrames ?? 0;
+	if (
+		!Number.isFinite(start) ||
+		!Number.isFinite(end) ||
+		start < 0 ||
+		end <= start ||
+		end > duration ||
+		!Number.isInteger(count) ||
+		count < 1 ||
+		count > 12 ||
+		!Number.isInteger(adjacent) ||
+		adjacent < 0 ||
+		adjacent > 2 ||
+		count * (2 * adjacent + 1) > 24
+	)
+		throw new MediaError("invalid_range", "Inspection range or sample budget is invalid.");
+	const first = Math.ceil(start * rate),
+		last = Math.min(record.descriptor.durationFrames - 1, Math.ceil(end * rate) - 1);
+	if (first > last) throw new MediaError("invalid_range", "Inspection range contains no frames.");
+	const frames = new Set<number>();
+	for (let i = 0; i < count; i++) {
+		const anchor = count === 1 ? first : Math.round(first + (i * (last - first)) / (count - 1));
+		for (let offset = -adjacent; offset <= adjacent; offset++)
+			frames.add(Math.max(first, Math.min(last, anchor + offset)));
+	}
+	return { start, end, frames: [...frames].sort((a, b) => a - b) };
+}
+export function parseLocalTranscript(value: unknown, start: number, end: number): TranscriptCue[] {
+	const segments = (value as { segments?: unknown })?.segments;
+	if (!Array.isArray(segments) || segments.length > 2000)
+		throw new MediaError("invalid_transcript", "Invalid local transcript output.");
+	return segments
+		.map((segment) => {
+			if (typeof segment !== "object" || segment === null)
+				throw new MediaError("invalid_transcript", "Invalid transcript segment.");
+			const cue = segment as { start: unknown; end: unknown; text: unknown };
+			if (
+				typeof cue.start !== "number" ||
+				typeof cue.end !== "number" ||
+				!Number.isFinite(cue.start) ||
+				!Number.isFinite(cue.end) ||
+				cue.start < 0 ||
+				cue.end <= cue.start ||
+				typeof cue.text !== "string" ||
+				cue.text.length > 4000
+			)
+				throw new MediaError("invalid_transcript", "Invalid transcript cue.");
+			return {
+				start: start + cue.start,
+				end: Math.min(end, start + cue.end),
+				text: cue.text.replace(/\s+/g, " ").trim(),
+			};
+		})
+		.filter((c) => c.start < c.end && c.text);
 }

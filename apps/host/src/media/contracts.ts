@@ -52,6 +52,14 @@ export type UploadRecord = {
 	mediaId?: string;
 };
 export type TranscriptCue = { start: number; end: number; text: string };
+export type InspectionOptions = {
+	startSeconds?: number;
+	endSeconds?: number;
+	sampleCount?: number;
+	adjacentFrames?: number;
+};
+export type LocalTranscription = { executable: string; modelPath: string; timeoutMs?: number };
+export type TranscriptResult = { status: "ready" | "unavailable"; cues: TranscriptCue[]; reason?: string };
 export interface MediaRepository {
 	get(projectId: string, id: string): Promise<MediaRecord | null>;
 	/** Unique (projectId, fingerprint); return the existing record on a retry. */
@@ -65,6 +73,7 @@ export interface MediaRepository {
 		task: (record: UploadRecord, save: (next: UploadRecord) => Promise<void>) => Promise<T>,
 	): Promise<T>;
 	transcript(projectId: string, mediaId: string): Promise<TranscriptCue[] | null>;
+	putTranscript?(projectId: string, mediaId: string, cues: TranscriptCue[]): Promise<void>;
 }
 export type MediaAction = "read" | "import" | "download" | "render" | "export";
 export type Authorize<Context> = (context: Context, projectId: string, action: MediaAction) => Promise<void>;
