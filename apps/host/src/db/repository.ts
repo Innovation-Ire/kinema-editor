@@ -14,6 +14,7 @@ export type Submission = {
  originCommentId?: string; originRevisionId?: string | null;
  selectedRange?: unknown; followUpRequestId?: string; profile?: unknown;
 };
+export type CandidateResult = { explanation: string; selections: unknown[] };
 export type MediaReference = { id: string; sha256: string };
 export type ArtifactInput = {
  id?: string; revisionId: string; profile: unknown; localPath: string;
@@ -190,7 +191,7 @@ export class HostRepository {
   });
  }
 
- async saveCandidate(lease: Lease, input: {id?: string; snapshot: unknown; operations: unknown; media: MediaReference[]}): Promise<Row> {
+ async saveCandidate(lease: Lease, input: {id?: string; snapshot: unknown; operations: unknown; media: MediaReference[]; result?: CandidateResult}): Promise<Row> {
   return transaction(this.pool, async (db) => {
    const {job,request} = await this.fenced(db,lease);
    if (!["edit","restore"].includes(String(job.kind))) throw new HostError("read_only","Request cannot save an edit",403);
@@ -200,6 +201,7 @@ export class HostRepository {
    const prior = (await db.query("SELECT * FROM host_revisions WHERE request_id=$1",[request.id])).rows[0];
    if (prior) {
     if (canonical(prior.snapshot) !== canonical(input.snapshot) || canonical(prior.operations) !== canonical(input.operations)) throw new HostError("candidate_conflict","Request already has a different immutable candidate");
+    if (input.result !== undefined && canonical(request.result) !== canonical(input.result)) throw new HostError("candidate_conflict","Request already has different saved provenance");
     await db.query("UPDATE host_requests SET state='rendering',updated_at=clock_timestamp() WHERE id=$1",[request.id]);
     return prior;
    }
@@ -211,7 +213,7 @@ export class HostRepository {
     VALUES($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb) RETURNING *`,[input.id ?? randomUUID(),job.sequence_id,request.original_revision_id,request.requester_id,request.id,JSON.stringify(input.snapshot),JSON.stringify(input.operations)]));
    for (const media of input.media) await db.query("INSERT INTO host_revision_media(revision_id,media_id,sha256) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",[row.id,media.id,media.sha256]);
    await db.query("UPDATE host_jobs SET revision_id=$2 WHERE id=$1",[job.id,row.id]);
-   await db.query("UPDATE host_requests SET state='rendering',target_revision_id=$2,updated_at=clock_timestamp() WHERE id=$1",[request.id,row.id]);
+   await db.query("UPDATE host_requests SET state='rendering',target_revision_id=$2,result=$3::jsonb,updated_at=clock_timestamp() WHERE id=$1",[request.id,row.id,JSON.stringify(input.result ?? null)]);
    await appendEvent(db,String(request.project_id),"request.rendering",{requestId:request.id,revisionId:row.id});
    return row;
   });
@@ -300,7 +302,7 @@ export class HostRepository {
    const advanced = await db.query("UPDATE host_sequences SET head_revision_id=$2 WHERE id=$1 AND head_revision_id IS NOT DISTINCT FROM $3",[seq.id,job.revision_id,request.original_revision_id]);
    if (advanced.rowCount !== 1) throw new HostError("stale_revision","Sequence changed before publication");
    const publication = requiredRow(await db.query("INSERT INTO host_publications(revision_id,request_id,video_id,artifact_id) VALUES($1,$2,$3,$4) RETURNING *",[job.revision_id,request.id,videoId,artifact.id]));
-   const result = {revisionId:job.revision_id,videoId,previousRevisionId:request.original_revision_id,detail:input.result ?? null};
+   const result = {revisionId:job.revision_id,videoId,previousRevisionId:request.original_revision_id,detail:input.result ?? request.result ?? null};
    await this.reply(db,request,input.body,result);
    await db.query("UPDATE host_requests SET state='published',result=$2::jsonb,updated_at=clock_timestamp() WHERE id=$1",[request.id,JSON.stringify(result)]);
    const finished = await db.query("UPDATE host_jobs SET state='completed',progress=1,lease_until=NULL WHERE id=$1 AND lease_until>clock_timestamp()",[job.id]);

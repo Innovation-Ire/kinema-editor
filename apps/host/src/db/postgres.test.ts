@@ -56,7 +56,17 @@ test("native PostgreSQL restart, concurrency, fencing, atomic publication and re
   const resumed=await repository.claim("restarted-worker");assert.ok(resumed);assert.equal(resumed.id,active.id);
   assert.ok(BigInt(resumed.lease.fence)>BigInt(oldLease.fence));
   await assert.rejects(repository.heartbeat(oldLease,0.2),/lease expired/);
-  const revision=await repository.saveCandidate(resumed.lease,{snapshot:{tracks:[]},operations:[],media:[]});
+  const provenance={explanation:"Choose the inspected wide shot",selections:[{mediaId:"source-video",reason:"Continuous dialogue",sourceIn:24,sourceOut:48}]};
+  const candidate={snapshot:{tracks:[]},operations:[],media:[],result:provenance};
+  const revision=await repository.saveCandidate(resumed.lease,candidate);
+  assert.deepEqual(requiredRow(await pool.query("SELECT result FROM host_requests WHERE id=$1",[first.id])).result,provenance);
+  await assert.rejects(repository.saveCandidate(resumed.lease,{...candidate,result:{...provenance,explanation:"Changed explanation"}}),/different saved provenance/);
+  await pool.query("UPDATE host_jobs SET lease_until=clock_timestamp()-interval '1 second' WHERE id=$1",[resumed.id]);
+  const recovered=await repository.claim("provenance-recovery");assert.ok(recovered);
+  assert.deepEqual((recovered.request as Record<string,unknown>).result,provenance);
+  resumed.lease=recovered.lease;
+  assert.equal((await repository.saveCandidate(resumed.lease,{snapshot:{tracks:[]},operations:[],media:[]})).id,revision.id);
+  assert.deepEqual(requiredRow(await pool.query("SELECT result FROM host_requests WHERE id=$1",[first.id])).result,provenance);
   await assert.rejects(pool.query("UPDATE host_revisions SET snapshot='{}' WHERE id=$1",[revision.id]),/immutable/);
   const artifact=await repository.recordArtifact(resumed.lease,{revisionId:String(revision.id),profile:{format:"mp4"},localPath:"/private/test.mp4",sha256:"a".repeat(64),sizeBytes:"4294967297",validation:{valid:true}});
   const publishInput={artifactId:String(artifact.id),body:"Done",title:"Cut",durationSeconds:10,sourceVideoIds:["source-video"]};
@@ -66,6 +76,7 @@ test("native PostgreSQL restart, concurrency, fencing, atomic publication and re
   assert.equal(requiredRow(await pool.query("SELECT head_revision_id FROM host_sequences WHERE id=$1",[sequence.id])).head_revision_id,null);
   const publication=await repository.publish(resumed.lease,publishInput);
   assert.equal((await repository.publish(resumed.lease,publishInput)).video_id,publication.video_id);
+  assert.deepEqual((requiredRow(await pool.query("SELECT result FROM host_requests WHERE id=$1",[first.id])).result as {detail:unknown}).detail,provenance);
   assert.equal(requiredRow(await pool.query("SELECT count(*) AS count FROM host_replies")).count,"1");
   const reply=requiredRow(await pool.query("SELECT c.* FROM comments c JOIN host_replies r ON r.comment_id=c.id WHERE r.request_id=$1",[first.id]));
   assert.equal(reply.video_id,"source-video");assert.equal(reply.parent_id,"original-comment");assert.equal(reply.author_id,"kinema-agent");
