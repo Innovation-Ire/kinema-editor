@@ -617,9 +617,7 @@ test("integrated host: real PostgreSQL, verified upload, native render, edits, r
 					connections: {
 						async assertBackground() {},
 						repository: {
-							async reserveUsage() {
-								return { async settle() {} };
-							},
+							async recordUsage() {},
 						},
 					},
 					model: {

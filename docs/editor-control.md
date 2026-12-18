@@ -20,7 +20,7 @@ pnpm -s control cut PROJECT 'Launch' 'Make a 45-second launch film with the coun
 
 This creates an empty 1080p24 sequence, queues a durable agent job, waits for publication and downloads the rendered MP4. Reuse the key to resume waiting after a client interruption. The destination must be new. For asynchronous control, POST `{"name":"Launch","brief":"Make a launch film","idempotencyKey":"launch-v1"}` to `/projects/PROJECT/sequences` and keep the returned sequence id and job.id. Poll the job for artifactUrl. An edit that needs clarification may have no published version.
 
-The job captures the project's ready local originals at submission (up to 80). Kinema sends the connected model filenames, sampled frames and audio waveform images. Raw media stays local. Audio-only files over ten minutes are skipped. The model sees up to three frames per video and does not listen to sound. Identify soundtrack files and key audio cues in the brief. The agent decides shot selection, order, trims, timing, audio placement and gain. Kinema checks source fingerprints, inspected ranges, track conflicts and duration before rendering. The first cut allows three attempts within ten minutes and 100,000 model tokens. The existing per-project and per-requester allowances apply.
+The job captures the project's ready local originals at submission (up to 80). Kinema sends the connected model filenames, sampled frames and audio waveform images. Raw media stays local. Audio-only files over ten minutes are skipped. The model sees up to three frames per video and does not listen to sound. Identify soundtrack files and key audio cues in the brief. The agent decides shot selection, order, trims, timing, audio placement and gain. Kinema checks source fingerprints, inspected ranges, track conflicts and duration before rendering. Kinema records model usage without imposing per-edit or daily token quotas, turn counts or a job-wide model timeout. The connected provider’s usage and context limits still apply. Kinema stops repeated actions that make no progress.
 
 ## Edit from video comments
 
@@ -30,7 +30,21 @@ Open **Activity** to follow the current stage, elapsed time, tool calls and resu
 
 A timecoded request includes the source frame and current graphic layout. The agent can inspect other frames, preview a design, adjust timing, mix audio and composite editable graphics. First cuts also support graphics. Use **Editor → New edit** with a sequence name and brief to start from all ready local files.
 
-A `graphics` operation replaces the full list of up to 12 layers, ordered back to front. Each layer has `startFrame`, exclusive `endFrame`, `motion` (still, fade, rise or slide) and up to 32 text, rectangle, line or ellipse elements. Positions use fractions of the frame from the top left. Text uses a baseline. A solid rectangle behind text can cover an existing title. MP4 includes the rendered graphics. OTIO keeps them in Kinema metadata.
+A `graphics` operation replaces the full list of up to 12 layers, ordered back to front. Each layer has `startFrame`, exclusive `endFrame`, `motion` (still, fade, rise, slide, reveal, orbit or drift) and up to 32 text, rectangle, line or ellipse elements. Positions use fractions of the frame from the top left. Text uses a baseline. A solid rectangle behind text can cover an existing title. MP4 includes the rendered graphics. OTIO keeps them in Kinema metadata.
+
+For original motion design, request a custom scene in Comments. The agent can write JavaScript into a layer’s `program`, preview it at multiple frames, revise individual layers and save the exact preview. Programs use `motion: "still"` and can use an empty `elements` array. The program supplies the animation. Built-in motion effects apply at export and appear at rest in previews.
+
+Each frame runs in a fresh QuickJS WebAssembly context without host APIs, file access or networking. The function body receives local `frame`, total `frames`, `fps`, `seconds` and normalized `t` from 0 to 1. Randomness resets each frame. Return an array of commands on a transparent 1920 × 1080 canvas. Kinema validates the geometry and rasterizes it locally. Programs have per-frame memory and execution safeguards.
+
+| Command | Arguments in order |
+| --- | --- |
+| `rect` | x, y, width, height, fill, opacity |
+| `circle` | x, y, radius, fill, opacity |
+| `path` | SVG path data, fill, stroke, stroke width, opacity |
+| `text` | text, x, baseline, size, fill, weight, anchor, letter spacing, opacity, font |
+| `mesh` | vertices, faces, fill, opacity |
+
+Paint accepts `#rrggbb`, `none` or `[x1,y1,x2,y2,color1,color2]`. Mesh vertices are [x,y,z] relative to frame center, with positive y down and positive z toward the camera at z = 1600. Faces contain zero-based vertex indices. The renderer projects, shades and depth-sorts each mesh. Use JavaScript to model the geometry and animate its vertices over time.
 
 For API requests, GET `/projects/PROJECT/review?video=VIDEO` for the published revision and current video. POST to the sequence requests route with `reviewVideoId` and a frame range to create a note, or `origin` with the video, revision, comment and root comment IDs to use an existing thread. A retry with the same idempotency key reuses the request.
 

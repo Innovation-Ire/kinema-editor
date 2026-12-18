@@ -12,7 +12,6 @@ function fixture() {
 	const queries: Array<{ sql: string; values: unknown[] }> = [];
 	let owner = true;
 	let state: Row = { state: "connected", background_authorized: true };
-	let settled = false;
 	const query: Queryable["query"] = async <T extends Row>(sql: string, values: unknown[] = []) => {
 		queries.push({ sql, values });
 		let rows: Row[] = [];
@@ -21,9 +20,6 @@ function fixture() {
 		else if (sql.includes("FROM users")) rows = [{ id: "owner" }];
 		else if (sql.includes("FROM projects")) rows = [{ id: "project" }];
 		else if (sql.includes("FROM host_model_connection")) rows = [state];
-		else if (sql.includes("FROM host_agent_reservations")) rows = [{ day: "2026-12-18", settled }];
-		else if (sql.includes("SET settled=true")) settled = true;
-		else if (sql.includes("UPDATE host_agent_usage")) rows = [{ bucket: values[0] }];
 		else if (sql.includes("UPDATE host_model_connection SET background_authorized"))
 			state = { ...state, background_authorized: values[0] };
 		else if (sql.includes("UPDATE host_model_connection SET state='disconnected'"))
@@ -56,23 +52,29 @@ describe("concrete PostgreSQL connector adapter", () => {
 		expect(sql).not.toContain("access_token");
 		expect(sql).not.toContain("refresh_token");
 	});
-	it("reserves project and requester atomically and settles once", async () => {
+	it("adds each turn's actual usage to project and requester totals without a quota", async () => {
 		const f = fixture();
 		const repo = new ConnectorRepository(f.pool);
-		const reservation = await repo.reserveUsage("request", "owner", "project", 100, 1000);
-		expect(f.queries.filter((q) => q.sql.includes("SET tokens=tokens+$2"))).toHaveLength(2);
-		await reservation.settle(20);
-		await reservation.settle(20);
-		const refunds = f.queries.filter((q) => q.sql.includes("SET tokens=tokens+$3"));
-		expect(refunds).toHaveLength(2);
-		expect(refunds[0]?.values[2]).toBe(-80);
-		expect(f.queries.filter((q) => q.sql === "BEGIN")).toHaveLength(3);
+		await repo.recordUsage("owner", "project", 2_000_000);
+		await repo.recordUsage("owner", "project", 20);
+		const writes = f.queries.filter((q) => q.sql.includes("INSERT INTO host_agent_usage"));
+		expect(writes.map((q) => q.values)).toEqual([
+			["project:project", "requester:owner", 2_000_000],
+			["project:project", "requester:owner", 20],
+		]);
+		expect(writes[0]?.sql).toContain(
+			"ON CONFLICT(bucket,day) DO UPDATE SET tokens=host_agent_usage.tokens+EXCLUDED.tokens",
+		);
+		expect(f.queries.some((q) => q.sql.includes("host_agent_reservations"))).toBe(false);
 	});
-	it("retains reservations when usage is unknown", async () => {
+	it("rejects invalid counts and revoked access before recording usage", async () => {
 		const f = fixture();
 		const repo = new ConnectorRepository(f.pool);
-		await (await repo.reserveUsage("request", "owner", "project", 100, 1000)).settle(null);
-		expect(f.queries.find((q) => q.sql.includes("SET tokens=tokens+$3"))?.values[2]).toBe(0);
+		await expect(repo.recordUsage("owner", "project", -1)).rejects.toThrow("Invalid model usage");
+		await expect(repo.recordUsage("owner", "project", 0.5)).rejects.toThrow("Invalid model usage");
+		f.revoke();
+		await expect(repo.recordUsage("owner", "project", 20)).rejects.toMatchObject({ code: "forbidden" });
+		expect(f.queries.some((q) => q.sql.includes("host_agent_usage"))).toBe(false);
 	});
 	it("does not expose filenames, Drive IDs or credential references in opaque asset IDs", async () => {
 		const f = fixture();

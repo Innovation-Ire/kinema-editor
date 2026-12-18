@@ -1,10 +1,12 @@
+import { copyFile, link, mkdir } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { GraphicsSchema, type SequenceDocument as Timeline } from "../../../../shared/editor/schema.ts";
-import type { SequenceDocument } from "./compiler.ts";
+import { rateValue, type SequenceDocument } from "./compiler.ts";
+import { sceneSvg } from "./scene.ts";
 
 type Layer = NonNullable<Timeline["graphics"]>[number];
-function graphicSvg(layer: Layer, width: number, height: number) {
+async function graphicSvg(layer: Layer, width: number, height: number, frame: number, fps: number) {
 	const artwork = layer.elements
 		.map((element) => {
 			const x = element.x * width,
@@ -31,7 +33,10 @@ function graphicSvg(layer: Layer, width: number, height: number) {
 			}
 		})
 		.join("");
-	const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">${artwork}</svg>`;
+	const scene = layer.program
+		? `<g transform="scale(${width / 1920} ${height / 1080})">${await sceneSvg(layer.program, frame - layer.startFrame, layer.endFrame - layer.startFrame, fps)}</g>`
+		: "";
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">${artwork}${scene}</svg>`;
 	return Buffer.from(svg);
 }
 
@@ -46,20 +51,33 @@ export async function previewGraphics(
 	const width = Math.max(1, Math.round(document.width * ratio)),
 		height = Math.max(1, Math.round(document.height * ratio));
 	const layers = GraphicsSchema.parse(graphics).filter((g) => g.startFrame <= frame && frame < g.endFrame);
-	return sharp(image)
-		.resize(width, height, { fit: "contain" })
-		.composite(layers.map((g) => ({ input: graphicSvg(g, width, height) })))
-		.jpeg()
-		.toBuffer();
+	const overlays = [];
+	for (const layer of layers)
+		overlays.push({ input: await graphicSvg(layer, width, height, frame, rateValue(document.frameRate)) });
+	return sharp(image).resize(width, height, { fit: "contain" }).composite(overlays).jpeg().toBuffer();
 }
 export async function renderGraphics(document: SequenceDocument, directory: string, signal?: AbortSignal) {
 	const { width, height } = document;
+	const fps = rateValue(document.frameRate);
+	const target = join(directory, "graphics");
+	await mkdir(target, { mode: 0o700 });
 	const sharp: typeof import("sharp").default = createRequire(import.meta.url)("sharp");
 	for (const [index, layer] of GraphicsSchema.parse(document.graphics).entries()) {
-		signal?.throwIfAborted();
-		await sharp(graphicSvg(layer, width, height))
-			.ensureAlpha()
-			.png()
-			.toFile(join(directory, `graphic-${index}.png`));
+		let previous: { svg: Buffer; path: string } | undefined;
+		const frames = layer.program ? layer.endFrame - layer.startFrame : 1;
+		for (let offset = 0; offset < frames; offset++) {
+			signal?.throwIfAborted();
+			const svg = await graphicSvg(layer, width, height, layer.startFrame + offset, fps);
+			signal?.throwIfAborted();
+			const path = join(target, `${index}-${offset}.png`);
+			if (previous && svg.equals(previous.svg)) {
+				const source = previous.path;
+				await link(source, path).catch(() => copyFile(source, path));
+				continue;
+			}
+			await sharp(svg).ensureAlpha().png().toFile(path);
+			previous = { svg, path };
+		}
 	}
+	signal?.throwIfAborted();
 }

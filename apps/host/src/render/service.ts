@@ -149,10 +149,9 @@ export class RenderService<Context> {
 					timeoutMs: Math.max(120_000, plan.seconds * 20_000),
 					onProgress: (seconds) => options.onProgress?.(Math.min(0.95, (seconds / plan.seconds) * 0.95)),
 				});
+				if (input.document.graphics?.length) await rm(join(temporary, "graphics"), { recursive: true });
 				await options.onStage?.("Checking playback", "ffmpeg");
 				await this.validateOutput(input.document, output, plan, options.signal);
-				for (const index of (input.document.graphics ?? []).keys())
-					await rm(join(temporary, `graphic-${index}.png`));
 				options.signal?.throwIfAborted();
 				await this.authorize(context, input, "render");
 				// Recheck immutable source bytes before declaring a successful revision artifact.

@@ -59,7 +59,8 @@ export const GraphicsSchema = z
 			.object({
 				startFrame: frame,
 				endFrame: positive,
-				motion: z.enum(["still", "fade", "rise", "slide"]),
+				motion: z.enum(["still", "fade", "rise", "slide", "drift", "reveal", "orbit"]),
+				program: z.string().max(32000).trim().min(1).optional(),
 				elements: z
 					.array(
 						z.discriminatedUnion("kind", [
@@ -84,10 +85,13 @@ export const GraphicsSchema = z
 								.strict(),
 						]),
 					)
-					.min(1)
 					.max(32),
 			})
-			.strict(),
+			.strict()
+			.refine(
+				(layer) => layer.elements.length > 0 || layer.program !== undefined,
+				"A graphic needs elements or a program.",
+			),
 	)
 	.max(12);
 export const SequenceDocumentSchema = z

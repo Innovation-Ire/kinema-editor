@@ -13,15 +13,9 @@ import { appendEvent, HostError, type HostRepository, type Lease } from "../db/r
 import type { MediaRecord } from "../media/contracts.ts";
 import type { MediaService } from "../media/service.ts";
 import { previewGraphics } from "../render/graphics.ts";
+import { SceneError, sceneSvg } from "../render/scene.ts";
 import { firstCut } from "./first-cut.ts";
-import {
-	type AgentOutcome,
-	type AgentPorts,
-	type AgentRequest,
-	DEFAULT_AGENT_LIMITS,
-	type Evidence,
-	runAgent,
-} from "./loop.ts";
+import { type AgentOutcome, type AgentPorts, type AgentRequest, type Evidence, runAgent } from "./loop.ts";
 
 const editBatch = z.array(EditOperationSchema).min(1).max(100);
 const editBatchSchema = z.toJSONSchema(
@@ -41,7 +35,6 @@ export type AgentServiceOptions = {
 	connections: ConnectionService;
 	/** Private directory included in the importer's approved import roots; never a user-supplied path. */
 	driveStagingDirectory: string;
-	dailyModelTokens?: number;
 };
 /** Attach .run to the durable runner; it never publishes or writes agent replies itself. */
 export function createAgentService(options: AgentServiceOptions) {
@@ -229,16 +222,8 @@ export function createAgentService(options: AgentServiceOptions) {
 				frame: getFrame,
 				authorize: async (_request, operation) =>
 					authorize(operation === "import" || operation === "propose"),
-				reserveUsage: async (_request, maximum) => {
-					await authorize(false);
-					return options.connections.repository.reserveUsage(
-						request.id,
-						request.requesterId,
-						request.projectId,
-						maximum,
-						options.dailyModelTokens ?? 1_000_000,
-					);
-				},
+				recordUsage: (_request, tokens) =>
+					options.connections.repository.recordUsage(request.requesterId, request.projectId, tokens),
 				status: (_request, status, _signal, tool) => report(status, tool),
 				search: async (_request, query, _signal, cursor) => {
 					await authorize(false);
@@ -350,6 +335,27 @@ export function createAgentService(options: AgentServiceOptions) {
 							);
 						throw error;
 					}
+					for (const operation of batch) {
+						if (operation.type !== "graphics") continue;
+						for (const [index, layer] of operation.layers.entries()) {
+							if (!layer.program) continue;
+							const duration = layer.endFrame - layer.startFrame;
+							const rate = document.frameRate;
+							for (const frame of new Set([0, Math.floor(duration / 2), duration - 1])) {
+								signal.throwIfAborted();
+								try {
+									await sceneSvg(layer.program, frame, duration, rate.numerator / rate.denominator);
+								} catch (error) {
+									if (!(error instanceof SceneError)) throw error;
+									throw new HostError(
+										"invalid_batch",
+										`Correct graphics layer ${index} at local frame ${frame}. ${error.message}`,
+										400,
+									);
+								}
+							}
+						}
+					}
 					const sources = proposed.flatMap((operation) =>
 						operation.type === "insert"
 							? operation.clips.map((clip) => ({
@@ -366,7 +372,6 @@ export function createAgentService(options: AgentServiceOptions) {
 			if (row.firstCutMedia !== undefined) {
 				if (document.clips.length)
 					throw new HostError("invalid_action", "First cut requires an empty sequence.");
-				signal = AbortSignal.any([signal, AbortSignal.timeout(DEFAULT_AGENT_LIMITS.milliseconds)]);
 				return firstCut(request, row.firstCutMedia, options, context, ports, signal);
 			}
 			return runAgent(request, options.model, ports, signal);

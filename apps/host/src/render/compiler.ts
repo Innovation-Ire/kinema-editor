@@ -188,19 +188,31 @@ export function compileRender(
 			throw new MediaError("invalid_graphic", "Invalid graphic timing.");
 		const duration = endFrame - startFrame;
 		const fade = Math.min(Math.round(fps * 0.25), Math.floor(duration / 3));
-		const animate = motion !== "still" && fade > 0;
-		const transition = animate
+		const animate = (motion === "fade" || motion === "rise" || motion === "slide") && fade > 0;
+		let transition = animate
 			? `,fade=t=in:s=0:n=${fade}:alpha=1,fade=t=out:s=${duration - fade}:n=${fade}:alpha=1`
 			: "";
+		if (motion === "drift" && duration > 1) {
+			const inset = `0.04*in/${duration - 1}`;
+			const left = `W*${inset}`,
+				right = `W-${left}`,
+				top = `H*${inset}`,
+				bottom = `H-${top}`;
+			transition = `,perspective=${left}:${top}:${right}:${top}:${left}:${bottom}:${right}:${bottom}:eval=frame`;
+		}
+		if (motion === "orbit" && duration > 1) transition = `,rotate=PI/2*n/${duration - 1}:fillcolor=black@0`;
+		if (motion === "reveal" && duration > 1) {
+			const wipe = Math.min(Math.ceil(fps * 0.8), Math.floor(duration / 2));
+			transition = `,split[art${index}][mask${index}];[mask${index}]alphaextract,geq=lum='lum(X,Y)*clip((W*1.005*(1-(1-N/${wipe})^2)-X)/(0.005*W),0,1)':enable='lt(n,${wipe})'[wipe${index}];[art${index}][wipe${index}]alphamerge`;
+		}
 		const offset = animate ? `max(0,1-(n-1-${startFrame})/${fade})^2` : "0";
 		args.push(
 			...INPUT_SECURITY,
-			"-loop",
-			"1",
+			...(layer.program ? ["-start_number", "0"] : ["-loop", "1"]),
 			"-framerate",
 			rate,
 			"-i",
-			join(dirname(output), `graphic-${index}.png`),
+			join(dirname(output), "graphics", `${index}-${layer.program ? "%d" : "0"}.png`),
 		);
 		filters.push(
 			`[${inputs.size + index}:v]trim=end_frame=${duration},format=rgba${transition},setpts=PTS-STARTPTS+${startFrame}[layer${index}]`,

@@ -13,8 +13,8 @@ import {
 	type AgentOutcome,
 	type AgentPorts,
 	type AgentRequest,
-	DEFAULT_AGENT_LIMITS,
 	GRAPHICS_GUIDE,
+	meteredTurn,
 	type Selection,
 } from "./loop.ts";
 import type { AgentContext, AgentServiceOptions } from "./service.ts";
@@ -64,7 +64,6 @@ export async function firstCut(
 		{ type: "input_text", text: JSON.stringify({ brief: request.brief }) },
 	];
 	const sources: { record: MediaRecord; frames: number[] }[] = [];
-	let bytes = 0;
 	for (const [index, id] of ids.entries()) {
 		await ports.status(request, `Inspecting source ${index + 1} of ${ids.length}`, signal, "media.inspect");
 		await ports.authorize(request, "inspect", signal);
@@ -100,36 +99,25 @@ export async function firstCut(
 				await image.body?.cancel();
 				throw new HostError("invalid_still", "Unable to inspect a project source.");
 			}
-			const data = Buffer.from(await image.arrayBuffer()).toString("base64");
-			bytes += data.length;
-			if (!data || bytes > DEFAULT_AGENT_LIMITS.inputBytes)
-				throw new HostError("inspection_limit", "Try a smaller project for the first cut.");
-			content.push({ type: "input_image", image_url: `data:image/jpeg;base64,${data}`, detail: "low" });
+			const data = Buffer.from(await image.arrayBuffer());
+			if (!data.length || data.length > 1500000)
+				throw new HostError("invalid_still", "Unable to inspect a project source.");
+			content.push({
+				type: "input_image",
+				image_url: `data:image/jpeg;base64,${data.toString("base64")}`,
+				detail: "low",
+			});
 		}
 	}
 	if (!sources.some((s) => s.record.descriptor.hasVideo))
 		throw new HostError("no_video", "Add local footage to make a first cut.");
 	const history: ModelInput[] = [{ role: "user", content }];
-	let remaining = DEFAULT_AGENT_LIMITS.modelTokens;
-	for (let attempt = 0; attempt < 3; attempt++) {
+	const failures = new Set<string>();
+	for (;;) {
 		await ports.authorize(request, "model", signal);
-		if (remaining <= 0 || Buffer.byteLength(JSON.stringify(history)) > DEFAULT_AGENT_LIMITS.inputBytes) break;
-		await ports.status(request, attempt ? "Revising cut" : "Planning cut", signal, "model");
-		const reservation = await ports.reserveUsage(request, remaining, signal);
-		let used: number | null = null;
-		let output: string;
-		try {
-			const result = await options.model.turn(history, instructions, signal);
-			if (![result.inputTokens, result.outputTokens].every((n) => Number.isSafeInteger(n) && n >= 0))
-				throw new HostError("model_usage", "Invalid model usage.");
-			used = result.inputTokens + result.outputTokens;
-			remaining -= used;
-			output = result.text;
-		} finally {
-			await reservation.settle(used);
-		}
+		await ports.status(request, failures.size ? "Revising cut" : "Planning cut", signal, "model");
+		const output = await meteredTurn(options.model, history, instructions, signal, request, ports);
 		await ports.authorize(request, "propose", signal);
-		if (remaining < 0 || Buffer.byteLength(output) > DEFAULT_AGENT_LIMITS.outputBytes) break;
 		let value: unknown;
 		try {
 			value = JSON.parse(output);
@@ -232,21 +220,33 @@ export async function firstCut(
 					signal,
 					"timeline.validate",
 				);
-				const { batch } = await ports.validateBatch(
-					request,
-					[
-						{ type: "insert", clips, mode: "preserve" },
-						...(parsed.data.graphics?.length ? [{ type: "graphics", layers: parsed.data.graphics }] : []),
-					],
-					signal,
-				);
-				return { kind: "candidate", batch, explanation, selections };
+				try {
+					const { batch } = await ports.validateBatch(
+						request,
+						[
+							{ type: "insert", clips, mode: "preserve" },
+							...(parsed.data.graphics?.length ? [{ type: "graphics", layers: parsed.data.graphics }] : []),
+						],
+						signal,
+					);
+					return { kind: "candidate", batch, explanation, selections };
+				} catch (error) {
+					if (!(error instanceof HostError) || error.code !== "invalid_batch") throw error;
+					problem = error.message;
+				}
 			}
 		}
-		history.push(
+		if (failures.has(problem))
+			throw new HostError(
+				"invalid_cut",
+				"Kinema Agent repeated a validation error. The sequence is unchanged.",
+			);
+		failures.add(problem);
+		history.splice(
+			1,
+			history.length - 1,
 			{ role: "assistant", content: output },
 			{ role: "user", content: `Host validation failed. Return a corrected full cut. ${problem}` },
 		);
 	}
-	throw new HostError("invalid_cut", "Kinema Agent could not assemble a valid first cut within its budget.");
 }

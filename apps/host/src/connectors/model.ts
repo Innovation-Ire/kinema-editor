@@ -11,7 +11,12 @@ export interface ModelTurn {
 	outputTokens: number;
 }
 export interface AgentModel {
-	turn(input: readonly ModelInput[], instructions: string, signal: AbortSignal): Promise<ModelTurn>;
+	turn(
+		input: readonly ModelInput[],
+		instructions: string,
+		signal: AbortSignal,
+		onProgram?: () => Promise<void>,
+	): Promise<ModelTurn>;
 }
 function modelError(status: number) {
 	if (status === 401) return new HostError("model_sign_in", "Reconnect ChatGPT and try again.");
@@ -30,7 +35,7 @@ export class PlanModel implements AgentModel {
 	constructor(
 		private readonly accessToken: () => Promise<string>,
 		private readonly fetcher: (input: string | URL, init?: RequestInit) => Promise<Response> = fetch,
-		private readonly maxStreamBytes = 2_000_000,
+		private readonly maxEventBytes = 2_000_000,
 	) {}
 	/** A successful actual High turn is required; no slug guess, API-key or alternate-model fallback. */
 	async verifyCapability(signal: AbortSignal): Promise<{ displayName: string; slug: string }> {
@@ -68,15 +73,21 @@ export class PlanModel implements AgentModel {
 		this.generation++;
 		this.model = null;
 	}
-	async turn(input: readonly ModelInput[], instructions: string, signal: AbortSignal): Promise<ModelTurn> {
+	async turn(
+		input: readonly ModelInput[],
+		instructions: string,
+		signal: AbortSignal,
+		onProgram?: () => Promise<void>,
+	): Promise<ModelTurn> {
 		if (!this.model) throw new Error("Verify GPT-6.3 Astra High access for the connected account first");
-		return this.request(this.model, input, instructions, signal);
+		return this.request(this.model, input, instructions, signal, onProgram);
 	}
 	private async request(
 		model: string,
 		input: readonly ModelInput[],
 		instructions: string,
 		signal: AbortSignal,
+		onProgram?: () => Promise<void>,
 	): Promise<ModelTurn> {
 		for (const message of input) {
 			if (!["user", "assistant"].includes(message.role)) throw new Error("Unsupported model input role");
@@ -113,8 +124,10 @@ export class PlanModel implements AgentModel {
 		const reader = response.body.getReader();
 		const decoder = new TextDecoder();
 		let buffer = "";
-		let bytes = 0;
-		const parse = (block: string): ModelTurn | null => {
+
+		let tail = "";
+		const parse = async (block: string): Promise<ModelTurn | null> => {
+			if (Buffer.byteLength(block) > this.maxEventBytes) throw new Error("Oversized model event");
 			const data = block
 				.split("\n")
 				.filter((line) => line.startsWith("data:"))
@@ -123,6 +136,7 @@ export class PlanModel implements AgentModel {
 			if (!data || data === "[DONE]") return null;
 			const event = JSON.parse(data) as {
 				type: string;
+				delta?: string;
 				response?: {
 					status?: string;
 					output?: Array<{ type: string; content?: Array<{ type: string; text?: string }> }>;
@@ -131,6 +145,14 @@ export class PlanModel implements AgentModel {
 			};
 			if (["error", "response.failed", "response.incomplete"].includes(event.type))
 				throw new Error("Model did not complete the turn");
+			if (event.type === "response.output_text.delta" && onProgram && typeof event.delta === "string") {
+				tail += event.delta;
+				if (/"program"\s*:\s*"/.test(tail)) {
+					await onProgram();
+					onProgram = undefined;
+				}
+				tail = tail.slice(-64);
+			}
 			if (event.type !== "response.completed") return null;
 			if (event.response?.status !== "completed") throw new Error("Model did not complete the turn");
 			const text = event.response.output
@@ -156,20 +178,19 @@ export class PlanModel implements AgentModel {
 				signal.throwIfAborted();
 				const { done, value } = await reader.read();
 				if (done) break;
-				bytes += value.byteLength;
-				if (bytes > this.maxStreamBytes) throw new Error("Model stream exceeded the host budget");
 				buffer += decoder.decode(value, { stream: true });
 				buffer = buffer.replace(/\r\n/g, "\n");
 				let boundary = buffer.indexOf("\n\n");
 				while (boundary !== -1) {
-					const result = parse(buffer.slice(0, boundary));
+					const result = await parse(buffer.slice(0, boundary));
 					buffer = buffer.slice(boundary + 2);
 					if (result) return result;
 					boundary = buffer.indexOf("\n\n");
 				}
+				if (buffer.length > this.maxEventBytes) throw new Error("Oversized model event");
 			}
 			buffer += decoder.decode();
-			const result = buffer.trim() ? parse(buffer) : null;
+			const result = buffer.trim() ? await parse(buffer) : null;
 			if (result) return result;
 			throw new Error("Model stream ended before response.completed");
 		} finally {
