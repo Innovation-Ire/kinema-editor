@@ -451,3 +451,27 @@ while staging-only media and forged outside-root paths fail. The only subsequent
 change in `ef65897` is the no-download source proposal in
 `docs/editor-runtime-supply.md`; it does not deliver Mac packaging or grant
 source/build/license approval.
+
+## Published candidate verification — 394e836
+
+Fresh checks on exact source `394e836f0528c82868f039844d20f95f49aa2cc2`
+all exited 0: `pnpm editor:typecheck`,
+`HOST_TEST_DATABASE_URL=postgres://hoplite@127.0.0.1:55432/kinema_test pnpm editor:test`,
+`pnpm lint`, `pnpm editor:build`, and `pnpm check`.
+The native entrypoint verified PostgreSQL, dump/restore and FFmpeg prerequisites;
+68 Node tests passed with zero failures/skips, followed by 83 passing Bun tests.
+The root check passed 57 files / 1028 tests. Lint passed with existing warnings
+(119), not a warning-free result. Evidence is retained under `.hoplite/artifacts/`:
+`current-source.txt`, `current-editor-typecheck.log`, `current-editor-test.log`,
+`current-lint.log`, `current-editor-build.log`, and `current-check.log`.
+The native output explicitly includes authenticated isolated backup recovery and
+watched-original inspection through production connector composition.
+
+The remote branch and draft PR 2 were confirmed at that exact source, with no
+review threads or checks reported. The CI workflow is active and branch run-list
+is empty; `gh pr checks` says “no checks reported”. This is not green CI.
+Intermittent CLI reads still returned authentication guidance; a subsequent
+supported read succeeded without credential changes. No settings, paid dispatch,
+merge or deployment were performed. Existing preview listener remains untouched;
+current-backend browser verification and all external acceptance gates above
+remain pending. This ledger-only follow-up does not change executable source.
