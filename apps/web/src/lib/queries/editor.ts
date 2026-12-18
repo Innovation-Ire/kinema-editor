@@ -1,109 +1,237 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiRequestError } from "#/lib/api.ts";
+import type { Annotation } from "#shared/annotations.ts";
 import type { Comment } from "#shared/contract.ts";
 
 // Same-origin DTO boundary: host credentials and filesystem paths never enter these responses.
 export type EditorSession = {
- hostId: string;
- setupRequired: boolean;
- csrfToken: string;
- user: { id: string; name: string; role: "owner" | "reviewer" } | null;
- devices: { id: string; name: string; current: boolean; lastSeenAt: string }[];
+	hostId: string;
+	setupRequired: boolean;
+	csrfToken: string;
+	user: { id: string; name: string; role: "owner" | "reviewer" } | null;
+	devices: { id: string; name: string; current: boolean; lastSeenAt: string }[];
 };
 export type EditorRange = { startFrame: number; endFrame: number; occurrenceId?: string };
 export type EditorAction = "discussion" | "ask" | "edit";
 export type EditorOrigin = { commentId: string; videoId: string; parentId: string; revisionId: string };
 export type EditorRequestInput = {
- action: EditorAction;
- text: string;
- expectedRevisionId: string;
- range?: EditorRange;
- origin?: EditorOrigin;
- followUpRequestId?: string;
- idempotencyKey: string;
+	action: EditorAction;
+	annotation?: Annotation;
+	annotationFrame?: number;
+	text: string;
+	expectedRevisionId: string;
+	range?: EditorRange;
+	origin?: EditorOrigin;
+	followUpRequestId?: string;
+	idempotencyKey: string;
 };
 export type EditorRevision = {
- id: string; name: string; parentId: string | null; createdAt: string;
- durationFrames: number; frameRate: { numerator: number; denominator: number };
- width: number; height: number; videoId: string | null; previewUrl: string | null;
- summary: string;
+	id: string;
+	name: string;
+	parentId: string | null;
+	createdAt: string;
+	durationFrames: number;
+	frameRate: { numerator: number; denominator: number };
+	width: number;
+	height: number;
+	videoId: string | null;
+	previewUrl: string | null;
+	summary: string;
 };
 export type EditorJob = {
- id: string; requestId: string | null; revisionId: string;
- state: "queued" | "working" | "searching" | "inspecting" | "downloading" | "rendering" | "awaiting_clarification" | "published" | "cancelled" | "failed";
- progress: number | null; message: string | null; canCancel: boolean; canRetry: boolean;
- artifactUrl?: string; resultRevisionId?: string;
+	id: string;
+	requestId: string | null;
+	revisionId: string;
+	state:
+		| "queued"
+		| "working"
+		| "searching"
+		| "inspecting"
+		| "downloading"
+		| "rendering"
+		| "awaiting_clarification"
+		| "published"
+		| "cancelled"
+		| "failed";
+	progress: number | null;
+	message: string | null;
+	canCancel: boolean;
+	canRetry: boolean;
+	artifactUrl?: string;
+	resultRevisionId?: string;
 };
 export type EditorMessage = {
- id: string; author: string; agent: boolean; text: string; createdAt: string;
- action: EditorAction; revisionId: string; requestId?: string; resultRevisionId?: string;
- range?: EditorRange; origin?: EditorOrigin;
+	id: string;
+	author: string;
+	agent: boolean;
+	text: string;
+	createdAt: string;
+	action: EditorAction;
+	revisionId: string;
+	requestId?: string;
+	resultRevisionId?: string;
+	range?: EditorRange;
+	origin?: EditorOrigin;
 };
 export type EditorDrive = {
- status: "disconnected" | "connected" | "paused" | "expired";
- folderId: string | null; folderName: string | null; includeDescendants: boolean;
- autonomousSourcing: boolean; lastScanAt: string | null; cacheBytes: number;
- maxDownloadBytes: number; maxCacheBytes: number; scope: string;
+	status: "disconnected" | "connected" | "paused" | "expired";
+	folderId: string | null;
+	folderName: string | null;
+	includeDescendants: boolean;
+	autonomousSourcing: boolean;
+	lastScanAt: string | null;
+	cacheBytes: number;
+	maxDownloadBytes: number;
+	maxCacheBytes: number;
+	scope: string;
 };
 export type EditorModel = {
- status: "disconnected" | "connected" | "expired" | "limited";
- model: string | null; reasoning: string | null; verifiedAt: string | null;
- backgroundAuthorized: boolean; message: string | null;
+	status: "disconnected" | "connected" | "expired" | "limited";
+	model: string | null;
+	reasoning: string | null;
+	verifiedAt: string | null;
+	backgroundAuthorized: boolean;
+	message: string | null;
 };
 export type EditorProject = { id: string; name: string; sequences: { id: string; name: string }[] };
 export type EditorSequence = {
- id: string; projectId: string; name: string; currentRevisionId: string;
- revisions: EditorRevision[]; messages: EditorMessage[]; jobs: EditorJob[];
- comments: Comment[]; drive: EditorDrive; model: EditorModel;
+	id: string;
+	projectId: string;
+	name: string;
+	currentRevisionId: string;
+	revisions: EditorRevision[];
+	messages: EditorMessage[];
+	jobs: EditorJob[];
+	comments: Comment[];
+	drive: EditorDrive;
+	model: EditorModel;
 };
 export type EditorExportFormat = "mp4" | "otio" | "portable";
 export type EditorPreflight = {
- id: string; revisionId: string; format: EditorExportFormat; totalBytes: number | null;
- blockers: string[]; warnings: { id: string; message: string; requiresAcceptance: boolean }[];
- compatibility: string[];
+	id: string;
+	revisionId: string;
+	format: EditorExportFormat;
+	totalBytes: number | null;
+	blockers: string[];
+	warnings: { id: string; message: string; requiresAcceptance: boolean }[];
+	compatibility: string[];
 };
+export type EditorAuthorization = { authorizationUrl?: string; instructions?: string };
+
 export type EditorCompare = { fromRevisionId: string; toRevisionId: string; changes: string[] };
 
-export const editorKey = (session: EditorSession) => ["editor", session.hostId, session.user?.id ?? "anonymous"] as const;
-export const editorPath = (kind: "projects" | "sequences" | "jobs" | "devices", id: string) => `/${kind}/${encodeURIComponent(id)}`;
+export const editorKey = (session: EditorSession) =>
+	["editor", session.hostId, session.user?.id ?? "anonymous"] as const;
+export const editorPath = (kind: "projects" | "sequences" | "jobs" | "devices", id: string) =>
+	`/${kind}/${encodeURIComponent(id)}`;
 
-export async function editorApi<T>(path: string, options: { session?: EditorSession; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
- const response = await fetch(`/api/editor${path}`, {
-  method: options.body === undefined ? "GET" : "POST", credentials: "same-origin", signal: options.signal,
-  headers: options.body === undefined ? {} : { "content-type": "application/json", "x-csrf-token": options.session?.csrfToken ?? "" },
-  body: options.body === undefined ? undefined : JSON.stringify(options.body),
- });
- if (!response.ok) {
-  const body = await response.json().catch(() => null);
-  throw new ApiRequestError(response.status, body?.error?.code ?? "editor_error", body?.error?.message ?? `Host request failed (${response.status})`);
- }
- if (response.status === 204) return undefined as T;
- return response.json() as Promise<T>;
+export async function editorApi<T>(
+	path: string,
+	options: { session?: EditorSession; body?: unknown; signal?: AbortSignal } = {},
+): Promise<T> {
+	const response = await fetch(`/api/editor${path}`, {
+		method: options.body === undefined ? "GET" : "POST",
+		credentials: "same-origin",
+		signal: options.signal,
+		headers:
+			options.body === undefined
+				? {}
+				: { "content-type": "application/json", "x-csrf-token": options.session?.csrfToken ?? "" },
+		body: options.body === undefined ? undefined : JSON.stringify(options.body),
+	});
+	if (!response.ok) {
+		const body = await response.json().catch(() => null);
+		throw new ApiRequestError(
+			response.status,
+			body?.error?.code ?? "editor_error",
+			body?.error?.message ?? `Host request failed (${response.status})`,
+		);
+	}
+	if (response.status === 204) return undefined as T;
+	return response.json() as Promise<T>;
 }
 export function useEditorSession() {
- return useQuery({ queryKey: ["editor-session", globalThis.location?.origin], queryFn: ({ signal }) => editorApi<EditorSession>("/session", { signal }), retry: false, refetchInterval: 30_000 });
+	return useQuery({
+		queryKey: ["editor-session", globalThis.location?.origin],
+		queryFn: ({ signal }) => editorApi<EditorSession>("/session", { signal }),
+		retry: false,
+		refetchInterval: 30_000,
+	});
 }
 export function useEditorProjects(session: EditorSession) {
- return useQuery({ queryKey: [...editorKey(session), "projects"], queryFn: ({ signal }) => editorApi<{ projects: EditorProject[] }>("/projects", { signal }), enabled: !!session.user });
+	return useQuery({
+		queryKey: [...editorKey(session), "projects"],
+		queryFn: ({ signal }) => editorApi<{ projects: EditorProject[] }>("/projects", { signal }),
+		enabled: !!session.user,
+	});
 }
 export function useEditorSequence(session: EditorSession, id: string) {
- return useQuery({ queryKey: [...editorKey(session), "sequence", id], queryFn: ({ signal }) => editorApi<EditorSequence>(editorPath("sequences", id), { signal }), enabled: !!session.user && !!id, refetchInterval: 3_000, retry: false });
+	const client = useQueryClient();
+	return useQuery({
+		queryKey: [...editorKey(session), "sequence", id],
+		queryFn: async ({ signal }) => {
+			try {
+				return await editorApi<EditorSequence>(editorPath("sequences", id), { signal });
+			} catch (error) {
+				if (error instanceof ApiRequestError && error.status === 401) {
+					client.removeQueries({ queryKey: editorKey(session) });
+					void client.invalidateQueries({ queryKey: ["editor-session"] });
+				}
+				throw error;
+			}
+		},
+		enabled: !!session.user && !!id,
+		refetchInterval: 3_000,
+		retry: false,
+	});
 }
 export function useEditorCommand<T = unknown>(session: EditorSession) {
- const client = useQueryClient();
- return useMutation({
-  mutationFn: ({ path, body }: { path: string; body: unknown }) => editorApi<T>(path, { session, body }),
-  onSuccess: () => { void client.invalidateQueries({ queryKey: editorKey(session) }); void client.invalidateQueries({ queryKey: ["editor-session"] }); },
-  onError: (error) => { if (error instanceof ApiRequestError && (error.status === 401 || error.status === 403)) { client.removeQueries({ queryKey: editorKey(session) }); void client.invalidateQueries({ queryKey: ["editor-session"] }); } },
- });
+	const client = useQueryClient();
+	return useMutation({
+		mutationFn: ({ path, body }: { path: string; body: unknown }) => editorApi<T>(path, { session, body }),
+		onSuccess: () => {
+			void client.invalidateQueries({ queryKey: editorKey(session) });
+			void client.invalidateQueries({ queryKey: ["editor-session"] });
+		},
+		onError: (error) => {
+			if (error instanceof ApiRequestError && (error.status === 401 || error.status === 403)) {
+				client.removeQueries({ queryKey: editorKey(session) });
+				void client.invalidateQueries({ queryKey: ["editor-session"] });
+			}
+		},
+	});
 }
 
-export function parseEditorRange(start: string, end: string, durationFrames: number): EditorRange | undefined {
- if (!start && !end) return undefined;
- const startFrame = Number(start), endFrame = Number(end);
- if (!start || !end || !Number.isSafeInteger(startFrame) || !Number.isSafeInteger(endFrame) || startFrame < 0 || endFrame <= startFrame || endFrame > durationFrames) throw new Error("Choose a valid frame range: start is inclusive, end is exclusive.");
- return { startFrame, endFrame };
+export function parseEditorRange(
+	start: string,
+	end: string,
+	durationFrames: number,
+): EditorRange | undefined {
+	if (!start && !end) return undefined;
+	const startFrame = Number(start),
+		endFrame = Number(end);
+	if (
+		!start ||
+		!end ||
+		!Number.isSafeInteger(startFrame) ||
+		!Number.isSafeInteger(endFrame) ||
+		startFrame < 0 ||
+		endFrame <= startFrame ||
+		endFrame > durationFrames
+	)
+		throw new Error("Choose a valid frame range: start is inclusive, end is exclusive.");
+	return { startFrame, endFrame };
 }
-export function canCreateEditorExport(preflight: EditorPreflight, fullOriginalConsent: boolean, acceptedWarnings: string[]) {
- return preflight.blockers.length === 0 && (preflight.format !== "portable" || fullOriginalConsent) && preflight.warnings.every(warning => !warning.requiresAcceptance || acceptedWarnings.includes(warning.id));
+export function canCreateEditorExport(
+	preflight: EditorPreflight,
+	fullOriginalConsent: boolean,
+	acceptedWarnings: string[],
+) {
+	return (
+		preflight.blockers.length === 0 &&
+		(preflight.format !== "portable" || fullOriginalConsent) &&
+		preflight.warnings.every(
+			(warning) => !warning.requiresAcceptance || acceptedWarnings.includes(warning.id),
+		)
+	);
 }
