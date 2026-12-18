@@ -205,9 +205,12 @@ The client uses the existing root HTML, React entry, public assets, styles and
 routes, emits `dist/editor-client`, and uses same-origin API requests rather than
 inheriting a cloud `VITE_API_ORIGIN` from local environment files. The host build
 emits `dist/host/main.mjs`, bundles JS dependencies, preserves Node builtins and
-rejects Cloudflare runtime imports. Any migration data loaded from disk must be
-copied by the host's build integration into `dist/host`; this bundler does not
-invent migration paths or copy unrelated cloud migrations.
+rejects Cloudflare runtime imports. The host build copies `apps/host/migrations` into `dist/host/migrations`
+and refuses a missing/empty SQL migration tree. Override its source with
+`KINEMA_MIGRATIONS_SOURCE` when integrating the database agent's migration path.
+The runtime must resolve `./migrations` relative to `import.meta.url` in the built
+entry, not the working directory. Do not point this setting at the root SQLite
+`migrations` directory; only the PostgreSQL migration tree belongs here.
 
 Tool staging requires complete `postgres/` and `ffmpeg/` subdirectories, checks
 executable permissions, platform/architecture headers, PostgreSQL bootstrap data,

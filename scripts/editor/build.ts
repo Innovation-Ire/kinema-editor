@@ -1,4 +1,4 @@
-import { access } from "node:fs/promises";
+import { access, cp, readdir } from "node:fs/promises";
 import { builtinModules } from "node:module";
 import { resolve } from "node:path";
 import { build } from "vite";
@@ -13,6 +13,12 @@ if (mode !== "host") {
 if (mode !== "client") {
 	const entry = resolve(repositoryRoot, "apps/host/src/main.ts");
 	await access(entry);
+	const migrations = resolve(repositoryRoot, process.env.KINEMA_MIGRATIONS_SOURCE || "apps/host/migrations");
+	const migrationFiles = await readdir(migrations, { recursive: true });
+	if (!migrationFiles.some((path) => path.endsWith(".sql")))
+		throw new Error(
+			`No PostgreSQL SQL migrations found in ${migrations}; refusing an incomplete host bundle.`,
+		);
 	await build({
 		configFile: false,
 		root: repositoryRoot,
@@ -41,4 +47,5 @@ if (mode !== "client") {
 			},
 		},
 	});
+	await cp(migrations, resolve(repositoryRoot, "dist/host/migrations"), { recursive: true });
 }
