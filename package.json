@@ -37,7 +37,9 @@
 		"editor:typecheck": "tsc -p apps/host/tsconfig.json",
 		"editor:test": "node scripts/editor/test.ts",
 		"editor:postgres-runtime": "node scripts/editor/postgres-runtime.ts",
-		"editor:test:postgres-runtime": "node --test scripts/editor/postgres-runtime.test.ts"
+		"editor:test:postgres-runtime": "node --test scripts/editor/postgres-runtime.test.ts",
+		"editor:ffmpeg-runtime": "node scripts/editor/ffmpeg-runtime.ts",
+		"editor:test:ffmpeg-runtime": "node --test scripts/editor/ffmpeg-runtime.test.ts"
 	},
 	"dependencies": {
 		"@base-ui/react": "^1.9.0",

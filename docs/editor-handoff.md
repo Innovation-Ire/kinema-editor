@@ -70,3 +70,13 @@ Execution-gate review follow-up: `--execute` additionally requires the local pin
 Electron XML plist via `--electron-info`; only planning retains the configured
 fallback. Eight fixture tests pass, including rejection before work/native actions.
 Native execution remains unverified and approval-gated.
+
+## Offline FFmpeg follow-up
+
+After `82fb10d`, the FFmpeg runtime module provides local input integrity checks
+and a pure command plan for the documented 5.1.9/x264 candidate chain. It has no
+native executor and does not change staging gates. See the supply document for
+its required tool/evidence manifest and the acceptance ledger for focused checks.
+Supplied tool hashes are inventory, not authorization or upstream authenticity.
+Exact GPG/keyring/pkg-config/toolchain approval, real signature/upstream matching,
+native builds and GPL redistribution/corresponding-source closure remain pending.

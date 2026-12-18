@@ -159,3 +159,63 @@ Linux. The official archive was not acquired/extracted; no configure, make,
 install_name_tool, codesign or PostgreSQL Mac smoke command was executed.
 The output is only the PostgreSQL subtree. FFmpeg supply and complete desktop
 staging/packaging remain separate requirements.
+
+## Offline FFmpeg input verification and command construction
+
+`scripts/editor/ffmpeg-runtime.ts` now constructs the FFmpeg 5.1.9 / x264 r3095
+Mac build plan from an explicit local manifest. It has **no executor**: `--execute`
+is rejected. Default planning reads only the manifest/configuration; optional
+`--verify-inputs` additionally hashes regular local files without running them.
+No archive extraction, signature tool, configure script, compiler or binary runs.
+
+```sh
+pnpm editor:ffmpeg-runtime --manifest /approved/ffmpeg-inputs.json \
+  --work /tmp/kinema-ffmpeg-build --arch arm64 --deployment-target 12.0
+# Read-only local integrity checks, after supplying all inputs:
+pnpm editor:ffmpeg-runtime --manifest /approved/ffmpeg-inputs.json \
+  --work /tmp/kinema-ffmpeg-build --arch arm64 --deployment-target 12.0 --verify-inputs
+pnpm editor:test:ffmpeg-runtime
+```
+
+The manifest requires:
+
+- `archives.ffmpeg` and `archives.x264`: local archive paths checked against the
+  candidate hashes above, not a newly invented digest.
+- `tools`: entries for `shell`, `clang`, `make`, `ar`, `ranlib`, `pkgConfig`,
+  `gpgv`, `tar`, `mv`, `otool`, `codesign`.
+- `evidence`: entries for `ffmpegSignature`, `ffmpegKeyring`, `debianDescriptor`,
+  `debianKeyring`, `x264UpstreamMatch`, `sdkIdentity`.
+- Every tool/evidence entry has `path`, `sha256`, `identity`, `provenance`.
+  Paths are absolute, shell-safe and whitespace-free; SHA-256 values are lowercase
+  hexadecimal. These supplied hashes identify bytes, **not approved trust pins**.
+- `sdk` (local SDK directory), `runnerIdentity`, and `sourceDateEpoch` (numeric
+  string). The SDK identity document is inventoried; its contents do not verify
+  the SDK tree. Full runner/tool/SDK dependency closure remains external evidence.
+
+The plan constructs isolated signature-check commands, source listing/extraction
+commands requiring member validation, static PIC x264 without CLI/OpenCL/assembly,
+FFmpeg with GPL/libx264 and without autodetection/shared libraries/assembly/docs,
+and pkg-config lookup restricted to the staged x264 directory. It records an
+explicit replacement environment, moves the install prefix to a path with spaces,
+and constructs dependency/deployment audits, ad-hoc signing and h264/AAC
+encode/probe/decode commands. Static libraries are linked into the executables;
+non-system dylibs/rpaths are rejected, not silently copied or rewritten.
+
+Pure helpers validate archive listings, signature-status shape/signer,
+Debian descriptor archive binding, and thin Mach-O/system-only dependency output.
+They validate supplied data, **not its authenticity or actual native results**.
+FFmpeg's [official download instructions](https://ffmpeg.org/download.html) bind
+its detached signature to the compressed `.tar.xz` archive, with the fingerprint
+above. Both archive signatures, the Debian signer/keyring and upstream x264
+commit match still require independent verification using approved tooling.
+No GPG/keyring or pkg-config binary/version is silently selected or fetched:
+those exact local versions, hashes, origin and transitive dependencies must be
+supplied and approved before any native executor can safely consume this plan.
+
+This is reproducible command construction, not a turnkey approved native build
+or a claim of bit-for-bit reproducibility. Fresh directories, valid native
+Electron compatibility evidence, unavailable build prefixes during relocation
+proof, actual codec/application tests on both Mac architectures, final signed
+hashes, GPL notices/corresponding sources and redistribution approval remain
+release gates. The existing staging/package entrypoint is unchanged and still
+requires complete, approved runtime trees.

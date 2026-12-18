@@ -519,3 +519,29 @@ wrong Electron version, and an incompatible Electron minimum through `--execute`
 Valid pinned evidence advances only to the deliberately unset approval gate;
 every case leaves the work directory absent. The same eight fixture tests,
 scoped strict TypeScript and Biome pass; no native command is authorized or run.
+
+## Offline FFmpeg supply-plan milestone
+
+After `82fb10d`, `scripts/editor/ffmpeg-runtime.ts` adds local candidate-archive
+hash checks, explicit tool/evidence identity manifests, pure signature/descriptor
+and Mach-O audit helpers, and dependency-minimal x264/FFmpeg build, relocation,
+audit, signing and codec-smoke command construction. The CLI has no executor;
+its optional verification reads/hashes files only. Package scripts expose the
+plan and fixtures. No application runtime or staging/package gate changes.
+
+Fixture coverage exercises malformed/missing identities, tampered bytes,
+archive traversal/links, unsafe external dylibs/rpaths, signature-status
+validation, descriptor binding, constrained build commands and CLI execution
+rejection. All 17 combined FFmpeg/PostgreSQL Node fixtures pass (nine FFmpeg,
+eight PostgreSQL); scoped strict TypeScript, Biome and diff checks pass. Logs:
+`.hoplite/artifacts/ffmpeg-offline-fixtures.log` and
+`.hoplite/artifacts/ffmpeg-offline-typecheck.log`. Native/build/signature execution
+is not claimed.
+The full runtime suite at `394e836` is not attributed to these packaging helpers.
+
+Exact external gates remain: approve supplied GPG/keyring/pkg-config/toolchain
+versions/hashes and transitive closure; independently verify FFmpeg signature,
+Debian descriptor signer and x264 upstream commit; approve source/native/signing
+execution and GPL corresponding-source/redistribution plan. No upstream sources
+or native tools were downloaded or executed. These source changes do not finish
+Mac packaging, live providers, browser or Resolve acceptance.
