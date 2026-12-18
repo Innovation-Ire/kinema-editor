@@ -253,6 +253,7 @@ test("native software render: mixed-rate A–B–gap–A with independent audio 
 				program: 'return [["rect", t*300,0,500,500,"#ff0000"]]',
 			},
 		];
+		const stages: string[] = [];
 		const animation = await renderer.render(
 			{},
 			{
@@ -260,7 +261,13 @@ test("native software render: mixed-rate A–B–gap–A with independent audio 
 				revisionId: "animation",
 				document: { ...document, graphics },
 			},
+			{
+				async onStage(stage) {
+					stages.push(stage);
+				},
+			},
 		);
+		assert.ok(stages.includes("Animating frame 1 of 6"));
 		assert.deepEqual((await readdir(dirname(animation.path))).sort(), ["artifact.json", "cut.mp4"]);
 		const motionStats = await run("ffmpeg", [
 			"-v",
@@ -308,8 +315,8 @@ test("native software render: mixed-rate A–B–gap–A with independent audio 
 				},
 				{
 					signal: cancelled.signal,
-					async onStage(_, tool) {
-						if (tool === "graphics.render") cancelled.abort();
+					async onStage(stage) {
+						if (stage.startsWith("Animating frame")) cancelled.abort();
 					},
 				},
 			),

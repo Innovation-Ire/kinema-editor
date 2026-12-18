@@ -1,5 +1,6 @@
 import { copyFile, link, mkdir } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { GraphicsSchema, type SequenceDocument as Timeline } from "../../../../shared/editor/schema.ts";
 import { rateValue, type SequenceDocument } from "./compiler.ts";
@@ -56,27 +57,52 @@ export async function previewGraphics(
 		overlays.push({ input: await graphicSvg(layer, width, height, frame, rateValue(document.frameRate)) });
 	return sharp(image).resize(width, height, { fit: "contain" }).composite(overlays).jpeg().toBuffer();
 }
-export async function renderGraphics(document: SequenceDocument, directory: string, signal?: AbortSignal) {
+export async function renderGraphics(
+	document: SequenceDocument,
+	directory: string,
+	signal?: AbortSignal,
+	onStage?: (stage: string, tool: string) => Promise<void>,
+) {
 	const { width, height } = document;
 	const fps = rateValue(document.frameRate);
 	const target = join(directory, "graphics");
 	await mkdir(target, { mode: 0o700 });
 	const sharp: typeof import("sharp").default = createRequire(import.meta.url)("sharp");
-	for (const [index, layer] of GraphicsSchema.parse(document.graphics).entries()) {
+	const layers = GraphicsSchema.parse(document.graphics);
+	const total = layers.reduce((sum, g) => sum + (g.program ? g.endFrame - g.startFrame : 0), 0);
+	const parallelism = width * height <= 1920 * 1080 ? Math.min(3, availableParallelism()) : 1;
+	let completed = 0,
+		reported = 0;
+	for (const [index, layer] of layers.entries()) {
 		let previous: { svg: Buffer; path: string } | undefined;
 		const frames = layer.program ? layer.endFrame - layer.startFrame : 1;
-		for (let offset = 0; offset < frames; offset++) {
+		for (let offset = 0; offset < frames; offset += parallelism) {
 			signal?.throwIfAborted();
-			const svg = await graphicSvg(layer, width, height, layer.startFrame + offset, fps);
-			signal?.throwIfAborted();
-			const path = join(target, `${index}-${offset}.png`);
-			if (previous && svg.equals(previous.svg)) {
-				const source = previous.path;
-				await link(source, path).catch(() => copyFile(source, path));
-				continue;
+			if (layer.program && (completed === 0 || Date.now() - reported >= 5000)) {
+				await onStage?.(`Animating frame ${completed + 1} of ${total}`, "graphics.render");
+				reported = Date.now();
 			}
-			await sharp(svg).ensureAlpha().png().toFile(path);
-			previous = { svg, path };
+			const batch = Array.from({ length: Math.min(parallelism, frames - offset) }, (_, i) => offset + i);
+			const rendered = await Promise.allSettled(
+				batch.map(async (frame) => {
+					signal?.throwIfAborted();
+					const svg = await graphicSvg(layer, width, height, layer.startFrame + frame, fps);
+					signal?.throwIfAborted();
+					const path = join(target, `${index}-${frame}.png`);
+					if (previous && svg.equals(previous.svg)) {
+						const source = previous.path;
+						await link(source, path).catch(() => copyFile(source, path));
+					} else {
+						await sharp(svg).ensureAlpha().png().toFile(path);
+					}
+					return { svg, path };
+				}),
+			);
+			for (const result of rendered) {
+				if (result.status === "rejected") throw result.reason;
+				previous = result.value;
+			}
+			if (layer.program) completed += batch.length;
 		}
 	}
 	signal?.throwIfAborted();

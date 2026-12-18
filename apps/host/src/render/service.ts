@@ -141,7 +141,7 @@ export class RenderService<Context> {
 				const plan = compileRender(input.document, media, output);
 				if (input.document.graphics?.length) {
 					await options.onStage?.("Compositing graphics", "graphics.render");
-					await renderGraphics(input.document, temporary, options.signal);
+					await renderGraphics(input.document, temporary, options.signal, options.onStage);
 				}
 				await options.onStage?.("Rendering video", "ffmpeg");
 				await this.options.media.options.run("ffmpeg", plan.args, {
