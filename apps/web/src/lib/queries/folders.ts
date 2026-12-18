@@ -157,6 +157,10 @@ function levelKeys(parentIds: Array<string | null>) {
 }
 
 function invalidateFolders(queryClient: QueryClient) {
+	void queryClient.invalidateQueries({
+		queryKey: ["editor"],
+		predicate: ({ queryKey }) => queryKey.at(-1) === "projects",
+	});
 	void queryClient.invalidateQueries({ queryKey: ["folders"] });
 	void queryClient.invalidateQueries({ queryKey: ["folder-counts"] });
 	void queryClient.invalidateQueries({ queryKey: ["folder"] });

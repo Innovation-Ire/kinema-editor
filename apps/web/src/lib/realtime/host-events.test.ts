@@ -1,4 +1,4 @@
-import { QueryClient } from "@tanstack/react-query";
+import { focusManager, QueryClient } from "@tanstack/react-query";
 import { afterEach, expect, test, vi } from "vitest";
 import { connectHostEvents } from "./host-events.ts";
 
@@ -13,7 +13,28 @@ class Events {
 	}
 }
 afterEach(() => {
+	focusManager.setFocused(undefined);
 	vi.unstubAllGlobals();
+});
+test("hidden tabs release the host connection and refresh when visible again", () => {
+	vi.stubGlobal("EventSource", Events);
+	const client = new QueryClient();
+	const invalidate = vi.spyOn(client, "invalidateQueries");
+	const connection = connectHostEvents(client, vi.fn());
+	const first = Events.current;
+	focusManager.setFocused(false);
+	expect(first.close).toHaveBeenCalledOnce();
+	first.onopen?.();
+	expect(invalidate).not.toHaveBeenCalled();
+	focusManager.setFocused(true);
+	const next = Events.current;
+	expect(next).not.toBe(first);
+	next.onopen?.();
+	expect(invalidate).toHaveBeenCalledWith({ type: "active" });
+	connection.close();
+	focusManager.setFocused(false);
+	focusManager.setFocused(true);
+	expect(Events.current).toBe(next);
 });
 test("durable SSE invalidates review data but never publishes presence or playheads", () => {
 	vi.stubGlobal("EventSource", Events);
@@ -63,10 +84,11 @@ test("revoked device stream clears cached data and returns to host login", async
 	const client = new QueryClient();
 	const clear = vi.spyOn(client, "clear");
 	const status = vi.fn();
-	connectHostEvents(client, status);
+	const connection = connectHostEvents(client, status);
 	Events.current.onerror?.();
 	await vi.waitFor(() => expect(clear).toHaveBeenCalled());
 	expect(Events.current.close).toHaveBeenCalled();
 	expect(status).toHaveBeenLastCalledWith("idle");
 	expect(assign).toHaveBeenCalledWith("/editor?next=%2Ft%2Fteam");
+	connection.close();
 });

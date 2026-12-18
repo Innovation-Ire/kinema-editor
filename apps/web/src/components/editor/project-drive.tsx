@@ -22,11 +22,22 @@ import { formatBytes } from "#/lib/upload/format.ts";
 import { cn } from "#/lib/utils.ts";
 import { EditorCheck, EditorError, EditorField, EditorSelect, editorBytes } from "./editor-controls.tsx";
 
-export function DriveDialog({ projectId, linked }: { projectId?: string; linked?: boolean }) {
+export function DriveDialog({
+	projectId,
+	linked,
+	compact,
+}: {
+	projectId?: string;
+	linked?: boolean;
+	compact?: boolean;
+}) {
+	const label = linked ? "Manage Drive" : "Connect Google Drive";
 	return (
 		<Dialog>
-			<DialogTrigger render={<Button size="sm" variant="secondary" />}>
-				{linked ? "Manage Drive" : "Connect Google Drive"}
+			<DialogTrigger
+				render={<Button size={compact ? "icon" : "sm"} variant="secondary" aria-label={label} />}
+			>
+				{compact ? <CloudIcon /> : label}
 			</DialogTrigger>
 			<SheetDialogContent className="rounded-xl shadow-none">
 				<SheetDialogHeader title="Google Drive" />

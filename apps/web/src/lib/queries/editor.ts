@@ -4,6 +4,16 @@ import type { Annotation } from "#shared/annotations.ts";
 import type { Comment } from "#shared/contract.ts";
 import { Sha256 } from "../../../../worker/storage/sha256.ts";
 
+export type EditorSearch = { project?: string; sequence?: string; revision?: string; comment?: string };
+export function editorSearch(search: Record<string, unknown>): EditorSearch {
+	const result: EditorSearch = {};
+	for (const key of ["project", "sequence", "revision", "comment"] as const) {
+		const value = search[key];
+		if (typeof value === "string" && value.length > 0 && value.length <= 256) result[key] = value;
+	}
+	return result;
+}
+
 // Same-origin DTO boundary: host credentials and filesystem paths never enter these responses.
 export type EditorSession = {
 	hostId: string;

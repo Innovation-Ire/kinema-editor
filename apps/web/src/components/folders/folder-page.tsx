@@ -38,6 +38,7 @@ import {
 	ArrowRightIcon,
 	CheckCircleIcon,
 	DownloadIcon,
+	FilmStripIcon,
 	FolderIcon,
 	LinkIcon,
 	PencilSimpleIcon,
@@ -782,14 +783,34 @@ function ProjectView({
 				actions={
 					canEdit ? (
 						<>
-							{isStandalone() && <DriveDialog projectId={project.id} linked={drive.data?.linked} />}
+							{isStandalone() && (
+								<>
+									<DriveDialog compact={isPhone} projectId={project.id} linked={drive.data?.linked} />
+									<Button
+										size="sm"
+										variant="primary"
+										render={
+											<Link to="/t/$teamSlug/editor" params={{ teamSlug }} search={{ project: project.id }} />
+										}
+									>
+										{isPhone ? (
+											"Edit"
+										) : (
+											<>
+												<FilmStripIcon />
+												Start edit
+											</>
+										)}
+									</Button>
+								</>
+							)}
 							<KeyTooltip label="Upload" shortcut={formatShortcut("U")} side="bottom">
 								{isPhone ? (
 									<Button variant="ghost" size="icon-lg" aria-label="Upload" onClick={upload}>
 										<UploadIcon />
 									</Button>
 								) : (
-									<Button variant="primary" size="sm" onClick={upload}>
+									<Button variant={isStandalone() ? "secondary" : "primary"} size="sm" onClick={upload}>
 										<UploadIcon />
 										Upload
 									</Button>

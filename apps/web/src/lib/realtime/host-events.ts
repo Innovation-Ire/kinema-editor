@@ -1,4 +1,4 @@
-import type { QueryClient } from "@tanstack/react-query";
+import { focusManager, type QueryClient } from "@tanstack/react-query";
 import { type KinemaEvent, kinemaEventSchema } from "#shared/api.ts";
 import { QUERY_KEYS } from "#shared/contract.ts";
 import { goToHostLogin, hostSession } from "../standalone.ts";
@@ -34,12 +34,32 @@ export function invalidateHostEvent(client: QueryClient, event: KinemaEvent) {
 	if (type.startsWith("notification.")) invalidate(["notifications"]);
 }
 
-/** EventSource owns reconnect/Last-Event-ID. There is deliberately no presence or playhead sender. */
 export function connectHostEvents(
 	client: QueryClient,
 	onStatus: (status: RealtimeStatus) => void,
 	videoId?: string,
 ) {
+	let stream: ReturnType<typeof openHostStream> | undefined;
+	const update = (visible: boolean) => {
+		if (visible) {
+			stream ??= openHostStream(client, onStatus, videoId);
+			return;
+		}
+		stream?.close();
+		stream = undefined;
+		onStatus("idle");
+	};
+	const unsubscribe = focusManager.subscribe(update);
+	update(focusManager.isFocused());
+	return {
+		close() {
+			unsubscribe();
+			stream?.close();
+		},
+	};
+}
+
+function openHostStream(client: QueryClient, onStatus: (status: RealtimeStatus) => void, videoId?: string) {
 	const source = new EventSource(
 		`/api/events/stream${videoId ? `?video=${encodeURIComponent(videoId)}` : ""}`,
 	);

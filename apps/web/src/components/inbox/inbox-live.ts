@@ -15,6 +15,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { NOTIFICATIONS_KEY } from "#/lib/queries/notifications.ts";
+import { isStandalone } from "#/lib/standalone.ts";
 import type { Notification } from "#shared/operations/social.ts";
 
 const STREAM = "/api/events/stream?types=notification.created";
@@ -61,6 +62,7 @@ export function useInboxLive(enabled: boolean) {
 
 	useEffect(() => {
 		if (!enabled || typeof EventSource === "undefined") return;
+		if (isStandalone() && !inDesktopApp()) return;
 		const refresh = () => void queryClient.invalidateQueries({ queryKey: NOTIFICATIONS_KEY });
 		let poll: number | undefined;
 		const source = new EventSource(STREAM);

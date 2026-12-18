@@ -12,6 +12,7 @@ import { Field, FieldDescription, FieldGroup, FieldLabel } from "#/components/ui
 import { Input } from "#/components/ui/input.tsx";
 import { toastApiError } from "#/lib/api-errors.ts";
 import { useChangePassword, useSignOutEverywhere } from "#/lib/queries/auth.ts";
+import { type EditorSession, editorPath, useEditorCommand, useEditorSession } from "#/lib/queries/editor.ts";
 import { useWhoAmI } from "#/lib/queries/whoami.ts";
 import { isStandalone } from "#/lib/standalone.ts";
 import { isDarkPalette, useTheme } from "#/lib/theme.tsx";
@@ -25,6 +26,7 @@ import { setUploadDefaults, type UploadEncode, useUploadDefaults } from "./uploa
    starts from. */
 export function GeneralPage({ teamSlug }: { teamSlug: string }) {
 	const whoami = useWhoAmI().data;
+	const session = useEditorSession(isStandalone());
 	const me = whoami?.user;
 	const { theme, setTheme } = useTheme();
 	const uploads = useUploadDefaults();
@@ -52,6 +54,7 @@ export function GeneralPage({ teamSlug }: { teamSlug: string }) {
 					)}
 				</CardList>
 			</Section>
+			{isStandalone() && session.data?.user && <Devices session={session.data} />}
 			<Section title="Appearance">
 				<CardList>
 					<CardRow label="Theme">
@@ -97,6 +100,37 @@ export function GeneralPage({ teamSlug }: { teamSlug: string }) {
 				</CardList>
 			</Section>
 		</SettingsPage>
+	);
+}
+
+function Devices({ session }: { session: EditorSession }) {
+	const command = useEditorCommand(session);
+	return (
+		<Section title="Signed-in devices">
+			<CardList>
+				{session.devices.map((device) => (
+					<CardRow key={device.id} label={device.name} hint={new Date(device.lastSeenAt).toLocaleString()}>
+						{device.current ? (
+							<KitTag>This device</KitTag>
+						) : session.user?.role === "owner" ? (
+							<Button
+								size="sm"
+								variant="secondary"
+								disabled={command.isPending}
+								onClick={() =>
+									command.mutate(
+										{ path: `${editorPath("devices", device.id)}/revoke`, body: {} },
+										{ onError: (error) => toastApiError("Couldn’t revoke device", error) },
+									)
+								}
+							>
+								Revoke device
+							</Button>
+						) : null}
+					</CardRow>
+				))}
+			</CardList>
+		</Section>
 	);
 }
 

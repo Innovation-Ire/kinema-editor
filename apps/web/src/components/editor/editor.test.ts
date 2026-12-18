@@ -14,6 +14,7 @@ import {
 	editorFileChecksum,
 	editorKey,
 	editorPath,
+	editorSearch,
 	editorSessionKey,
 	editorSourceRanges,
 	editorUploadChunk,
@@ -22,6 +23,11 @@ import {
 } from "../../lib/queries/editor.ts";
 
 describe("editor request boundaries", () => {
+	it("retains editor deep links and only accepts bounded navigation fields", () => {
+		const link = { project: "folder", sequence: "sequence", revision: "revision", comment: "comment" };
+		expect(editorSearch({ ...link, next: "/other" })).toEqual(link);
+		expect(editorSearch({ project: "", sequence: [], revision: "r".repeat(257), comment: 1 })).toEqual({});
+	});
 	it("extracts a Drive folder ID without forwarding sharing parameters or accepting other sites", () => {
 		expect(driveFolderId(" id-_123 ")).toBe("id-_123");
 		expect(driveFolderId("https://drive.google.com/drive/folders/abc?usp=sharing")).toBe("abc");
