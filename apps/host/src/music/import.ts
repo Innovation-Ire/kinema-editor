@@ -1,6 +1,6 @@
 import { mkdtemp, open, rm } from "node:fs/promises";
 import { join } from "node:path";
-import type { MediaRecord } from "../media/contracts.ts";
+import type { MediaRecord, MediaRepository } from "../media/contracts.ts";
 import { privateDirectory, writeAll } from "../media/files.ts";
 import { MediaService } from "../media/service.ts";
 import {
@@ -22,7 +22,6 @@ export type MusicImportOptions<Context> = {
 	catalog: OpenverseMusic;
 	media: MediaService<Context>;
 	directory: string;
-	saveProvenance(record: MediaRecord, provenance: MusicProvenance): Promise<void>;
 	request?: AudioRequest;
 	now?: () => number;
 };
@@ -42,7 +41,19 @@ export class MusicImporter<Context> {
 		this.request = options.request ?? requestPublicAudio;
 		this.now = options.now ?? Date.now;
 	}
-	async import(context: Context, projectId: string, id: string, signal?: AbortSignal) {
+	async import(
+		context: Context,
+		projectId: string,
+		id: string,
+		signal?: AbortSignal,
+		authorize?: () => Promise<void>,
+	) {
+		const check = async () => {
+			signal?.throwIfAborted();
+			await authorize?.();
+			signal?.throwIfAborted();
+		};
+		await check();
 		await this.options.media.options.authorize(context, projectId, "import");
 		if (this.cooldownUntil > this.now())
 			throw new MusicError(
@@ -57,6 +68,7 @@ export class MusicImporter<Context> {
 		const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
 		let temporary: string | undefined;
 		try {
+			await check();
 			const track = await this.options.catalog.detail(id, combined);
 			const provenance: MusicProvenance = {
 				...track,
@@ -76,6 +88,7 @@ export class MusicImporter<Context> {
 						429,
 						Math.ceil((this.cooldownUntil - this.now()) / 1000),
 					);
+				await check();
 				publicUrl(url);
 				const response = await this.request(url, combined);
 				try {
@@ -121,6 +134,7 @@ export class MusicImporter<Context> {
 					let size = 0;
 					try {
 						for await (const bytes of response.body) {
+							await check();
 							combined.throwIfAborted();
 							if (size + bytes.byteLength > this.media.maxFileBytes)
 								throw new MusicError("music_size_limit", "Music file exceeds the 100 MiB limit.", 413);
@@ -138,15 +152,36 @@ export class MusicImporter<Context> {
 				}
 				break;
 			}
-			const record = await this.media.importFile(
+			await check();
+			const publish = async () => {
+				combined.throwIfAborted();
+				await check();
+				await this.options.media.options.authorize(context, projectId, "import");
+				combined.throwIfAborted();
+			};
+			const repository: MediaRepository = Object.create(this.media.options.repository);
+			repository.put = async (record: MediaRecord) => {
+				await publish();
+				return this.media.options.repository.put(
+					{ ...record, musicProvenance: { [id]: provenance } },
+					publish,
+				);
+			};
+			const authorizedMedia = new MediaService({
+				...this.media.options,
+				repository,
+				authorize: async (ctx, project, action) => {
+					await check();
+					await this.options.media.options.authorize(ctx, project, action);
+				},
+			});
+			const record = await authorizedMedia.importFile(
 				context,
 				projectId,
 				path,
 				CONTENT_TYPES[track.filetype],
 				combined,
 			);
-			await this.options.media.options.authorize(context, projectId, "import");
-			await this.options.saveProvenance(record, provenance);
 			return { record, provenance };
 		} catch (error) {
 			if (combined.aborted)

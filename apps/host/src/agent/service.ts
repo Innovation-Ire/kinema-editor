@@ -12,10 +12,18 @@ import type { Row } from "../db/pool.ts";
 import { appendEvent, HostError, type HostRepository, type Lease } from "../db/repository.ts";
 import type { MediaRecord } from "../media/contracts.ts";
 import type { MediaService } from "../media/service.ts";
+import { type MusicService, sharedMusicService } from "../music/service.ts";
 import { previewGraphics } from "../render/graphics.ts";
 import { SceneError, sceneSvg } from "../render/scene.ts";
 import { firstCut } from "./first-cut.ts";
-import { type AgentOutcome, type AgentPorts, type AgentRequest, type Evidence, runAgent } from "./loop.ts";
+import {
+	type AgentOutcome,
+	type AgentPorts,
+	type AgentRequest,
+	type Evidence,
+	requestsMusic,
+	runAgent,
+} from "./loop.ts";
 
 const editBatch = z.array(EditOperationSchema).min(1).max(100);
 const editBatchSchema = z.toJSONSchema(
@@ -28,6 +36,7 @@ const editBatchSchema = z.toJSONSchema(
 
 export type AgentContext = { userId: string; lease?: Lease };
 export type AgentServiceOptions = {
+	music?: MusicService<AgentContext>;
 	repository: HostRepository;
 	media: MediaService<AgentContext>;
 	importer?: MediaService<AgentContext>;
@@ -62,6 +71,9 @@ export function createAgentService(options: AgentServiceOptions) {
 			};
 			const context: AgentContext = { userId: request.requesterId, lease };
 			const records = new Map<string, MediaRecord>();
+			const musicAssets = new Set<string>();
+			const music = () =>
+				options.music ?? sharedMusicService({ media: options.media, database: options.repository.pool });
 			const aliases = new Map<string, string>();
 			const usage = { remainingBytes: Number.MAX_SAFE_INTEGER };
 			const authorize = async (mutation: boolean) => {
@@ -229,6 +241,48 @@ export function createAgentService(options: AgentServiceOptions) {
 			if (point.success) request.preview = await getFrame(point.data.startFrame);
 			const ports: AgentPorts<EditOperation[]> = {
 				frame: getFrame,
+				musicSearch: async (_request, query, page) => {
+					if (!requestsMusic(request.brief))
+						throw new HostError("music_brief_required", "Explicit music sourcing brief required", 403);
+					await authorize(false);
+					await options.media.options.authorize(context, request.projectId, "read");
+					const result = await music().catalog.search(query, page, signal);
+					await authorize(false);
+					return result;
+				},
+				musicImport: async (_request, id) => {
+					if (request.action !== "edit" || !requestsMusic(request.brief))
+						throw new HostError("read_only", "Only an explicit music edit can import", 403);
+					await authorize(true);
+					await options.media.options.authorize(context, request.projectId, "import");
+					const { record, provenance } = await music().importer.import(
+						context,
+						request.projectId,
+						id,
+						signal,
+						() => authorize(true),
+					);
+					await authorize(true);
+					const verified = await options.media.resolve(
+						context,
+						request.projectId,
+						record.id,
+						record.fingerprint,
+					);
+					if (!verified.descriptor.hasAudio)
+						throw new HostError("invalid_music", "Imported music has no audio", 400);
+					records.set(verified.id, verified);
+					aliases.set(verified.id, verified.id);
+					musicAssets.add(verified.id);
+					return {
+						assetId: verified.id,
+						fingerprint: verified.fingerprint,
+						frameRate: verified.descriptor.frameRate,
+						durationFrames: verified.descriptor.durationFrames,
+						streams: verified.probe.streams.map(({ index, kind }) => ({ index, kind })),
+						provenance,
+					};
+				},
 				authorize: async (_request, operation) =>
 					authorize(operation === "import" || operation === "propose"),
 				recordUsage: (_request, tokens) =>
@@ -301,6 +355,24 @@ export function createAgentService(options: AgentServiceOptions) {
 							400,
 						);
 					const proposed = parsed.data;
+					for (const operation of proposed) {
+						if (operation.type !== "insert") continue;
+						for (const clip of operation.clips) {
+							if (!musicAssets.has(clip.mediaId)) continue;
+							const record = records.get(clip.mediaId);
+							if (
+								!document.tracks.some((track) => track.id === clip.trackId && track.kind === "audio") ||
+								!record?.probe.streams.some(
+									(stream) => stream.index === clip.streamIndex && stream.kind === "audio",
+								)
+							)
+								throw new HostError(
+									"invalid_batch",
+									"Selected music may only be placed as audio on an audio track",
+									400,
+								);
+						}
+					}
 					if (proposed.some((operation) => operation.type === "restore"))
 						throw new HostError("invalid_operation", "Use the owner's explicit restore control", 400);
 					const batch = proposed.map((operation) =>

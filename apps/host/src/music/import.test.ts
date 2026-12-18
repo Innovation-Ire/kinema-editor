@@ -23,14 +23,18 @@ function response(bytes = audioFixture, status = 200, headers: Record<string, st
 async function setup(
 	request: AudioRequest = async () => response(),
 	metadata: () => unknown = () => musicFixture,
+	persist?: MediaRepository["put"],
 ) {
 	const root = await mkdtemp(join(tmpdir(), "music-import-"));
 	const records: MediaRecord[] = [],
 		saved: MusicProvenance[] = [];
 	let catalogCalls = 0;
 	const repository = {
-		async put(record: MediaRecord) {
+		async put(record: MediaRecord, beforeCommit?: () => Promise<void>) {
+			await beforeCommit?.();
+			if (persist) return persist(record, beforeCommit);
 			records.push(record);
+			saved.push(record.musicProvenance?.[musicFixture.id] as MusicProvenance);
 			return record;
 		},
 	} as MediaRepository;
@@ -57,9 +61,6 @@ async function setup(
 		media,
 		directory,
 		request,
-		saveProvenance: async (_record, value) => {
-			saved.push(value);
-		},
 	});
 	return {
 		importer,
@@ -254,6 +255,96 @@ test("uncategorized music preview imports preserve quality and provider terms in
 		assert.equal(result.provenance.mediaQuality, "preview-hq");
 		assert.equal(env.saved[0]?.providerTermsUrl, "https://freesound.org/help/tos_web/");
 		assert.match(env.saved[0]?.qualityNotice ?? "", /not the original/);
+	} finally {
+		await env.cleanup();
+	}
+});
+
+test("durable import guard is checked before metadata/network and before promotion", async () => {
+	let downloads = 0;
+	let revoked = false;
+	const env = await setup(async () => {
+		downloads++;
+		revoked = true;
+		return response();
+	});
+	try {
+		await assert.rejects(
+			env.importer.import("owner", "project", musicFixture.id, undefined, async () => {
+				throw new Error("durable denied");
+			}),
+			/durable denied/,
+		);
+		assert.equal(env.catalogCalls(), 0);
+		assert.equal(downloads, 0);
+		await assert.rejects(
+			env.importer.import("owner", "project", musicFixture.id, undefined, async () => {
+				if (revoked) throw new Error("consent revoked");
+			}),
+			/consent revoked/,
+		);
+		assert.equal(downloads, 1);
+		assert.equal(env.records.length, 0);
+		assert.equal(env.saved.length, 0);
+		assert.deepEqual(await readdir(env.directory), []);
+	} finally {
+		await env.cleanup();
+	}
+});
+
+test("provenance persistence failure never publishes an original or removes preexisting dedup media", async () => {
+	let preexisting: MediaRecord | undefined;
+	for (const existing of [false, true]) {
+		let puts = 0;
+		const published: MediaRecord[] = preexisting && existing ? [preexisting] : [];
+		const before = structuredClone(published);
+		const env = await setup(
+			async () => response(),
+			() => musicFixture,
+			async (record) => {
+				puts++;
+				assert.equal(record.musicProvenance?.[musicFixture.id]?.licenseUrl, musicFixture.license_url);
+				preexisting = { ...record, musicProvenance: { previous: { license: "cc0" } } };
+				throw new Error("provenance database failure");
+			},
+		);
+		try {
+			await assert.rejects(
+				env.importer.import("owner", "project", musicFixture.id),
+				/provenance database failure/,
+			);
+			assert.equal(puts, 1);
+			assert.equal(env.records.length, 0);
+			assert.deepEqual(published, before);
+			assert.deepEqual(await readdir(env.directory), []);
+		} finally {
+			await env.cleanup();
+		}
+	}
+});
+
+test("late authorization denial at atomic publication leaves no selectable music", async () => {
+	let publishing = false;
+	const published: MediaRecord[] = [];
+	const env = await setup(
+		async () => response(),
+		() => musicFixture,
+		async (record, beforeCommit) => {
+			publishing = true;
+			await beforeCommit?.();
+			published.push(record);
+			return record;
+		},
+	);
+	try {
+		await assert.rejects(
+			env.importer.import("owner", "project", musicFixture.id, undefined, async () => {
+				if (publishing) throw new Error("late authorization revoked");
+			}),
+			/late authorization revoked/,
+		);
+		assert.equal(published.length, 0);
+		assert.equal(env.records.length, 0);
 	} finally {
 		await env.cleanup();
 	}

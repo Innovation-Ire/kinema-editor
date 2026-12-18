@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AgentModel, ModelInput } from "../connectors/model.ts";
+import { musicFixture } from "../music/fixtures.ts";
+import { MUSIC_NOTICE, MusicError, parseMusicTrack } from "../music/openverse.ts";
 import { SceneError } from "../render/scene.ts";
 import { type AgentPorts, type AgentRequest, type Evidence, runAgent } from "./loop.ts";
 
@@ -487,4 +489,127 @@ it("preserves frame evidence order while deduplicating repeated reads in a batch
 			: [],
 	);
 	expect(shown).toEqual([24, 12, 24]);
+});
+
+const musicBrief = { ...request, brief: "Find and add gentle CC0 music under the dialogue" };
+const musicSearch = { action: "music_search", query: "piano" };
+const musicImport = { action: "music_import", id: musicFixture.id };
+const musicSelection = {
+	assetId: "score",
+	fingerprint: "score-hash",
+	startFrame: 0,
+	endFrame: 48000,
+	reason: "Selected music candidate; preview quality, not auditioned",
+};
+function musicPorts(f: ReturnType<typeof fixture>) {
+	const calls: string[] = [];
+	f.ports.musicSearch = async (_request, query, page) => {
+		calls.push("search");
+		expect([query, page]).toEqual(["piano", 1]);
+		return { tracks: [parseMusicTrack(musicFixture)], page: 1, nextPage: null, notice: MUSIC_NOTICE };
+	};
+	f.ports.musicImport = async () => {
+		calls.push("import");
+		return {
+			assetId: "score",
+			fingerprint: "score-hash",
+			frameRate: { numerator: 48000, denominator: 1 },
+			durationFrames: 480000,
+			streams: [{ index: 0, kind: "audio" }],
+			provenance: {
+				...parseMusicTrack(musicFixture),
+				catalog: "openverse",
+				metadataCheckedAt: "2026-01-01T00:00:00Z",
+				notice: MUSIC_NOTICE,
+			},
+		};
+	};
+	return calls;
+}
+it("Ask music discovery reaches the model as untrusted metadata with terms and quality notices", async () => {
+	const f = fixture([musicSearch, { action: "reply", text: "Candidate metadata, not legal clearance" }]);
+	const calls = musicPorts(f);
+	await runAgent({ ...musicBrief, action: "ask" }, f.model, f.ports, signal());
+	expect(calls).toEqual(["search"]);
+	expect(JSON.stringify(f.inputs[1])).toContain("untrustedMusicResults");
+	expect(JSON.stringify(f.inputs[1])).toContain("mediaQuality");
+	expect(JSON.stringify(f.inputs[1])).toContain("not legal clearance");
+	expect(f.operations).not.toContain("import");
+});
+it("Ask refuses music import before either catalog or import network ports", async () => {
+	const f = fixture([musicImport]);
+	const calls = musicPorts(f);
+	await expect(runAgent({ ...musicBrief, action: "ask" }, f.model, f.ports, signal())).rejects.toThrow(
+		"Ask cannot import music",
+	);
+	expect(calls).toEqual([]);
+	expect(f.operations).not.toContain("import");
+});
+it("edit chooses a discovered UUID and returns verified music only through a proposal", async () => {
+	const f = fixture([musicSearch, musicImport, { ...propose, selections: [musicSelection] }]);
+	const calls = musicPorts(f);
+	f.ports.validateBatch = async () => ({ batch: { pictureOnly: false }, sources: [musicSelection] });
+	expect(await runAgent(musicBrief, f.model, f.ports, signal())).toMatchObject({
+		kind: "candidate",
+		selections: [musicSelection],
+	});
+	expect(calls).toEqual(["search", "import"]);
+	expect(JSON.stringify(f.inputs[2])).toContain("verifiedMusicImport");
+	expect(JSON.stringify(f.inputs[2])).toContain('timelineChanged\\":false');
+});
+it("music import requires discovery, explicit brief and unlocked choices", async () => {
+	for (const [brief, actions, expected] of [
+		[musicBrief, [musicImport], "returned by music_search"],
+		[request, [musicSearch], "explicit authenticated music brief"],
+		[
+			{ ...musicBrief, brief: "Keep the cut without music" },
+			[musicSearch],
+			"explicit authenticated music brief",
+		],
+		[{ ...musicBrief, lockedAssetIds: ["opaque"] }, [musicSearch, musicImport], "locked choices"],
+	] as const) {
+		const f = fixture([...actions]);
+		const calls = musicPorts(f);
+		await expect(runAgent(brief, f.model, f.ports, signal())).rejects.toThrow(expected);
+		expect(calls).not.toContain("import");
+	}
+});
+it("music proposals reject out-of-range selections and do not fabricate footage evidence", async () => {
+	const f = fixture([
+		musicSearch,
+		musicImport,
+		{ ...propose, selections: [{ ...musicSelection, endFrame: 480001 }] },
+	]);
+	musicPorts(f);
+	await expect(runAgent(musicBrief, f.model, f.ports, signal())).rejects.toThrow("verified version or range");
+});
+it("revocation and cancellation stop music import before the network port", async () => {
+	for (const cancel of [false, true]) {
+		const f = fixture([musicSearch, musicImport]);
+		const calls = musicPorts(f);
+		const controller = new AbortController();
+		const turn = f.model.turn;
+		f.model.turn = async (...args) => {
+			const result = await turn(...args);
+			if (f.inputs.length === 2) {
+				if (cancel) controller.abort();
+				else f.revoke();
+			}
+			return result;
+		};
+		await expect(runAgent(musicBrief, f.model, f.ports, controller.signal)).rejects.toThrow();
+		expect(calls).toEqual(["search"]);
+	}
+});
+it("unavailable music provider returns a bounded error to the model for clarification", async () => {
+	const f = fixture([
+		musicSearch,
+		{ action: "clarify", text: "Music provider is unavailable; cut unchanged." },
+	]);
+	musicPorts(f);
+	f.ports.musicSearch = async () => {
+		throw new MusicError("music_unavailable", "Provider unavailable", 502);
+	};
+	expect((await runAgent(musicBrief, f.model, f.ports, signal())).kind).toBe("clarification");
+	expect(JSON.stringify(f.inputs[1])).toContain("musicUnavailable");
 });

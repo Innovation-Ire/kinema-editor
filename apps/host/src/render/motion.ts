@@ -27,7 +27,8 @@ export function applyGraphicMotion(
 		return `<g opacity="${opacity}" transform="translate(${x} ${y})">${artwork}</g>`;
 	}
 	if (layer.motion === "drift" && duration > 1) {
-		const scale = 1 / (1 - 0.08 * progress);
+		// FFmpeg perspective uses a one-based input-frame counter.
+		const scale = 1 / (1 - (0.08 * (local + 1)) / (duration - 1));
 		return `<g transform="translate(${width / 2} ${height / 2}) scale(${scale}) translate(${-width / 2} ${-height / 2})">${artwork}</g>`;
 	}
 	if (layer.motion === "orbit" && duration > 1)

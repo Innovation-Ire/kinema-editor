@@ -7,6 +7,7 @@ import { HostError, type HostRepository } from "../db/repository.ts";
 import type { JobContext, RunnerOptions } from "../jobs/runner.ts";
 import { privateDirectory } from "../media/files.ts";
 import { MediaService } from "../media/service.ts";
+import { type MusicService, sharedMusicService } from "../music/service.ts";
 import type { CredentialStore } from "./credentials.ts";
 import { PlanModel } from "./model.ts";
 import { type GoogleClient, HostOAuth, signInWithSystemBrowser } from "./oauth.ts";
@@ -15,6 +16,7 @@ import { type ConnectionOptions, ConnectionService, createConnectionRoutes } fro
 import { defaultCredentialStore, openSystemBrowser } from "./sign-in.ts";
 
 export type ConnectorRuntimeOptions = {
+	music?: MusicService<JobContext>;
 	config: HostConfig;
 	repository: HostRepository;
 	media: MediaService<JobContext>;
@@ -89,6 +91,13 @@ export async function createConnectorRuntime(options: ConnectorRuntimeOptions): 
 	// Only the internal connector receives this import root, never the browser's import service.
 	const stagingMedia = new MediaService<JobContext>({ ...options.media.options, importRoots: [staging] });
 	const engine = createAgentService({
+		music:
+			options.music ??
+			sharedMusicService({
+				media: options.media,
+				database: options.repository.pool,
+				directory: join(options.config.dataDir, "music-staging"),
+			}),
 		repository: options.repository,
 		media: options.media,
 		importer: stagingMedia,

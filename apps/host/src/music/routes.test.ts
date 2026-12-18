@@ -22,11 +22,7 @@ test("callable routes authorize search/import/provenance and persist source/lice
 		async query<T extends Row>(sql: string, values: unknown[] = []) {
 			assert.equal(values[0], "project");
 			assert.equal(values[1], "media");
-			if (sql.startsWith("UPDATE host_media")) {
-				assert.match(sql, /WHERE project_id=\$1 AND id=\$2 AND kind='original'/);
-				provenance = { [String(values[2])]: JSON.parse(String(values[3])) };
-				return { rows: [] as T[], rowCount: 1 };
-			}
+
 			assert.match(sql, /WHERE project_id=\$1 AND id=\$2/);
 			return { rows: [{ provenance, sha256: "fingerprint" }] as unknown as T[], rowCount: 1 };
 		},
@@ -36,6 +32,7 @@ test("callable routes authorize search/import/provenance and persist source/lice
 		importRoots: [],
 		repository: {
 			async put(record) {
+				provenance = record.musicProvenance;
 				return { ...record, id: "media" };
 			},
 		} as MediaRepository,

@@ -5,8 +5,10 @@ import { HostError } from "../db/repository.ts";
 import { MediaError } from "../media/contracts.ts";
 import { type MediaAuthContext, type MediaRouteEnv, publicMedia } from "../media/routes.ts";
 import type { MediaService } from "../media/service.ts";
-import { MusicImporter, type MusicImportOptions } from "./import.ts";
-import { boundedJson, MusicError, musicId, OpenverseMusic } from "./openverse.ts";
+import type { MusicImportOptions } from "./import.ts";
+import { boundedJson, MusicError, musicId, type OpenverseMusic } from "./openverse.ts";
+
+import { sharedMusicService } from "./service.ts";
 
 export function createMusicRoutes(options: {
 	media: MediaService<MediaAuthContext>;
@@ -15,20 +17,7 @@ export function createMusicRoutes(options: {
 	catalog?: OpenverseMusic;
 	request?: MusicImportOptions<MediaAuthContext>["request"];
 }) {
-	const catalog = options.catalog ?? new OpenverseMusic();
-	const importer = new MusicImporter({
-		...options,
-		catalog,
-		async saveProvenance(record, provenance) {
-			const saved = await options.database.query(
-				`UPDATE host_media SET metadata=jsonb_set(metadata,'{musicProvenance}',
-				COALESCE(metadata->'musicProvenance','{}'::jsonb) || jsonb_build_object($3::text,$4::jsonb))
-				WHERE project_id=$1 AND id=$2 AND kind='original'`,
-				[record.projectId, record.id, provenance.id, JSON.stringify(provenance)],
-			);
-			if (saved.rowCount !== 1) throw new HostError("not_found", "Imported music was removed", 404);
-		},
-	});
+	const { catalog, importer } = sharedMusicService(options);
 	const app = new Hono<MediaRouteEnv>();
 	app.onError((error, c) => {
 		if (error instanceof MusicError) {
