@@ -301,3 +301,18 @@ test("tool runner executes without a shell and cancellation kills the process", 
 	await assert.rejects(operation, /cancelled/);
 	await assert.rejects(run("ffmpeg", ["-e", "setTimeout(()=>{},10000)"], { timeoutMs: 20 }), /deadline/);
 });
+
+test("unavailable roots do not block contained media; only ENOENT is ignored", async () => {
+	const root = await mkdtemp(join(tmpdir(), "roots-"));
+	try {
+		const file = join(root, "clip.mp4");
+		await writeFile(file, "media");
+		const opened = await openContained(file, [join(root, "missing"), root]);
+		await opened.close();
+		await assert.rejects(openContained(file, [join(root, "missing")]), /outside approved roots/);
+		await assert.rejects(openContained(join(root, "missing.mp4"), [root]), { code: "ENOENT" });
+		await assert.rejects(openContained(file, [join(file, "not-a-directory"), root]), { code: "ENOTDIR" });
+	} finally {
+		await rm(root, { recursive: true, force: true });
+	}
+});

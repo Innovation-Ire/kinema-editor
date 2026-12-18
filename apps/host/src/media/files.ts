@@ -23,7 +23,18 @@ export async function privateDirectory(path: string): Promise<string> {
 /** Resolve first, open without following the final link, then compare the opened inode. */
 export async function openContained(path: string, roots: readonly string[]): Promise<FileHandle> {
 	const canonical = await realpath(path);
-	const approved = await Promise.all(roots.map((root) => realpath(root)));
+	const approved = (
+		await Promise.all(
+			roots.map(async (root) => {
+				try {
+					return await realpath(root);
+				} catch (error) {
+					if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+					throw error;
+				}
+			}),
+		)
+	).filter((root): root is string => root !== null);
 	if (!approved.some((root) => within(root, canonical)))
 		throw new MediaError("outside_root", "Media is outside approved roots.");
 	const handle = await open(canonical, constants.O_RDONLY | constants.O_NOFOLLOW);
