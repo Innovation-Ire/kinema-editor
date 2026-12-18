@@ -70,6 +70,7 @@ export function EditorExport({
 				</EditorCheck>
 			)}
 			<Button
+				type="button"
 				disabled={checking}
 				onClick={async () => {
 					const current = ++generation.current;
@@ -125,6 +126,7 @@ export function EditorExport({
 						</p>
 					))}
 					<Button
+						type="button"
 						disabled={
 							queued ||
 							command.isPending ||

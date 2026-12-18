@@ -1,11 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	canCreateEditorExport,
+	type EditorMedia,
 	type EditorPreflight,
 	type EditorSession,
 	editorApi,
 	editorKey,
 	editorPath,
+	editorSourceRanges,
+	editorUploadChunk,
 	parseEditorRange,
 } from "../../lib/queries/editor.ts";
 
@@ -100,5 +103,60 @@ describe("editor transport", () => {
 	it("accepts empty successful revocation responses", async () => {
 		vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 204 })));
 		await expect(editorApi("/devices/device/revoke", { body: {} })).resolves.toBeUndefined();
+	});
+});
+
+describe("source snapshots", () => {
+	const asset: EditorMedia = {
+		id: "a",
+		name: "Camera A",
+		state: "ready",
+		durationFrames: 100,
+		frameRate: { numerator: 24, denominator: 1 },
+		bytes: 1000,
+	};
+	it("preserves repeated sources and independent exclusive trims in chosen order", () => {
+		expect(
+			editorSourceRanges(
+				[
+					{ mediaId: "a", start: "10", end: "20" },
+					{ mediaId: "a", start: "30", end: "80" },
+				],
+				[asset],
+			),
+		).toEqual([
+			{ mediaId: "a", sourceInFrame: 10, sourceOutFrame: 20 },
+			{ mediaId: "a", sourceInFrame: 30, sourceOutFrame: 80 },
+		]);
+	});
+	it("blocks empty, missing, changed and out-of-bounds sources", () => {
+		expect(() => editorSourceRanges([], [asset])).toThrow();
+		for (const state of ["missing", "changed", "importing", "failed"] as const)
+			expect(() =>
+				editorSourceRanges([{ mediaId: "a", start: "0", end: "10" }], [{ ...asset, state }]),
+			).toThrow();
+		expect(() => editorSourceRanges([{ mediaId: "a", start: "0", end: "101" }], [asset])).toThrow();
+	});
+});
+describe("resumable upload transport", () => {
+	afterEach(() => vi.unstubAllGlobals());
+	it("sends bounded binary chunks with the acknowledged offset and CSRF protection", async () => {
+		const fetch = vi
+			.fn()
+			.mockResolvedValue(
+				new Response(JSON.stringify({ id: "up", offset: 8, size: 8, state: "uploading", chunkBytes: 4 })),
+			);
+		vi.stubGlobal("fetch", fetch);
+		const chunk = new Blob(["data"]);
+		await editorUploadChunk({ csrfToken: "csrf" } as EditorSession, "up", 4, chunk);
+		expect(fetch).toHaveBeenCalledWith(
+			"/api/editor/uploads/up",
+			expect.objectContaining({
+				method: "PUT",
+				credentials: "same-origin",
+				body: chunk,
+				headers: { "content-type": "application/octet-stream", "x-csrf-token": "csrf", "upload-offset": "4" },
+			}),
+		);
 	});
 });

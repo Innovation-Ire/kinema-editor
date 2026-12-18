@@ -151,6 +151,7 @@ export function EditorConversation({
 							<p className="whitespace-pre-wrap break-words text-small">{message.text}</p>
 							<div className="flex flex-wrap gap-2">
 								<Button
+									type="button"
 									size="xs"
 									variant="ghost"
 									onClick={() => onRevision(message.resultRevisionId ?? message.revisionId)}
@@ -159,6 +160,7 @@ export function EditorConversation({
 								</Button>
 								{message.requestId && (
 									<Button
+										type="button"
 										size="xs"
 										variant="ghost"
 										onClick={() => {
@@ -274,6 +276,7 @@ export function EditorConversation({
 					<div className="flex items-center justify-between gap-2 text-mini">
 						<span>{origin ? "Reply in the original video thread" : "Follow-up request"}</span>
 						<Button
+							type="button"
 							size="xs"
 							variant="ghost"
 							onClick={() => {
@@ -331,7 +334,7 @@ export function EditorConversation({
 				{annotation && (
 					<div className="flex items-center justify-between gap-2 text-mini">
 						<span>Drawing attached at frame {annotation.frame}</span>
-						<Button size="xs" variant="ghost" onClick={onClearAnnotation}>
+						<Button type="button" size="xs" variant="ghost" onClick={onClearAnnotation}>
 							Remove drawing
 						</Button>
 					</div>

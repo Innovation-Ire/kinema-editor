@@ -1,0 +1,371 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { Button } from "#/components/ui/button.tsx";
+import {
+	type EditorSession,
+	type EditorUpload,
+	editorApi,
+	editorKey,
+	editorPath,
+	editorSourceRanges,
+	editorUploadChunk,
+	useEditorCommand,
+	useEditorMedia,
+} from "#/lib/queries/editor.ts";
+import { EditorError, EditorField, EditorSelect, editorBytes } from "./editor-controls.tsx";
+
+export function EditorSources({
+	session,
+	projectId,
+	onCreated,
+}: {
+	session: EditorSession;
+	projectId: string;
+	onCreated: (id: string) => void;
+}) {
+	const catalogue = useEditorMedia(session, projectId);
+	const media = catalogue.data?.media ?? [];
+	const roots = catalogue.data?.roots ?? [];
+	const command = useEditorCommand<{ id: string }>(session);
+	const client = useQueryClient();
+	const [rootId, setRootId] = useState("");
+	const [path, setPath] = useState("");
+	const [name, setName] = useState("");
+	const [selections, setSelections] = useState<{ id: string; mediaId: string; start: string; end: string }[]>(
+		[],
+	);
+	const [error, setError] = useState<unknown>(null);
+	const [file, setFile] = useState<File | null>(null);
+	const [upload, setUpload] = useState<EditorUpload | null>(null);
+	const [busy, setBusy] = useState(false);
+	const controller = useRef<AbortController | null>(null);
+	const attempt = useRef<{ body: string; key: string } | null>(null);
+	const uploadKey = useRef(crypto.randomUUID());
+	const importAttempt = useRef<{ body: string; key: string } | null>(null);
+	const base = editorPath("projects", projectId);
+	useEffect(() => () => controller.current?.abort(), []);
+	const invalidate = () => void client.invalidateQueries({ queryKey: editorKey(session) });
+	const transfer = async () => {
+		if (!file || busy) return;
+		setBusy(true);
+		if (file.size === 0) {
+			setError(new Error("Choose a nonempty media file."));
+			setBusy(false);
+			return;
+		}
+		setError(null);
+		const abort = new AbortController();
+		controller.current = abort;
+		try {
+			let current = upload
+				? await editorApi<EditorUpload>(`/uploads/${encodeURIComponent(upload.id)}`, { signal: abort.signal })
+				: await editorApi<EditorUpload>(`${base}/uploads`, {
+						session,
+						signal: abort.signal,
+						body: {
+							name: file.name,
+							size: file.size,
+							contentType: file.type || "application/octet-stream",
+							lastModified: file.lastModified,
+							idempotencyKey: uploadKey.current,
+						},
+					});
+			setUpload(current);
+			if (
+				current.size !== file.size ||
+				current.offset < 0 ||
+				current.offset > file.size ||
+				!Number.isSafeInteger(current.offset)
+			)
+				throw new Error("The host upload does not match this file.");
+			while (current.offset < file.size && current.state === "uploading") {
+				const chunkBytes = Math.min(current.chunkBytes, 8 * 1024 * 1024);
+				if (!Number.isSafeInteger(chunkBytes) || chunkBytes < 1)
+					throw new Error("The host returned an invalid upload chunk limit.");
+				const next = await editorUploadChunk(
+					session,
+					current.id,
+					current.offset,
+					file.slice(current.offset, current.offset + chunkBytes),
+					abort.signal,
+				);
+				if (next.offset <= current.offset || next.offset > file.size)
+					throw new Error("The host returned an invalid upload offset.");
+				current = next;
+				setUpload(current);
+			}
+			if (current.offset === file.size && current.state === "uploading") {
+				current = await editorApi<EditorUpload>(`/uploads/${encodeURIComponent(current.id)}/complete`, {
+					session,
+					signal: abort.signal,
+					body: { idempotencyKey: uploadKey.current },
+				});
+				setUpload(current);
+			}
+			invalidate();
+		} catch (error) {
+			if (!abort.signal.aborted) setError(error);
+		} finally {
+			setBusy(false);
+		}
+	};
+	return (
+		<section className="space-y-5 rounded-lg bg-inset p-4" aria-label="Source media and sequence creation">
+			<h2 className="text-regular font-semibold">Source media</h2>
+			<p className="text-small text-muted-foreground">
+				Import within an approved host root, or transfer a file from this device. A local path on this device
+				is not a path on the host. Only verified originals can initialize a sequence.
+			</p>
+			<EditorError error={catalogue.error} />
+			<form
+				className="space-y-3"
+				onSubmit={(event) => {
+					event.preventDefault();
+					const identity = JSON.stringify([rootId || roots[0]?.id, path.trim()]);
+					if (importAttempt.current?.body !== identity)
+						importAttempt.current = { body: identity, key: crypto.randomUUID() };
+					command.mutate(
+						{
+							path: `${base}/imports`,
+							body: {
+								rootId: rootId || roots[0]?.id,
+								relativePath: path.trim(),
+								idempotencyKey: importAttempt.current.key,
+							},
+						},
+						{
+							onSuccess: () => {
+								setPath("");
+								importAttempt.current = null;
+							},
+						},
+					);
+				}}
+			>
+				{roots.length ? (
+					<>
+						<EditorSelect
+							label="Approved host root"
+							value={rootId || roots[0]?.id || ""}
+							options={roots.map((root) => ({ value: root.id, label: root.name }))}
+							onChange={setRootId}
+						/>
+						<EditorField
+							label="File or folder relative to this root"
+							required
+							value={path}
+							onChange={(event) => setPath(event.target.value)}
+							placeholder="shoot/camera-a"
+						/>
+						<Button type="submit" disabled={command.isPending || !path.trim()}>
+							Import host sources
+						</Button>
+					</>
+				) : (
+					<p className="text-small text-muted-foreground">
+						No host roots configured. Upload below, or configure an approved root on the host.
+					</p>
+				)}
+			</form>
+			<div className="space-y-3 border-t border-border pt-4">
+				<EditorField
+					label="Upload from this device"
+					type="file"
+					accept="video/*,audio/*"
+					disabled={busy || !!upload}
+					onChange={(event) => {
+						setFile(event.target.files?.[0] ?? null);
+						setUpload(null);
+						uploadKey.current = crypto.randomUUID();
+					}}
+				/>
+				{file && (
+					<p className="text-small">
+						{file.name} · {editorBytes(file.size)}
+						{upload
+							? ` · ${Math.floor((upload.offset / file.size) * 100)}% transferred · ${upload.state}`
+							: ""}
+					</p>
+				)}
+				<p className="text-mini text-muted-foreground">
+					Keep this tab open during transfer. Pause and resume use the host’s acknowledged offset. The host
+					verifies file signatures, checksums and streams before making media available.
+				</p>
+				<div className="flex flex-wrap gap-2">
+					<Button
+						type="button"
+						disabled={!file || busy || (upload !== null && upload.state !== "uploading")}
+						onClick={() => void transfer()}
+					>
+						{upload ? "Resume transfer" : "Upload file"}
+					</Button>
+					{busy && (
+						<Button type="button" onClick={() => controller.current?.abort()}>
+							Pause transfer
+						</Button>
+					)}
+					{upload && !busy && (
+						<Button
+							type="button"
+							disabled={command.isPending}
+							onClick={() => {
+								const clear = () => {
+									setUpload(null);
+									setFile(null);
+									uploadKey.current = crypto.randomUUID();
+								};
+								if (upload.state === "uploading")
+									command.mutate(
+										{ path: `/uploads/${encodeURIComponent(upload.id)}/cancel`, body: {} },
+										{ onSuccess: clear },
+									);
+								else clear();
+							}}
+						>
+							{upload.state === "uploading" ? "Cancel transfer" : "Choose another file"}
+						</Button>
+					)}
+				</div>
+			</div>
+			<div className="space-y-2 border-t border-border pt-4">
+				{catalogue.isPending && <output>Loading source catalogue…</output>}
+				{!catalogue.isPending && media.length === 0 && (
+					<p className="text-small text-muted-foreground">
+						No sources yet. Import or upload footage to begin.
+					</p>
+				)}
+				{media.map((asset) => (
+					<div key={asset.id} className="flex items-center justify-between gap-3">
+						<div className="min-w-0">
+							<p className="truncate text-small">{asset.name}</p>
+							<p className="text-mini text-muted-foreground">
+								{asset.state} · {asset.durationFrames} frames · {editorBytes(asset.bytes)}
+								{asset.message ? ` · ${asset.message}` : ""}
+							</p>
+						</div>
+						<Button
+							type="button"
+							size="xs"
+							disabled={asset.state !== "ready" || asset.durationFrames < 1}
+							onClick={() =>
+								setSelections((values) => [
+									...values,
+									{
+										id: crypto.randomUUID(),
+										mediaId: asset.id,
+										start: "0",
+										end: String(asset.durationFrames),
+									},
+								])
+							}
+						>
+							Add to sequence
+						</Button>
+					</div>
+				))}
+			</div>
+			<form
+				className="space-y-3 border-t border-border pt-4"
+				onSubmit={(event) => {
+					event.preventDefault();
+					setError(null);
+					try {
+						const body = { name: name.trim(), sourceRanges: editorSourceRanges(selections, media) };
+						const serialized = JSON.stringify(body);
+						if (attempt.current?.body !== serialized)
+							attempt.current = { body: serialized, key: crypto.randomUUID() };
+						command.mutate(
+							{ path: `${base}/sequences`, body: { ...body, idempotencyKey: attempt.current.key } },
+							{ onSuccess: (result) => onCreated(result.id) },
+						);
+					} catch (error) {
+						setError(error);
+					}
+				}}
+			>
+				<h3 className="text-small font-semibold">New sequence snapshot</h3>
+				<p className="text-small text-muted-foreground">
+					Clips appear in the order below. Repeated uses keep independent trims. The host snapshots verified
+					source fingerprints; later catalogue changes never rewrite this revision.
+				</p>
+				{selections.map((selection, index) => (
+					<div key={selection.id} className="space-y-2 rounded-lg bg-card p-3">
+						<p className="text-small">
+							{index + 1}.{" "}
+							{media.find((asset) => asset.id === selection.mediaId)?.name ?? "Unavailable source"}
+						</p>
+						<div className="grid grid-cols-2 gap-2">
+							<EditorField
+								label="Source in frame"
+								type="number"
+								min={0}
+								step={1}
+								required
+								value={selection.start}
+								onChange={(event) =>
+									setSelections((values) =>
+										values.map((value) =>
+											value.id === selection.id ? { ...value, start: event.target.value } : value,
+										),
+									)
+								}
+							/>
+							<EditorField
+								label="Source out frame (exclusive)"
+								type="number"
+								min={1}
+								step={1}
+								required
+								value={selection.end}
+								onChange={(event) =>
+									setSelections((values) =>
+										values.map((value) =>
+											value.id === selection.id ? { ...value, end: event.target.value } : value,
+										),
+									)
+								}
+							/>
+						</div>
+						<div className="flex gap-2">
+							<Button
+								type="button"
+								size="xs"
+								disabled={index === 0}
+								onClick={() =>
+									setSelections((values) => {
+										const next = [...values];
+										const previous = next[index - 1];
+										if (previous) {
+											next[index - 1] = selection;
+											next[index] = previous;
+										}
+										return next;
+									})
+								}
+							>
+								Move earlier
+							</Button>
+							<Button
+								type="button"
+								size="xs"
+								onClick={() => setSelections((values) => values.filter((value) => value.id !== selection.id))}
+							>
+								Remove occurrence
+							</Button>
+						</div>
+					</div>
+				))}
+				<EditorField
+					label="New sequence name"
+					required
+					value={name}
+					onChange={(event) => setName(event.target.value)}
+				/>
+				<Button type="submit" disabled={command.isPending || selections.length === 0 || !name.trim()}>
+					Create sequence from sources
+				</Button>
+			</form>
+			<EditorError error={error || command.error} />
+		</section>
+	);
+}

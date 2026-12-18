@@ -147,6 +147,7 @@ export function EditorPlayer({
 					extra={
 						onAnnotation ? (
 							<Button
+								type="button"
 								size="xs"
 								variant="ghost"
 								disabled={!ready}

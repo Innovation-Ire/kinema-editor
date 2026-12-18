@@ -235,3 +235,73 @@ export function canCreateEditorExport(
 		)
 	);
 }
+
+export type EditorMedia = {
+	id: string;
+	name: string;
+	state: "ready" | "importing" | "missing" | "changed" | "failed";
+	durationFrames: number;
+	frameRate: { numerator: number; denominator: number };
+	bytes: number;
+	message?: string;
+};
+export type EditorMediaCatalogue = { media: EditorMedia[]; roots: { id: string; name: string }[] };
+export type EditorSourceRange = { mediaId: string; sourceInFrame: number; sourceOutFrame: number };
+export type EditorUpload = {
+	id: string;
+	offset: number;
+	size: number;
+	state: "uploading" | "verifying" | "complete" | "cancelled";
+	chunkBytes: number;
+};
+export function useEditorMedia(session: EditorSession, projectId: string) {
+	return useQuery({
+		queryKey: [...editorKey(session), "media", projectId],
+		queryFn: ({ signal }) =>
+			editorApi<EditorMediaCatalogue>(`${editorPath("projects", projectId)}/media`, { signal }),
+		enabled: !!projectId,
+		refetchInterval: 3000,
+	});
+}
+export function editorSourceRanges(
+	selections: { mediaId: string; start: string; end: string }[],
+	media: EditorMedia[],
+): EditorSourceRange[] {
+	if (selections.length === 0) throw new Error("Choose at least one verified source for the sequence.");
+	return selections.map((selection) => {
+		const asset = media.find((asset) => asset.id === selection.mediaId);
+		if (!asset || asset.state !== "ready")
+			throw new Error("Every selected source must be verified and available.");
+		const range = parseEditorRange(selection.start, selection.end, asset.durationFrames);
+		if (!range) throw new Error("Set both source frame boundaries.");
+		return { mediaId: asset.id, sourceInFrame: range.startFrame, sourceOutFrame: range.endFrame };
+	});
+}
+export async function editorUploadChunk(
+	session: EditorSession,
+	uploadId: string,
+	offset: number,
+	chunk: Blob,
+	signal?: AbortSignal,
+): Promise<EditorUpload> {
+	const response = await fetch(`/api/editor/uploads/${encodeURIComponent(uploadId)}`, {
+		method: "PUT",
+		credentials: "same-origin",
+		headers: {
+			"x-csrf-token": session.csrfToken,
+			"content-type": "application/octet-stream",
+			"upload-offset": String(offset),
+		},
+		body: chunk,
+		signal,
+	});
+	if (!response.ok) {
+		const body = await response.json().catch(() => null);
+		throw new ApiRequestError(
+			response.status,
+			body?.error?.code ?? "upload_error",
+			body?.error?.message ?? `Upload failed (${response.status}). Resume to check the host offset.`,
+		);
+	}
+	return response.json() as Promise<EditorUpload>;
+}

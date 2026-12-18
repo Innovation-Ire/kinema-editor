@@ -19,6 +19,7 @@ import { EditorError, EditorField, EditorSelect } from "./editor-controls.tsx";
 import { EditorConversation } from "./editor-conversation.tsx";
 import { EditorExport } from "./editor-export.tsx";
 import { EditorPlayer } from "./editor-player.tsx";
+import { EditorSources } from "./editor-sources.tsx";
 
 export type EditorSearch = { sequence?: string; revision?: string; comment?: string };
 export function EditorPage({
@@ -34,7 +35,9 @@ export function EditorPage({
 			<main className="space-y-4 p-page-gutter">
 				<h1 className="text-title2 font-semibold">Host unavailable</h1>
 				<EditorError error={session.error} />
-				<Button onClick={() => void session.refetch()}>Reconnect</Button>
+				<Button type="button" onClick={() => void session.refetch()}>
+					Reconnect
+				</Button>
 			</main>
 		);
 	if (!session.data)
@@ -67,7 +70,6 @@ function EditorWorkspace({
 	const sequence = useEditorSequence(session, search.sequence ?? "");
 	const command = useEditorCommand<{ id: string }>(session);
 	const [projectName, setProjectName] = useState("");
-	const [sequenceName, setSequenceName] = useState("");
 	const [projectId, setProjectId] = useState("");
 	const [devices, setDevices] = useState(false);
 	const owner = session.user?.role === "owner";
@@ -78,16 +80,17 @@ function EditorWorkspace({
 			<div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl bg-card">
 				<header className="flex min-h-12 flex-wrap items-center justify-between gap-2 border-b border-border px-page-gutter-phone py-2 md:px-page-gutter">
 					<div className="flex min-w-0 items-center gap-2">
-						<Button size="sm" variant="ghost" onClick={() => onNavigate({})}>
+						<Button type="button" size="sm" variant="ghost" onClick={() => onNavigate({})}>
 							Kinema Editor
 						</Button>
 						{sequence.data && <h1 className="truncate text-regular font-semibold">{sequence.data.name}</h1>}
 					</div>
 					<div className="flex gap-2">
-						<Button size="sm" onClick={() => setDevices((value) => !value)}>
+						<Button type="button" size="sm" onClick={() => setDevices((value) => !value)}>
 							Devices
 						</Button>
 						<Button
+							type="button"
 							size="sm"
 							disabled={command.isPending}
 							onClick={() =>
@@ -116,6 +119,7 @@ function EditorWorkspace({
 								</span>
 								{owner && !device.current && (
 									<Button
+										type="button"
 										size="xs"
 										disabled={command.isPending}
 										onClick={() =>
@@ -130,7 +134,7 @@ function EditorWorkspace({
 					</section>
 				)}
 				{!search.sequence ? (
-					<div className="space-y-6 p-page-gutter-phone md:p-page-gutter">
+					<div className="space-y-6 overflow-y-auto p-page-gutter-phone md:p-page-gutter">
 						<h1 className="text-regular font-semibold">Projects</h1>
 						<EditorError error={projects.error} />
 						{projects.isPending && <output>Loading projects…</output>}
@@ -143,6 +147,7 @@ function EditorWorkspace({
 									)}
 									{project.sequences.map((sequence) => (
 										<Button
+											type="button"
 											key={sequence.id}
 											className="w-full justify-start"
 											variant="ghost"
@@ -177,40 +182,20 @@ function EditorWorkspace({
 									</Button>
 								</form>
 								{projectList.length > 0 && (
-									<form
-										className="space-y-3"
-										onSubmit={(event) => {
-											event.preventDefault();
-											command.mutate(
-												{
-													path: `${editorPath("projects", selectedProject)}/sequences`,
-													body: { name: sequenceName.trim() },
-												},
-												{
-													onSuccess: (result) => {
-														setSequenceName("");
-														onNavigate({ sequence: result.id });
-													},
-												},
-											);
-										}}
-									>
+									<div className="space-y-4">
 										<EditorSelect
-											label="Project"
+											label="Project sources"
 											value={selectedProject}
 											options={projectList.map((project) => ({ value: project.id, label: project.name }))}
 											onChange={setProjectId}
 										/>
-										<EditorField
-											label="New sequence name"
-											required
-											value={sequenceName}
-											onChange={(event) => setSequenceName(event.target.value)}
+										<EditorSources
+											key={selectedProject}
+											session={session}
+											projectId={selectedProject}
+											onCreated={(id) => onNavigate({ sequence: id })}
 										/>
-										<Button type="submit" disabled={!sequenceName.trim() || command.isPending}>
-											Create sequence
-										</Button>
-									</form>
+									</div>
 								)}
 							</div>
 						)}
@@ -221,7 +206,9 @@ function EditorWorkspace({
 						{sequence.isPending ? (
 							<output>Loading sequence…</output>
 						) : (
-							<Button onClick={() => void sequence.refetch()}>Retry sequence</Button>
+							<Button type="button" onClick={() => void sequence.refetch()}>
+								Retry sequence
+							</Button>
 						)}
 					</div>
 				) : (
@@ -274,7 +261,9 @@ function EditorSequenceView({
 		return (
 			<p role="alert" className="p-page-gutter">
 				This revision is unavailable.{" "}
-				<Button onClick={() => onRevision(sequence.currentRevisionId)}>Open current cut</Button>
+				<Button type="button" onClick={() => onRevision(sequence.currentRevisionId)}>
+					Open current cut
+				</Button>
 			</p>
 		);
 	const changeRevision = (id: string) => {
@@ -336,6 +325,7 @@ function EditorSequenceView({
 							<>
 								<EditorPlayer key={other.id} revision={other} />
 								<Button
+									type="button"
 									disabled={command.isPending}
 									onClick={() =>
 										command.mutate(
@@ -366,6 +356,7 @@ function EditorSequenceView({
 									Restore saves this cut as a new revision. Existing history and discussion stay intact.
 								</p>
 								<Button
+									type="button"
 									disabled={command.isPending}
 									onClick={() => {
 										const target = `${revision.id}:${sequence.currentRevisionId}`;
@@ -454,6 +445,7 @@ function EditorJobs({
 					{job.message && <p className="text-small text-muted-foreground">{job.message}</p>}
 					<div className="flex flex-wrap gap-2">
 						<Button
+							type="button"
 							size="xs"
 							variant="ghost"
 							onClick={() => onRevision(job.resultRevisionId ?? job.revisionId)}
@@ -462,6 +454,7 @@ function EditorJobs({
 						</Button>
 						{session.user?.role === "owner" && job.canCancel && (
 							<Button
+								type="button"
 								size="xs"
 								disabled={command.isPending}
 								onClick={() => command.mutate({ path: `${editorPath("jobs", job.id)}/cancel`, body: {} })}
@@ -471,6 +464,7 @@ function EditorJobs({
 						)}
 						{session.user?.role === "owner" && job.canRetry && (
 							<Button
+								type="button"
 								size="xs"
 								disabled={command.isPending}
 								onClick={() =>
@@ -485,6 +479,7 @@ function EditorJobs({
 						)}
 						{job.artifactUrl && (
 							<Button
+								type="button"
 								size="xs"
 								render={
 									<a href={job.artifactUrl} download>

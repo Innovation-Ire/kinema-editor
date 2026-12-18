@@ -64,25 +64,28 @@ export function EditorConnections({
 				{owner && (
 					<div className="flex flex-wrap gap-2">
 						<Button
+							type="button"
 							disabled={command.isPending || !background}
 							onClick={() => run("/model/connect", { backgroundAuthorized: background })}
 						>
 							Sign in with ChatGPT
 						</Button>
 						<Button
+							type="button"
 							disabled={command.isPending || model.status !== "connected"}
 							onClick={() => run("/model/verify")}
 						>
 							Verify model access
 						</Button>
 						<Button
+							type="button"
 							disabled={command.isPending}
 							onClick={() => run("/model/background", { authorized: background })}
 						>
 							Save background permission
 						</Button>
 						{model.status !== "disconnected" && (
-							<Button disabled={command.isPending} onClick={() => run("/model/disconnect")}>
+							<Button type="button" disabled={command.isPending} onClick={() => run("/model/disconnect")}>
 								Disconnect model
 							</Button>
 						)}
@@ -169,16 +172,21 @@ export function EditorConnections({
 				</form>
 				{owner && drive.status !== "disconnected" && (
 					<div className="flex flex-wrap gap-2">
-						<Button disabled={command.isPending} onClick={() => run(`${base}/drive/refresh`)}>
+						<Button type="button" disabled={command.isPending} onClick={() => run(`${base}/drive/refresh`)}>
 							Refresh catalogue
 						</Button>
 						<Button
+							type="button"
 							disabled={command.isPending}
 							onClick={() => run(`${base}/drive/${drive.status === "paused" ? "resume" : "pause"}`)}
 						>
 							{drive.status === "paused" ? "Resume" : "Pause"}
 						</Button>
-						<Button disabled={command.isPending} onClick={() => run(`${base}/drive/disconnect`)}>
+						<Button
+							type="button"
+							disabled={command.isPending}
+							onClick={() => run(`${base}/drive/disconnect`)}
+						>
 							Disconnect Drive
 						</Button>
 					</div>

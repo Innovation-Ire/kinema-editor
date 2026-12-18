@@ -8,6 +8,8 @@ export function EditorAccess({ session }: { session: EditorSession }) {
 	const command = useEditorCommand(session);
 	const client = useQueryClient();
 	const [name, setName] = useState("");
+	const [email, setEmail] = useState("");
+	const [deviceName, setDeviceName] = useState("");
 	const [password, setPassword] = useState("");
 	const [setupToken, setSetupToken] = useState("");
 	const [server, setServer] = useState("");
@@ -30,7 +32,7 @@ export function EditorAccess({ session }: { session: EditorSession }) {
 					command.mutate(
 						{
 							path: session.setupRequired ? "/setup" : "/sign-in",
-							body: { name, password, ...(session.setupRequired ? { setupToken } : {}) },
+							body: { email, name, password, deviceName, ...(session.setupRequired ? { setupToken } : {}) },
 						},
 						{
 							onSuccess: () => {
@@ -43,11 +45,26 @@ export function EditorAccess({ session }: { session: EditorSession }) {
 				}}
 			>
 				<EditorField
-					label={session.setupRequired ? "Owner name" : "Owner name or email"}
-					autoComplete="username"
+					label="Owner name"
+					autoComplete="name"
 					required
 					value={name}
 					onChange={(event) => setName(event.target.value)}
+				/>
+				<EditorField
+					label="Email"
+					type="email"
+					autoComplete="username"
+					required
+					value={email}
+					onChange={(event) => setEmail(event.target.value)}
+				/>
+				<EditorField
+					label="Device name"
+					placeholder="My Mac or browser"
+					required
+					value={deviceName}
+					onChange={(event) => setDeviceName(event.target.value)}
 				/>
 				<EditorField
 					label="Password"
