@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -306,6 +306,7 @@ async function runtime() {
 	return {
 		root,
 		renderer,
+		mediaService,
 		input,
 		records,
 		encodes: () => encodes,
@@ -402,5 +403,59 @@ test("timeline-only export does not copy source bytes and never exposes host pat
 		assert.ok(!(await readFile(artifact.path, "utf8")).includes(env.root));
 	} finally {
 		await env.cleanup();
+	}
+});
+
+test("portable exports include complete indexed originals and reject escapes or changed bytes", async () => {
+	for (const scenario of ["approved", "outside", "symlink", "changed"] as const) {
+		const env = await runtime();
+		try {
+			const approved = join(env.root, "approved");
+			await mkdir(approved);
+			const original = required(env.records.get("a"));
+			const fullBytes = await readFile(original.path);
+			const candidate = join(approved, "indexed.mov");
+			const outside = join(env.root, "outside.mov");
+			await writeFile(outside, fullBytes);
+			if (scenario === "symlink") await symlink(outside, candidate);
+			else await writeFile(candidate, fullBytes);
+			original.path = scenario === "outside" ? outside : candidate;
+			env.mediaService.options.importRoots = [approved];
+			const resolve = env.mediaService.resolve.bind(env.mediaService);
+			// Model the indexed resolver returning verified metadata; export must independently
+			// constrain the reopened file and reject bytes changed after resolution.
+			env.mediaService.resolve = async (context, project, id, checksum) => {
+				if (id !== original.id) return resolve(context, project, id, checksum);
+				await env.mediaService.options.authorize(context, project, "read");
+				assert.equal(checksum, original.fingerprint);
+				assert.equal(
+					createHash("sha256")
+						.update(await readFile(original.path))
+						.digest("hex"),
+					checksum,
+				);
+				if (scenario === "changed") await writeFile(original.path, Buffer.alloc(fullBytes.length, 0));
+				return original;
+			};
+			if (scenario === "approved") {
+				const artifact = await env.renderer.exportTimeline({}, env.input, { portable: true });
+				const directory = join(env.root, "renders", "project", "revision", "portable");
+				const manifest = JSON.parse(await readFile(join(directory, "manifest.json"), "utf8")) as {
+					media: { mediaId: string; path: string; checksum: string }[];
+				};
+				const entry = required(manifest.media.find((item) => item.mediaId === original.id));
+				assert.deepEqual(await readFile(join(directory, entry.path)), fullBytes);
+				assert.equal(entry.checksum, original.fingerprint);
+				assert.ok(!(await readFile(artifact.path, "utf8")).includes(approved));
+			} else {
+				await assert.rejects(
+					env.renderer.exportTimeline({}, env.input, { portable: true }),
+					scenario === "changed" ? /changed during packaging/ : /outside approved roots/,
+				);
+				assert.deepEqual(await readdir(join(env.root, "renders", "project", "revision")), []);
+			}
+		} finally {
+			await env.cleanup();
+		}
 	}
 });

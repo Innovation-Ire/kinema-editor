@@ -313,7 +313,10 @@ export class RenderService<Context> {
 					paths.set(checksum, relative);
 					if (options.portable) {
 						await this.options.media.options.authorize(context, input.projectId, "download");
-						const source = await openContained(record.path, [join(this.options.media.root, "originals")]);
+						const source = await openContained(record.path, [
+							join(this.options.media.root, "originals"),
+							...this.options.media.options.importRoots,
+						]);
 						try {
 							if (
 								(await copyHandle(source, join(temporary, relative), record.size, options.signal)) !==
