@@ -276,6 +276,102 @@ test("integrated host: real PostgreSQL, verified upload, native render, edits, r
 		await t.test("MP4 export of an already-rendered revision completes", async () => {
 			const exported = await execute("completed");
 			assert.ok((exported.request.result as { artifactId: string }).artifactId);
+			const completedId = (exported.request.result as { artifactId: string }).artifactId;
+			const completed = requiredRow(
+				await host.repository.pool.query("SELECT * FROM host_artifacts WHERE id=$1", [completedId]),
+			);
+			const queueExport = (key: string) =>
+				json(
+					`/sequences/${sequenceId}/exports`,
+					"POST",
+					{
+						revisionId: third,
+						format: "mp4",
+						preflightId: preflight.id,
+						fullOriginalConsent: false,
+						acceptedWarnings: [],
+						idempotencyKey: key,
+					},
+					202,
+				);
+			await queueExport("duplicate-export");
+			const duplicate = await execute("completed");
+			const duplicateId = (duplicate.request.result as { artifactId: string }).artifactId;
+			const duplicateArtifact = requiredRow(
+				await host.repository.pool.query("SELECT * FROM host_artifacts WHERE id=$1", [duplicateId]),
+			);
+			assert.notEqual(duplicateId, completedId);
+			assert.equal(duplicateArtifact.local_path, completed.local_path);
+			assert.equal(duplicateArtifact.sha256, completed.sha256);
+			const published = requiredRow(
+				await host.repository.pool.query(
+					"SELECT a.* FROM host_publications p JOIN host_artifacts a ON a.id=p.artifact_id WHERE p.revision_id=$1",
+					[third],
+				),
+			);
+			assert.equal(published.local_path, completed.local_path);
+			const assertCompletedBytes = async () => {
+				for (const id of [completedId, duplicateId, String(published.id)]) {
+					const response = await call(`/artifacts/${id}`);
+					assert.equal(response.status, 200);
+					assert.equal(
+						createHash("sha256")
+							.update(Buffer.from(await response.arrayBuffer()))
+							.digest("hex"),
+						completed.sha256,
+					);
+				}
+				assert.equal(
+					createHash("sha256")
+						.update(await readFile(String(completed.local_path)))
+						.digest("hex"),
+					completed.sha256,
+				);
+			};
+			await assertCompletedBytes();
+			for (const running of [false, true]) {
+				const pending = await queueExport(`shared-cancel-${running}`);
+				let referenceId: string | undefined;
+				if (running) {
+					const claimed = await host.repository.claim("shared-export-cancel");
+					assert.ok(claimed);
+					assert.equal(claimed.id, pending.id);
+					// Model an interruption after recording cached bytes but before finishing the export.
+					const reference = await host.repository.recordArtifact(claimed.lease, {
+						revisionId: third,
+						profile: { format: "mp4" },
+						localPath: String(completed.local_path),
+						sha256: String(completed.sha256),
+						sizeBytes: String(completed.size_bytes),
+						validation: { valid: true },
+					});
+					referenceId = String(reference.id);
+				}
+				await json(`/jobs/${String(pending.id)}/cancel`, "POST");
+				await assertCompletedBytes();
+				// No public delete API exists: exercise only permitted relational reference/job deletion.
+				// FK integrity prevents deleting a job until its own artifact references are removed.
+				if (referenceId) {
+					await assert.rejects(
+						host.repository.pool.query("DELETE FROM host_jobs WHERE id=$1", [pending.id]),
+						(error: unknown) => (error as { code?: string }).code === "23503",
+					);
+					const deleted = await host.repository.pool.query(
+						"DELETE FROM host_artifacts WHERE id=$1 AND job_id=$2",
+						[referenceId, pending.id],
+					);
+					assert.equal(deleted.rowCount, 1);
+				}
+				assert.equal(
+					(
+						await host.repository.pool.query("DELETE FROM host_jobs WHERE id=$1 AND state='cancelled'", [
+							pending.id,
+						])
+					).rowCount,
+					1,
+				);
+				await assertCompletedBytes();
+			}
 		});
 		const otioPreflight = await json(`/sequences/${sequenceId}/exports/preflight`, "POST", {
 			revisionId: third,
