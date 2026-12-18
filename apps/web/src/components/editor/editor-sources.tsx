@@ -4,11 +4,14 @@ import { Button } from "#/components/ui/button.tsx";
 import {
 	type EditorSession,
 	type EditorUpload,
+	type EditorUploadStatus,
 	editorApi,
+	editorFileChecksum,
 	editorKey,
 	editorPath,
 	editorSourceRanges,
 	editorUploadChunk,
+	editorUploadState,
 	useEditorCommand,
 	useEditorMedia,
 } from "#/lib/queries/editor.ts";
@@ -40,7 +43,7 @@ export function EditorSources({
 	const [busy, setBusy] = useState(false);
 	const controller = useRef<AbortController | null>(null);
 	const attempt = useRef<{ body: string; key: string } | null>(null);
-	const uploadKey = useRef(crypto.randomUUID());
+	const [hashing, setHashing] = useState(false);
 	const importAttempt = useRef<{ body: string; key: string } | null>(null);
 	const base = editorPath("projects", projectId);
 	useEffect(() => () => controller.current?.abort(), []);
@@ -57,19 +60,28 @@ export function EditorSources({
 		const abort = new AbortController();
 		controller.current = abort;
 		try {
-			let current = upload
-				? await editorApi<EditorUpload>(`/uploads/${encodeURIComponent(upload.id)}`, { signal: abort.signal })
-				: await editorApi<EditorUpload>(`${base}/uploads`, {
-						session,
-						signal: abort.signal,
-						body: {
-							name: file.name,
-							size: file.size,
-							contentType: file.type || "application/octet-stream",
-							lastModified: file.lastModified,
-							idempotencyKey: uploadKey.current,
-						},
-					});
+			let checksum: string | undefined;
+			if (!upload) {
+				setHashing(true);
+				checksum = await editorFileChecksum(file, abort.signal);
+				setHashing(false);
+			}
+			let current = editorUploadState(
+				upload
+					? await editorApi<EditorUploadStatus>(`${base}/uploads/${encodeURIComponent(upload.id)}`, {
+							signal: abort.signal,
+						})
+					: await editorApi<EditorUploadStatus>(`${base}/uploads`, {
+							session,
+							signal: abort.signal,
+							body: {
+								filename: file.name,
+								size: file.size,
+								contentType: file.type || "application/octet-stream",
+								checksum,
+							},
+						}),
+			);
 			setUpload(current);
 			if (
 				current.size !== file.size ||
@@ -85,21 +97,23 @@ export function EditorSources({
 				const next = await editorUploadChunk(
 					session,
 					current.id,
+					projectId,
 					current.offset,
 					file.slice(current.offset, current.offset + chunkBytes),
 					abort.signal,
 				);
 				if (next.offset <= current.offset || next.offset > file.size)
 					throw new Error("The host returned an invalid upload offset.");
-				current = next;
+				current = { ...current, offset: next.offset };
 				setUpload(current);
 			}
 			if (current.offset === file.size && current.state === "uploading") {
-				current = await editorApi<EditorUpload>(`/uploads/${encodeURIComponent(current.id)}/complete`, {
+				await editorApi(`${base}/uploads/${encodeURIComponent(current.id)}/complete`, {
 					session,
 					signal: abort.signal,
-					body: { idempotencyKey: uploadKey.current },
+					body: {},
 				});
+				current = { ...current, state: "complete" };
 				setUpload(current);
 			}
 			invalidate();
@@ -107,6 +121,7 @@ export function EditorSources({
 			if (!abort.signal.aborted) setError(error);
 		} finally {
 			setBusy(false);
+			setHashing(false);
 		}
 	};
 	return (
@@ -176,7 +191,6 @@ export function EditorSources({
 					onChange={(event) => {
 						setFile(event.target.files?.[0] ?? null);
 						setUpload(null);
-						uploadKey.current = crypto.randomUUID();
 					}}
 				/>
 				{file && (
@@ -188,8 +202,9 @@ export function EditorSources({
 					</p>
 				)}
 				<p className="text-mini text-muted-foreground">
-					Keep this tab open during transfer. Pause and resume use the host’s acknowledged offset. The host
-					verifies file signatures, checksums and streams before making media available.
+					Browser uploads support up to 256 MiB; use host import for larger originals. Keep this tab open
+					during transfer. Pause and resume use the host’s acknowledged offset. The host verifies file
+					signatures, checksums and streams before making media available.
 				</p>
 				<div className="flex flex-wrap gap-2">
 					<Button
@@ -197,7 +212,7 @@ export function EditorSources({
 						disabled={!file || busy || (upload !== null && upload.state !== "uploading")}
 						onClick={() => void transfer()}
 					>
-						{upload ? "Resume transfer" : "Upload file"}
+						{hashing ? "Computing SHA-256…" : upload ? "Resume transfer" : "Upload file"}
 					</Button>
 					{busy && (
 						<Button type="button" onClick={() => controller.current?.abort()}>
@@ -212,14 +227,17 @@ export function EditorSources({
 								const clear = () => {
 									setUpload(null);
 									setFile(null);
-									uploadKey.current = crypto.randomUUID();
 								};
-								if (upload.state === "uploading")
-									command.mutate(
-										{ path: `/uploads/${encodeURIComponent(upload.id)}/cancel`, body: {} },
-										{ onSuccess: clear },
-									);
-								else clear();
+								if (upload.state === "uploading") {
+									setBusy(true);
+									void editorApi(`${base}/uploads/${encodeURIComponent(upload.id)}`, {
+										session,
+										method: "DELETE",
+									})
+										.then(clear)
+										.catch(setError)
+										.finally(() => setBusy(false));
+								} else clear();
 							}}
 						>
 							{upload.state === "uploading" ? "Cancel transfer" : "Choose another file"}

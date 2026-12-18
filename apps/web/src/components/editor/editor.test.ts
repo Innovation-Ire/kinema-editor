@@ -5,10 +5,12 @@ import {
 	type EditorPreflight,
 	type EditorSession,
 	editorApi,
+	editorFileChecksum,
 	editorKey,
 	editorPath,
 	editorSourceRanges,
 	editorUploadChunk,
+	editorUploadState,
 	parseEditorRange,
 } from "../../lib/queries/editor.ts";
 
@@ -148,9 +150,9 @@ describe("resumable upload transport", () => {
 			);
 		vi.stubGlobal("fetch", fetch);
 		const chunk = new Blob(["data"]);
-		await editorUploadChunk({ csrfToken: "csrf" } as EditorSession, "up", 4, chunk);
+		await editorUploadChunk({ csrfToken: "csrf" } as EditorSession, "up", "project", 4, chunk);
 		expect(fetch).toHaveBeenCalledWith(
-			"/api/editor/uploads/up",
+			"/api/editor/projects/project/uploads/up",
 			expect.objectContaining({
 				method: "PUT",
 				credentials: "same-origin",
@@ -158,5 +160,37 @@ describe("resumable upload transport", () => {
 				headers: { "content-type": "application/octet-stream", "x-csrf-token": "csrf", "upload-offset": "4" },
 			}),
 		);
+	});
+});
+
+describe("secure upload declarations", () => {
+	it("computes the standard SHA-256 before declaring an upload", async () => {
+		expect(await editorFileChecksum(new Blob(["abc"]))).toBe(
+			"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+		);
+	});
+	it("maps completed media acknowledgements without retransmitting", () => {
+		expect(
+			editorUploadState({ id: "up", offset: 12, size: 12, expiresAt: 0, mediaId: "asset" }),
+		).toMatchObject({ state: "complete", offset: 12 });
+	});
+	it("sends CSRF-protected DELETE to cancel the project-scoped upload", async () => {
+		const fetch = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+		vi.stubGlobal("fetch", fetch);
+		try {
+			await editorApi("/projects/p/uploads/up", {
+				session: { csrfToken: "csrf" } as EditorSession,
+				method: "DELETE",
+			});
+			expect(fetch).toHaveBeenCalledWith(
+				"/api/editor/projects/p/uploads/up",
+				expect.objectContaining({
+					method: "DELETE",
+					headers: { "content-type": "application/json", "x-csrf-token": "csrf" },
+				}),
+			);
+		} finally {
+			vi.unstubAllGlobals();
+		}
 	});
 });

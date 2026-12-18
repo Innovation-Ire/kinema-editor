@@ -127,14 +127,14 @@ export const editorPath = (kind: "projects" | "sequences" | "jobs" | "devices", 
 
 export async function editorApi<T>(
 	path: string,
-	options: { session?: EditorSession; body?: unknown; signal?: AbortSignal } = {},
+	options: { session?: EditorSession; body?: unknown; signal?: AbortSignal; method?: "DELETE" } = {},
 ): Promise<T> {
 	const response = await fetch(`/api/editor${path}`, {
-		method: options.body === undefined ? "GET" : "POST",
+		method: options.method ?? (options.body === undefined ? "GET" : "POST"),
 		credentials: "same-origin",
 		signal: options.signal,
 		headers:
-			options.body === undefined
+			options.body === undefined && !options.method
 				? {}
 				: { "content-type": "application/json", "x-csrf-token": options.session?.csrfToken ?? "" },
 		body: options.body === undefined ? undefined : JSON.stringify(options.body),
@@ -257,8 +257,35 @@ export type EditorUpload = {
 export function useEditorMedia(session: EditorSession, projectId: string) {
 	return useQuery({
 		queryKey: [...editorKey(session), "media", projectId],
-		queryFn: ({ signal }) =>
-			editorApi<EditorMediaCatalogue>(`${editorPath("projects", projectId)}/media`, { signal }),
+		queryFn: async ({ signal }) => {
+			const result = await editorApi<{
+				media: (
+					| EditorMedia
+					| {
+							id: string;
+							filename: string;
+							size: number;
+							descriptor: { durationFrames: number; frameRate: { numerator: number; denominator: number } };
+					  }
+				)[];
+				roots?: EditorMediaCatalogue["roots"];
+			}>(`${editorPath("projects", projectId)}/media`, { signal });
+			return {
+				roots: result.roots ?? [],
+				media: result.media.map((asset) =>
+					"state" in asset
+						? asset
+						: {
+								id: asset.id,
+								name: asset.filename,
+								bytes: asset.size,
+								state: "ready" as const,
+								durationFrames: asset.descriptor.durationFrames,
+								frameRate: asset.descriptor.frameRate,
+							},
+				),
+			};
+		},
 		enabled: !!projectId,
 		refetchInterval: 3000,
 	});
@@ -280,21 +307,25 @@ export function editorSourceRanges(
 export async function editorUploadChunk(
 	session: EditorSession,
 	uploadId: string,
+	projectId: string,
 	offset: number,
 	chunk: Blob,
 	signal?: AbortSignal,
-): Promise<EditorUpload> {
-	const response = await fetch(`/api/editor/uploads/${encodeURIComponent(uploadId)}`, {
-		method: "PUT",
-		credentials: "same-origin",
-		headers: {
-			"x-csrf-token": session.csrfToken,
-			"content-type": "application/octet-stream",
-			"upload-offset": String(offset),
+): Promise<{ offset: number }> {
+	const response = await fetch(
+		`/api/editor/projects/${encodeURIComponent(projectId)}/uploads/${encodeURIComponent(uploadId)}`,
+		{
+			method: "PUT",
+			credentials: "same-origin",
+			headers: {
+				"x-csrf-token": session.csrfToken,
+				"content-type": "application/octet-stream",
+				"upload-offset": String(offset),
+			},
+			body: chunk,
+			signal,
 		},
-		body: chunk,
-		signal,
-	});
+	);
 	if (!response.ok) {
 		const body = await response.json().catch(() => null);
 		throw new ApiRequestError(
@@ -303,5 +334,30 @@ export async function editorUploadChunk(
 			body?.error?.message ?? `Upload failed (${response.status}). Resume to check the host offset.`,
 		);
 	}
-	return response.json() as Promise<EditorUpload>;
+	return response.json() as Promise<{ offset: number }>;
+}
+
+export type EditorUploadStatus = {
+	id: string;
+	offset: number;
+	size: number;
+	expiresAt: number;
+	mediaId: string | null;
+};
+export const editorUploadState = (status: EditorUploadStatus): EditorUpload => ({
+	...status,
+	state: status.mediaId ? "complete" : "uploading",
+	chunkBytes: 8 * 1024 * 1024,
+});
+export async function editorFileChecksum(file: Blob, signal?: AbortSignal) {
+	if (file.size > 256 * 1024 * 1024)
+		throw new Error(
+			"Browser uploads currently support files up to 256 MiB. Import larger originals from an approved host root.",
+		);
+	signal?.throwIfAborted();
+	const bytes = await file.arrayBuffer();
+	signal?.throwIfAborted();
+	const digest = await crypto.subtle.digest("SHA-256", bytes);
+	signal?.throwIfAborted();
+	return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
