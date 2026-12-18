@@ -168,8 +168,13 @@ for model/Drive remain in protected host storage, not the browser or proxy confi
    A SQL dump alone does not restore footage. Never copy a live PostgreSQL data
    directory as an ordinary file backup.
 4. Restart the original host only after the consistent snapshot is complete.
-5. Restore to an isolated new directory/database with the matching versions.
-   Use `pg_restore --exit-on-error --no-owner --dbname=<new database> database.dump`
+5. Restore into an isolated machine or filesystem namespace and a new database
+   with matching versions. Preserve the original absolute paths for every media
+   root and host-state directory inside that isolated environment: database media,
+   root and artifact references contain absolute paths. Restoring bytes beneath a
+   different directory alone does not relocate those references. No comprehensive
+   path-remapping migration is supplied; do not repair them with a partial SQL
+   replacement or silently fall back to the still-mounted original library. Use `pg_restore --exit-on-error --no-owner --dbname=<new database> database.dump`
    under the intended owner. Restore media/state with original ownership. Do not
    point two hosts at writable shared state or overwrite the only good library.
 6. Start privately, run health and migration checks, compare counts and media

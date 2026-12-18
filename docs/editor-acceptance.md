@@ -368,3 +368,30 @@ model-quality or autonomous multi-candidate selection proof. The first integrate
 run exposed an outdated array-shaped catalogue fixture; matching the current
 paginated `{items}` contract fixes it. The focused native rerun passes with no
 skips (`watched-focused.log`); full final-candidate checks follow separately.
+
+## Published candidate 8391656
+
+Exact source `83916569527b79968b96ada5ad69571c299536cc` passed
+`pnpm editor:typecheck`, strict `HOST_TEST_DATABASE_URL=postgres://hoplite@127.0.0.1:55432/kinema_test pnpm editor:test`
+(67 Node tests, zero failed/skipped; 83 Bun tests), `pnpm lint`, and
+`pnpm editor:build`. Evidence: `final-source.txt`, `final-typecheck.log`,
+`final-native.log`, `final-lint.log`, `final-build.log` under `.hoplite/artifacts`.
+The misleading-decoy/content-swap test holds filenames fixed and changes
+inspected transcripts; its simulated model changes selection accordingly. This
+is fixture evidence, not a completed Astra account turn. The independent review
+requested an additional production connector-composition regression because the
+native fixture directly constructed the agent; that test is being extended.
+
+Draft PR 2 is published, with review-loop auto-fix enabled and auto-merge disabled.
+GitHub CLI creation succeeded; subsequent PR view calls returned exit 4 with
+`gh auth login` guidance even after supported credential rotation. No alternate
+credentials were used. Remote checks therefore remain unverified, not green.
+
+A disposable PostgreSQL 15.18 dump/restore and complete-media archive rehearsal
+was reported by the media verifier at source 0c6903f. Database/media identities,
+fingerprints and permissions survived, and ffprobe decoded restored frames. It
+also demonstrated that absolute database paths still pointed at the removed
+source tree after relocation. Hosting instructions now require an isolated
+namespace retaining original absolute paths, not an unsupported directory-only
+move. This is database/media recovery evidence, not installed systemd/HTTPS,
+credential rotation or post-restore authenticated playback acceptance.
