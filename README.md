@@ -8,6 +8,8 @@ Kinema is a self-hosted video review room for editors, their teams and the agent
 
 Keep the camera originals alongside the edits. Search for a spoken line or a shot, pull selects and send a stringout back to your editor. Kinema stores the originals in your Cloudflare R2 bucket and uses Mux for encoding and playback.
 
+The [Kinema Editor plan](docs/standalone-editor.md) and [implementation roadmap](docs/editor-implementation.md) cover the proposed standalone Mac and Linux editor, autonomous shot selection from Google Drive and editable timeline export to DaVinci Resolve. The instructions below cover the current review app.
+
 ## Deploy Kinema
 
 You'll need [Node.js](https://nodejs.org/) 22.12 or later, [pnpm](https://pnpm.io/installation) 10 and a Cloudflare account with Workers Paid, R2 and a workers.dev subdomain. In [Mux](https://dashboard.mux.com/), go to Settings → Access Tokens and create a token with **Mux Video Read and Write** and **System Write**.
