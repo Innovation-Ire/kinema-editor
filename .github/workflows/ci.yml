@@ -51,15 +51,28 @@ jobs:
           bun test scripts
           bun scripts/gen-docs.ts
           git diff --exit-code -- docs/api.md docs/agents.md
-      - name: Test and package the desktop app
+      - name: Test the desktop app
         if: matrix.target == 'darwin-arm64'
         run: |
           brew list ffmpeg || brew install ffmpeg
           pnpm --dir apps/desktop install --frozen-lockfile
           pnpm --dir apps/desktop typecheck
           pnpm --dir apps/desktop test
-          pnpm --dir apps/desktop package
-          pnpm --dir apps/desktop smoke --packaged
+      - name: Build standalone assets and stage approved Mac runtime
+        if: matrix.target == 'darwin-arm64'
+        env:
+          # A provisioned directory, not a download URL. Missing supply fails the release gate.
+          KINEMA_TOOLS_SOURCE: ${{ vars.KINEMA_MAC_TOOLS_SOURCE }}
+        run: node apps/desktop/scripts/prepare-package.mjs
+      - name: Package the complete desktop runtime
+        if: matrix.target == 'darwin-arm64'
+        run: pnpm --dir apps/desktop package
+      - name: Smoke test packaged legacy review compatibility
+        if: matrix.target == 'darwin-arm64'
+        env:
+          # This existing smoke exercises local.json and the review bridge, not Editor.
+          KINEMA_DESKTOP_LEGACY: '1'
+        run: pnpm --dir apps/desktop smoke --packaged
       - name: Test the CLI with FFmpeg
         if: matrix.target == 'darwin-arm64'
         run: bun test apps/cli
