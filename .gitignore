@@ -13,3 +13,9 @@ apps/cli/.state
 /desktop/.vite
 bench/.cache
 wrangler.deploy.jsonc
+
+# Sandbox-local tools and verification artifacts.
+.hoplite/
+
+# Agent-local worktrees and task metadata.
+.context/

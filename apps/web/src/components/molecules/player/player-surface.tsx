@@ -7,7 +7,7 @@ import { PlayIcon } from "#/components/icons/icons.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { usePhoto } from "#/lib/queries/photos.ts";
 import { useTranscript } from "#/lib/queries/transcripts.ts";
-import { muxStoryboardUrl, muxThumbnailUrl } from "#/lib/queries/videos.ts";
+import { muxStoryboardUrl, muxThumbnailUrl, playbackSessionIdentity } from "#/lib/queries/videos.ts";
 import { cn } from "#/lib/utils.ts";
 import type { Annotation, AnnotationShape } from "#shared/annotations.ts";
 import { cueLabel } from "#shared/captions.ts";
@@ -171,7 +171,7 @@ export function PlayerSurface({
 	);
 
 	useEffect(() => {
-		if (session.playbackToken === active.playbackToken) return;
+		if (playbackSessionIdentity(session) === playbackSessionIdentity(active)) return;
 		const player = playerRef.current;
 		if (session.maxResolution !== active.maxResolution || !player || player.paused) swapTo(session);
 		else pending.current = session;
@@ -250,7 +250,7 @@ export function PlayerSurface({
 		};
 		list.addEventListener("addtrack", onAdd);
 		return () => list.removeEventListener("addtrack", onAdd);
-	}, [active.playbackToken, playerRef, store, corrections]);
+	}, [active, playerRef, store, corrections]);
 
 	const drawing = editor !== null;
 	/* Mux Data's view metadata (Mux Player took these as metadata-* attributes). */
@@ -272,22 +272,25 @@ export function PlayerSurface({
 			    never flashes black. crossorigin and playsinline as Mux Player
 			    set them (captions from Mux's host; inline on iOS). */}
 			<MuxVideo
-				key={active.playbackToken}
+				key={playbackSessionIdentity(active)}
 				ref={playerRef}
-				playbackId={active.playbackId}
+				playbackId={active.provider === "local" ? undefined : active.playbackId}
+				src={active.provider === "local" ? active.src : undefined}
+				type={active.provider === "local" ? active.contentType : undefined}
 				/* The stream's token. It must be playbackToken: mux-video builds
 				   the stream URL from that attribute, and its `tokens` property
 				   never reaches the URL (@mux/mux-video 0.31.6 base.mjs), so the
 				   manifest would load unsigned and fail with 403. The poster and
 				   storyboard URLs are built here, signed with their own tokens. */
-				playbackToken={active.playbackToken}
+				playbackToken={active.provider === "local" ? undefined : active.playbackToken}
 				streamType="on-demand"
 				initialBandwidthEstimateKbps={estimateKbps}
 				startTime={resume?.time}
 				poster={muxThumbnailUrl(active)}
-				crossOrigin=""
+				crossOrigin={active.provider === "local" ? "use-credentials" : ""}
 				playsInline
-				metadata={metadata}
+				metadata={active.provider === "local" ? undefined : metadata}
+				disableTracking={active.provider === "local"}
 				muted={muted}
 				className="kinema-player absolute inset-0 block size-full"
 				style={{ aspectRatio: String(aspectRatio) }}

@@ -1,6 +1,7 @@
 // Typed fetch wrapper for /api. Every screen uses this; types come from
 // shared/contract.ts. Owned by the integrator; extend, don't fork.
 import type { ApiError, ListResponse } from "#shared/contract.ts";
+import { goToHostLogin, hostMutationHeaders, isStandalone } from "./standalone.ts";
 
 export class ApiRequestError extends Error {
 	constructor(
@@ -29,19 +30,22 @@ export type ApiInit = {
 };
 
 export async function api<T>(path: string, init?: ApiInit) {
-	const headers: Record<string, string> = {};
+	const method = init?.method ?? (init?.body === undefined ? "GET" : "POST");
+	const headers = await hostMutationHeaders(path, method, init?.signal);
 	if (init?.body !== undefined) headers["content-type"] = "application/json";
 	if (init?.ifMatch) headers["if-match"] = `"${init.ifMatch}"`;
 	if (init?.idempotencyKey) headers["idempotency-key"] = init.idempotencyKey;
 	const res = await fetch(path, {
-		method: init?.method ?? (init?.body === undefined ? "GET" : "POST"),
+		method,
 		headers,
 		body: init?.body === undefined ? undefined : JSON.stringify(init.body),
 		signal: init?.signal,
 		keepalive: init?.keepalive,
 		credentials: "same-origin",
+		...(isStandalone() ? { redirect: "error" as const } : {}),
 	});
 	if (!res.ok) {
+		if (isStandalone() && res.status === 401) goToHostLogin();
 		let code = "http_error";
 		let message = `Request failed (${res.status})`;
 		let hint: string | null = null;

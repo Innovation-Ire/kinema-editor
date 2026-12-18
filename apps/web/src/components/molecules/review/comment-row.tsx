@@ -1,4 +1,5 @@
 import { type ComponentProps, memo, type ReactNode, useContext, useState } from "react";
+import { EditorCommentActionsContext } from "#/components/editor/editor-comment-actions.tsx";
 import {
 	ArrowRightIcon,
 	ArrowUUpLeftIcon,
@@ -158,6 +159,7 @@ function RowActions({
 	onDelete: () => void;
 	reactions?: ReactNode;
 }) {
+	const editorActions = useContext(EditorCommentActionsContext);
 	const optimistic = isOptimisticComment(comment);
 	const canModify = permissions.canModify(comment) && !optimistic;
 	const canResolve = !isReply && permissions.canResolve && !optimistic;
@@ -193,6 +195,21 @@ function RowActions({
 							Reply
 						</DropdownMenuItem>
 					) : null}
+					{editorActions && !optimistic && !comment.author.via && (
+						<>
+							<DropdownMenuItem onClick={() => editorActions.ask(comment)}>
+								<RobotIcon />
+								Ask the agent
+							</DropdownMenuItem>
+							{editorActions.requestEdit && (
+								<DropdownMenuItem onClick={() => editorActions.requestEdit?.(comment)}>
+									<RobotIcon />
+									Request edit
+								</DropdownMenuItem>
+							)}
+							<DropdownMenuSeparator />
+						</>
+					)}
 					<DropdownMenuItem onClick={() => actions.copyLink(comment)}>
 						<LinkIcon />
 						Copy link

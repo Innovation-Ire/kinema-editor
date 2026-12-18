@@ -806,20 +806,32 @@ export const downloadSchema = lazySchema(() =>
 );
 export type DownloadResponse = z.infer<typeof downloadSchema>;
 
-/** Everything a player needs: signed Mux tokens. */
+/** Cloud playback remains backward compatible with token-only Mux responses. */
 export const playbackSessionSchema = lazySchema(() =>
 	z
-		.object({
-			playbackId: z.string(),
-			playbackToken: z.string().describe('JWT for stream.mux.com (aud "v").'),
-			thumbnailToken: z.string(),
-			storyboardToken: z.string(),
-			maxResolution: z.enum(RESOLUTION_TIERS),
-			expiresAt: epochMs,
-		})
+		.union([
+			z.object({
+				provider: z.literal("mux").optional(),
+				playbackId: z.string(),
+				playbackToken: z.string(),
+				thumbnailToken: z.string(),
+				storyboardToken: z.string(),
+				maxResolution: z.enum(RESOLUTION_TIERS),
+				expiresAt: epochMs,
+			}),
+			z.object({
+				provider: z.literal("local"),
+				src: z.string().regex(/^\/api\/[^\\\s]*$/),
+				thumbnailUrl: z.string().regex(/^\/api\/[^\\\s]*$/),
+				contentType: z.literal("video/mp4"),
+				maxResolution: z.enum(RESOLUTION_TIERS),
+				expiresAt: epochMs,
+			}),
+		])
 		.meta({ id: "PlaybackSession" }),
 );
 export type PlaybackSession = z.infer<typeof playbackSessionSchema>;
+export type MuxPlaybackSession = Exclude<PlaybackSession, { provider: "local" }>;
 
 export const frameSchema = lazySchema(() =>
 	z.object({ url: z.string(), timeSeconds: seconds, expiresAt: epochMs }).meta({ id: "Frame" }),

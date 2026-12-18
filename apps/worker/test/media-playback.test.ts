@@ -116,6 +116,7 @@ describe("playback and download routes", () => {
 			as: VIEWER,
 		});
 		expect(session.maxResolution).toBe("1080p");
+		if (session.provider === "local") throw new Error("Expected signed Mux playback");
 		const video = await jwtVerify(session.playbackToken, publicKey, { audience: "v", subject: "pb-9" });
 		expect(video.payload.max_resolution).toBe("1080p");
 		expect(session.expiresAt).toBe((video.payload.exp ?? 0) * 1000);

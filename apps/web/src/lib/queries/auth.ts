@@ -1,6 +1,7 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { createAuthClient } from "better-auth/client";
 import { ApiRequestError, api } from "#/lib/api.ts";
+import { goToHostLogin, HostSessionRequired, isStandalone } from "#/lib/standalone.ts";
 import type {
 	AcceptInviteInput,
 	AuthConfig,
@@ -71,6 +72,8 @@ export function useAuthConfig() {
 
 /** The server wants a built-in sign-in: no session, or it ended. */
 export function isSignInRequired(error: unknown): boolean {
+	if (isStandalone())
+		return error instanceof HostSessionRequired || (error instanceof ApiRequestError && error.status === 401);
 	return (
 		error instanceof ApiRequestError &&
 		error.status === 401 &&
@@ -81,6 +84,10 @@ export function isSignInRequired(error: unknown): boolean {
 
 /** The session ended or never was: off to the sign-in page, and back here after. */
 export function goToSignIn() {
+	if (isStandalone()) {
+		goToHostLogin();
+		return;
+	}
 	if (/^\/(sign-in|setup|invite\/)/.test(window.location.pathname)) return;
 	const here = window.location.pathname + window.location.search;
 	window.location.assign(`/sign-in?next=${encodeURIComponent(here)}`);
@@ -131,10 +138,11 @@ export function useAcceptInvite(token: string) {
 export function useSignOut() {
 	const queryClient = useQueryClient();
 	return useMutation({
-		mutationFn: async () => unwrap((await authClient()).signOut()),
+		mutationFn: async () =>
+			isStandalone() ? api("/api/editor/sign-out", { body: {} }) : unwrap((await authClient()).signOut()),
 		onSettled: () => {
 			queryClient.clear();
-			window.location.assign("/sign-in");
+			window.location.assign(isStandalone() ? "/editor" : "/sign-in");
 		},
 	});
 }

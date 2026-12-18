@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { VideoCameraIcon } from "#/components/icons/icons.tsx";
 import { usePhoto } from "#/lib/queries/photos.ts";
 import { usePlaybackSession } from "#/lib/queries/playback.ts";
-import { muxThumbnailUrl } from "#/lib/queries/videos.ts";
+import { localThumbnailUrl, muxThumbnailUrl } from "#/lib/queries/videos.ts";
 import { cn } from "#/lib/utils.ts";
 import type { PlaybackSession, Video } from "#shared/contract.ts";
 import { isPhoto } from "#shared/photos.ts";
@@ -57,6 +57,7 @@ function seconds(stamp: string) {
 
 /* Mux's storyboard VTT: one cue per tile, "<sprite url>#xywh=x,y,w,h". */
 function loadStoryboard(session: PlaybackSession): Promise<Storyboard | null> {
+	if (session.provider === "local") return Promise.resolve(null);
 	const cached = storyboards.get(session.playbackId);
 	if (cached) return cached;
 	const url = `https://image.mux.com/${session.playbackId}/storyboard.vtt?token=${encodeURIComponent(session.storyboardToken)}`;
@@ -104,7 +105,7 @@ export function MediaThumbnail({
 	scrub = false,
 	className,
 }: {
-	video: Pick<Video, "id" | "status"> & Partial<Pick<Video, "codec">>;
+	video: Pick<Video, "id" | "status"> & Partial<Pick<Video, "codec" | "durationSeconds">>;
 	scrub?: boolean;
 	className?: string;
 }) {
@@ -156,7 +157,13 @@ export function MediaThumbnail({
 					)}
 				/>
 			) : null}
-			{board && tile && hover ? (
+			{session?.provider === "local" && hover && video.durationSeconds ? (
+				<img
+					alt=""
+					src={localThumbnailUrl(session.thumbnailUrl, hover.fraction * video.durationSeconds)}
+					className="pointer-events-none absolute inset-0 size-full object-cover"
+				/>
+			) : board && tile && hover ? (
 				/* The tile at its own size, scaled to the box's width from the
 				   top-left corner: no need to know the sprite's size. */
 				<div

@@ -1,6 +1,6 @@
 import { keepPreviousData, queryOptions, useQuery } from "@tanstack/react-query";
 import { api } from "#/lib/api.ts";
-import { type PlaybackSession, QUERY_KEYS } from "#shared/contract.ts";
+import { type PlaybackSession, playbackSessionSchema, QUERY_KEYS } from "#shared/contract.ts";
 
 /* Signed Mux playback: the Worker mints playback, thumbnail and storyboard
    tokens with the max resolution as a claim (the URL parameter is ignored
@@ -24,10 +24,12 @@ function msUntilRefresh(session: PlaybackSession | undefined, fetchedAt: number)
 export function playbackQueryOptions(videoId: string, maxResolution: MaxResolution) {
 	return queryOptions({
 		queryKey: QUERY_KEYS.playback(videoId, maxResolution),
-		queryFn: ({ signal }) =>
-			api<PlaybackSession>(
-				`/api/videos/${encodeURIComponent(videoId)}/playback?maxResolution=${maxResolution}`,
-				{ signal },
+		queryFn: async ({ signal }) =>
+			playbackSessionSchema.parse(
+				await api<unknown>(
+					`/api/videos/${encodeURIComponent(videoId)}/playback?maxResolution=${maxResolution}`,
+					{ signal },
+				),
 			),
 		staleTime: (query) => msUntilRefresh(query.state.data, query.state.dataUpdatedAt),
 		refetchInterval: (query) =>

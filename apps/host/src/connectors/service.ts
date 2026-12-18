@@ -1,0 +1,343 @@
+import { randomUUID } from "node:crypto";
+import { Hono } from "hono";
+import { z } from "zod";
+import { transaction } from "../db/pool.ts";
+import { HostError } from "../db/repository.ts";
+import type { CredentialStore } from "./credentials.ts";
+import { DriveConnector, type DriveGrant } from "./drive.ts";
+import type { PlanModel } from "./model.ts";
+import { DRIVE_DISCLOSURE, DRIVE_SCOPE, type GoogleClient, HostOAuth } from "./oauth.ts";
+import { assertOwner, type ConnectorRepository, type DriveConnection } from "./postgres.ts";
+
+export const HEADLESS_DISCLOSURE =
+	"Complete sign-in on the host using its system browser, or provision the protected session from your local Kinema sign-in over a secure administrator channel. Transferred ChatGPT sessions currently lack host-specific usage attribution and host-specific revocation. Kinema device-session revocation is separate. Never paste model credentials into this browser.";
+export type ConnectionOptions = {
+	repository: ConnectorRepository;
+	credentials: CredentialStore;
+	oauth: HostOAuth;
+	model: PlanModel;
+	google?: GoogleClient;
+	/** Native shell opens its system browser and loopback listener. No remote-browser loopback redirects. */
+	startSignIn?: (
+		oauth: HostOAuth,
+		provider: "openai" | "drive",
+		completed: () => Promise<void>,
+	) => Promise<void>;
+};
+export class ConnectionService {
+	readonly repository: ConnectorRepository;
+	private connectors = new Map<string, Set<DriveConnector>>();
+	private driveSessions = new Map<string, HostOAuth>();
+	constructor(readonly options: ConnectionOptions) {
+		this.repository = options.repository;
+	}
+	driveOAuth(ref: string) {
+		if (!/^[a-zA-Z0-9_-]{1,80}$/.test(ref)) throw new Error("Invalid credential reference");
+		let oauth = this.driveSessions.get(ref);
+		if (!oauth) {
+			const store = this.options.credentials;
+			oauth = new HostOAuth(
+				{
+					read: (key) => store.read(`${ref}-${key}`),
+					write: (key, value) => store.write(`${ref}-${key}`, value),
+					remove: (key) => store.remove(`${ref}-${key}`),
+				},
+				this.options.google,
+			);
+			this.driveSessions.set(ref, oauth);
+		}
+		return oauth;
+	}
+	async assertBackground() {
+		const row = (
+			await this.repository.pool.query(
+				"SELECT background_authorized,state FROM host_model_connection WHERE singleton",
+			)
+		).rows[0];
+		if (!row?.background_authorized || row.state !== "connected")
+			throw new HostError(
+				"model_disconnected",
+				"Connect the owner account and allow background processing",
+				409,
+			);
+	}
+	connector(userId: string, grant: DriveConnection) {
+		const connector = new DriveConnector(grant, {
+			authorize: async (requested, action, signal) => {
+				signal.throwIfAborted();
+				await this.repository.authorizeDrive(userId, requested, action === "download");
+			},
+			accessToken: () => this.driveOAuth(grant.credentialRef).accessToken("drive"),
+		});
+		let active = this.connectors.get(grant.connectionId);
+		if (!active) {
+			active = new Set();
+			this.connectors.set(grant.connectionId, active);
+		}
+		active.add(connector);
+		return connector;
+	}
+	release(grant: DriveGrant, connector: DriveConnector) {
+		this.connectors.get(grant.connectionId)?.delete(connector);
+	}
+	stop(connectionId: string) {
+		for (const connector of this.connectors.get(connectionId) ?? []) connector.stop();
+		this.connectors.delete(connectionId);
+	}
+	stopAll() {
+		for (const id of this.connectors.keys()) this.stop(id);
+	}
+
+	async modelStatus() {
+		const row = (
+			await this.repository.pool.query(
+				"SELECT state,background_authorized,verified_at,model,message FROM host_model_connection WHERE singleton",
+			)
+		).rows[0];
+		return {
+			status: String(row?.state ?? "disconnected"),
+			model: row?.model ?? null,
+			reasoning: row?.verified_at ? "High" : null,
+			verifiedAt: row?.verified_at ?? null,
+			backgroundAuthorized: row?.background_authorized === true,
+			message: row?.message ?? HEADLESS_DISCLOSURE,
+		};
+	}
+	async driveStatus(projectId: string) {
+		const grant = await this.repository.getDrive(projectId);
+		const bytes = (
+			await this.repository.pool.query(
+				"SELECT COALESCE(SUM(size_bytes),0) AS bytes FROM host_media WHERE project_id=$1 AND kind='original'",
+				[projectId],
+			)
+		).rows[0];
+		return {
+			status: grant?.state === "active" ? "connected" : grant?.state === "paused" ? "paused" : "disconnected",
+			folderId: grant?.rootId ?? null,
+			folderName: null,
+			includeDescendants: grant?.includeDescendants ?? false,
+			autonomousSourcing: grant?.autonomousSourcing ?? false,
+			lastScanAt: grant?.lastScanAt ?? null,
+			cacheBytes: Number(bytes?.bytes ?? 0),
+			maxDownloadBytes: grant?.limits.maxDownloadBytes ?? 1024 ** 3,
+			maxCacheBytes: grant?.limits.maxCacheBytes ?? 10 * 1024 ** 3,
+			scope: DRIVE_SCOPE,
+		};
+	}
+	async scan(userId: string, grant: DriveConnection, signal: AbortSignal) {
+		const connector = this.connector(userId, grant);
+		try {
+			return await connector.scan(this.repository.catalog(userId), signal);
+		} finally {
+			this.release(grant, connector);
+		}
+	}
+}
+export type ConnectionEnv = { Variables: { session: { userId: string } } };
+const folderSchema = z
+	.object({
+		folderId: z.string().regex(/^[\w-]{1,256}$/),
+		includeDescendants: z.boolean(),
+		autonomousSourcing: z.boolean(),
+		maxDownloadBytes: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+		maxCacheBytes: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+		scopeConsent: z.literal(true),
+	})
+	.strict();
+/** Mount at /api/editor AFTER authenticated session, origin and CSRF middleware. */
+export function createConnectionRoutes(service: ConnectionService) {
+	const routes = new Hono<ConnectionEnv>();
+	const repo = service.repository;
+	for (const path of ["/model", "/model/*", "/projects/:id/drive", "/projects/:id/drive/*"])
+		routes.use(path, async (c, next) => {
+			await assertOwner(repo.pool, c.get("session").userId, c.req.param("id"));
+			await next();
+		});
+	routes.get("/model", async (c) => c.json(await service.modelStatus()));
+	routes.post("/model/connect", async (c) => {
+		const input = z.object({ backgroundAuthorized: z.literal(true) }).parse(await c.req.json());
+		const owner = c.get("session").userId;
+		service.options.model.invalidate();
+		await repo.pool.query(
+			"UPDATE host_model_connection SET background_authorized=$1,verified_at=NULL,model=NULL WHERE singleton",
+			[input.backgroundAuthorized],
+		);
+		if (service.options.startSignIn)
+			await service.options.startSignIn(service.options.oauth, "openai", async () => {
+				await transaction(repo.pool, async (db) => {
+					await assertOwner(db, owner);
+					await db.query(
+						"UPDATE host_model_connection SET state='connected',verified_at=NULL,model=NULL,message=$1 WHERE singleton",
+						[HEADLESS_DISCLOSURE],
+					);
+				});
+			});
+		return c.json({ instructions: HEADLESS_DISCLOSURE });
+	});
+	routes.post("/model/verify", async (c) => {
+		await service.options.oauth.accessToken("openai");
+		const capability = await service.options.model.verifyCapability(c.req.raw.signal);
+		await transaction(repo.pool, async (db) => {
+			await assertOwner(db, c.get("session").userId);
+			await db.query(
+				"UPDATE host_model_connection SET state='connected',verified_at=clock_timestamp(),model=$1,message=$2 WHERE singleton",
+				[capability.displayName, HEADLESS_DISCLOSURE],
+			);
+		});
+		return c.json({
+			instructions: `GPT-6.3 Astra High completed a verification turn. ${HEADLESS_DISCLOSURE}`,
+		});
+	});
+	routes.post("/model/background", async (c) => {
+		const input = z.object({ authorized: z.boolean() }).parse(await c.req.json());
+		await repo.pool.query("UPDATE host_model_connection SET background_authorized=$1 WHERE singleton", [
+			input.authorized,
+		]);
+		return c.json({
+			instructions: input.authorized
+				? "Background processing allowed."
+				: "New model and tool calls are paused.",
+		});
+	});
+	routes.post("/model/disconnect", async (c) => {
+		service.options.model.invalidate();
+		await repo.pool.query(
+			"UPDATE host_model_connection SET state='disconnected',background_authorized=false,verified_at=NULL,model=NULL WHERE singleton",
+		);
+		const result = await service.options.oauth.disconnect("openai");
+		return c.json({
+			instructions:
+				(result.revoked
+					? "Model grant revoked. "
+					: "Locally disconnected; remote revocation is unconfirmed. Disconnect Kinema in ChatGPT Settings. ") +
+				HEADLESS_DISCLOSURE,
+		});
+	});
+	routes.get("/projects/:id/drive", async (c) => c.json(await service.driveStatus(c.req.param("id"))));
+	routes.post("/projects/:id/drive/connect", async (c) => {
+		const input = folderSchema.parse(await c.req.json());
+		const projectId = c.req.param("id");
+		const owner = c.get("session").userId;
+		const prior = await repo.getDrive(projectId);
+		if (prior) service.stop(prior.connectionId);
+		const id = prior?.connectionId ?? randomUUID();
+		const credentialRef = prior?.credentialRef ?? `drive-${randomUUID()}`;
+		await transaction(repo.pool, async (db) => {
+			await assertOwner(db, owner, projectId);
+			await db.query(
+				`INSERT INTO host_drive_connections(id,project_id,credential_ref,root_folder_id,include_descendants,autonomous_sourcing,state,limits)
+ VALUES($1,$2,$3,$4,$5,$6,'paused',$7::jsonb) ON CONFLICT(id) DO UPDATE SET root_folder_id=excluded.root_folder_id,include_descendants=excluded.include_descendants,autonomous_sourcing=excluded.autonomous_sourcing,state='paused',limits=excluded.limits,last_complete_scan_at=NULL`,
+				[
+					id,
+					projectId,
+					credentialRef,
+					input.folderId,
+					input.includeDescendants,
+					input.autonomousSourcing,
+					JSON.stringify({
+						maxDownloadBytes: input.maxDownloadBytes,
+						maxCacheBytes: input.maxCacheBytes,
+						scopeConsent: true,
+					}),
+				],
+			);
+		});
+		const oauth = service.driveOAuth(credentialRef);
+		let connected = false;
+		try {
+			await oauth.accessToken("drive");
+			connected = true;
+		} catch {
+			/* Sign-in is required before external reads. */
+		}
+		if (connected)
+			await repo.pool.query("UPDATE host_drive_connections SET state='active' WHERE id=$1", [id]);
+		else if (service.options.startSignIn)
+			await service.options.startSignIn(oauth, "drive", async () => {
+				await assertOwner(repo.pool, owner, projectId);
+				await repo.pool.query(
+					"UPDATE host_drive_connections SET state='active' WHERE id=$1 AND state='paused'",
+					[id],
+				);
+			});
+		return c.json({
+			instructions:
+				DRIVE_DISCLOSURE +
+				" Autonomous sourcing stays blocked until an existing child and a newly uploaded child pass the live access check. " +
+				(connected ? "Refresh the catalogue." : HEADLESS_DISCLOSURE),
+		});
+	});
+	for (const action of ["refresh", "pause", "resume", "disconnect"] as const)
+		routes.post(`/projects/:id/drive/${action}`, async (c) => {
+			const grant = await repo.getDrive(c.req.param("id"));
+			if (!grant) throw new HostError("not_found", "No linked Drive folder", 404);
+			if (action === "refresh") {
+				const count = await service.scan(c.get("session").userId, grant, c.req.raw.signal);
+				return c.json({ instructions: `Catalogue refreshed: ${count} candidates.` });
+			}
+			service.stop(grant.connectionId);
+			if (action === "resume") await service.driveOAuth(grant.credentialRef).accessToken("drive");
+			await repo.pool.query("UPDATE host_drive_connections SET state=$2 WHERE id=$1", [
+				grant.connectionId,
+				action === "resume" ? "active" : action === "pause" ? "paused" : "disconnected",
+			]);
+			if (action === "disconnect") {
+				const result = await service.driveOAuth(grant.credentialRef).disconnect("drive");
+				return c.json({
+					instructions: result.revoked
+						? "Drive disconnected. Saved originals remain available."
+						: "Drive locally disconnected. Remove Kinema from Google account access to confirm remote revocation.",
+				});
+			}
+			return c.json({
+				instructions: action === "pause" ? "External Drive reads paused." : "External Drive reads resumed.",
+			});
+		});
+	routes.post("/projects/:id/drive/verify-access", async (c) => {
+		const input = z
+			.object({ existingFileId: z.string().regex(/^[\w-]+$/), newFileId: z.string().regex(/^[\w-]+$/) })
+			.parse(await c.req.json());
+		if (input.existingFileId === input.newFileId)
+			throw new HostError("invalid_gate", "Choose distinct existing and newly uploaded children", 400);
+		const grant = await repo.getDrive(c.req.param("id"));
+		if (!grant) throw new HostError("not_found", "No Drive folder", 404);
+		const connector = service.connector(c.get("session").userId, grant);
+		try {
+			const existing = await connector.verifyReadable(input.existingFileId, c.req.raw.signal);
+			const fresh = await connector.verifyReadable(input.newFileId, c.req.raw.signal);
+			if (
+				!existing.createdTime ||
+				!fresh.createdTime ||
+				!Number.isFinite(Date.parse(existing.createdTime)) ||
+				!Number.isFinite(Date.parse(fresh.createdTime)) ||
+				Date.parse(existing.createdTime) > Date.parse(grant.createdAt) ||
+				Date.parse(fresh.createdTime) <= Date.parse(grant.createdAt)
+			)
+				throw new HostError(
+					"invalid_gate",
+					"Verify one child that existed when linked and one uploaded after linking",
+					400,
+				);
+		} finally {
+			service.release(grant, connector);
+		}
+		await transaction(repo.pool, async (db) => {
+			await assertOwner(db, c.get("session").userId, grant.projectId);
+			const result = await db.query(
+				"UPDATE host_drive_connections SET limits=jsonb_set(limits,'{liveGate}',$4::jsonb) WHERE id=$1 AND state='active' AND root_folder_id=$2 AND include_descendants=$3",
+				[
+					grant.connectionId,
+					grant.rootId,
+					grant.includeDescendants,
+					JSON.stringify({ ...input, checkedAt: new Date().toISOString() }),
+				],
+			);
+			if (!result.rowCount) throw new HostError("drive_changed", "Drive policy changed during verification");
+		});
+		return c.json({
+			instructions:
+				"Both children passed a live bounded content read. Refresh the catalogue before sourcing.",
+		});
+	});
+	return routes;
+}

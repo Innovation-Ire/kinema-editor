@@ -1,9 +1,10 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { createRootRouteWithContext, Outlet } from "@tanstack/react-router";
+import { createRootRouteWithContext, Outlet, redirect } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
 import { RouteError, RouteNotFound } from "#/components/shell/route-states.tsx";
 import { Toaster } from "#/components/ui/sonner.tsx";
 import { TooltipProvider } from "#/components/ui/tooltip-provider.tsx";
+import { hostLoginDestination, hostSession, isStandalone } from "#/lib/standalone.ts";
 import { ThemeProvider } from "#/lib/theme.tsx";
 
 /* Dev only: candidate skins and icon sets. A dynamic import behind the DEV
@@ -14,6 +15,15 @@ const SkinSwitcher = import.meta.env.DEV
 	: null;
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
+	beforeLoad: async ({ location }) => {
+		if (!isStandalone() || location.pathname === "/editor") return;
+		if (/^\/(sign-in|setup|invite)(\/|$)/.test(location.pathname)) {
+			const next = new URLSearchParams(location.searchStr).get("next");
+			throw redirect({ href: hostLoginDestination(next ?? "/editor"), replace: true });
+		}
+		if (!(await hostSession()).user)
+			throw redirect({ href: hostLoginDestination(location.href), replace: true });
+	},
 	component: Root,
 	errorComponent: RouteError,
 	notFoundComponent: RouteNotFound,

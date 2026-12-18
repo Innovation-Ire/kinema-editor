@@ -7,6 +7,7 @@
 // out an offline spell without spending attempts), and every finished part is
 // saved to IndexedDB so a closed tab picks up where it stopped.
 import { ApiRequestError, api } from "#/lib/api.ts";
+import { hostMutationHeaders } from "#/lib/standalone.ts";
 import { formatBytes } from "#/lib/upload/format.ts";
 import {
 	deleteResumeSession,
@@ -232,7 +233,13 @@ async function withRetry<T>(run: () => Promise<T>, signal: AbortSignal): Promise
 }
 
 /** One PUT to R2. Resolves with the part's ETag, which the bucket's CORS rule exposes. */
-export function putPart(url: string, blob: Blob, signal: AbortSignal, onLoaded: (loaded: number) => void) {
+export async function putPart(
+	url: string,
+	blob: Blob,
+	signal: AbortSignal,
+	onLoaded: (loaded: number) => void,
+) {
+	const headers = await hostMutationHeaders(url, "PUT", signal);
 	return new Promise<string>((resolve, reject) => {
 		const xhr = new XMLHttpRequest();
 		let settled = false;
@@ -278,6 +285,7 @@ export function putPart(url: string, blob: Blob, signal: AbortSignal, onLoaded: 
 			settle(() => reject(new UploadCancelledError()));
 		});
 		xhr.open("PUT", url);
+		for (const [name, value] of Object.entries(headers)) xhr.setRequestHeader(name, value);
 		// A sliced Blob has no type, so no Content-Type header goes out and the
 		// presigned signature (which doesn't cover one) stays valid.
 		xhr.send(blob);

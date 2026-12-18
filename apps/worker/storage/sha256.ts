@@ -68,7 +68,7 @@ export class Sha256 {
 		};
 	}
 
-	/** Hex digest. The hasher can't be used afterwards. */
+	/** Hex digest without consuming the checkpoint. */
 	digestHex(): string {
 		const bitsHigh = Math.floor(this.length / 0x20000000);
 		const bitsLow = (this.length << 3) >>> 0;
@@ -78,11 +78,10 @@ export class Sha256 {
 		const view = new DataView(tail.buffer);
 		view.setUint32(padLength, bitsHigh);
 		view.setUint32(padLength + 4, bitsLow);
-		const length = this.length;
-		this.update(tail);
-		this.length = length;
+		const final = new Sha256(this.save());
+		final.update(tail);
 		let out = "";
-		for (const word of this.h) out += word.toString(16).padStart(8, "0");
+		for (const word of final.h) out += word.toString(16).padStart(8, "0");
 		return out;
 	}
 

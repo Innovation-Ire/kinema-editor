@@ -1,0 +1,20 @@
+{
+	"compilerOptions": {
+		"target": "ES2023",
+		"lib": ["ES2023"],
+		"module": "ESNext",
+		"moduleResolution": "bundler",
+		"allowImportingTsExtensions": true,
+		"verbatimModuleSyntax": true,
+		"strict": true,
+		"noUncheckedIndexedAccess": true,
+		"skipLibCheck": true,
+		"noEmit": true,
+		"types": ["node", "vite/types/importMeta.d.ts"],
+		"paths": {
+			"#shared/*": ["../../shared/*"],
+			"#worker/*": ["../worker/*"]
+		}
+	},
+	"include": ["src", "test", "../worker/worker-configuration.d.ts"]
+}

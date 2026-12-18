@@ -2,10 +2,21 @@ import { drizzle } from "drizzle-orm/d1";
 import * as schema from "./schema.ts";
 
 export function getDb(env: Env) {
-	return drizzle(env.DB, { schema });
+	const db = drizzle(env.DB, { schema });
+	databaseTeamVars.set(db, {
+		DEFAULT_TEAM_NAME: env.DEFAULT_TEAM_NAME,
+		DEFAULT_TEAM_SLUG: env.DEFAULT_TEAM_SLUG,
+	});
+	return db;
 }
 
 export type Db = ReturnType<typeof getDb>;
+const databaseTeamVars = new WeakMap<Db, Partial<Pick<Env, "DEFAULT_TEAM_NAME" | "DEFAULT_TEAM_SLUG">>>();
+
+/** Request-local configuration without a dependency on the Worker runtime. */
+export function teamVarsForDb(db: Db) {
+	return databaseTeamVars.get(db) ?? {};
+}
 export type UserRow = typeof schema.users.$inferSelect;
 export type TeamRow = typeof schema.teams.$inferSelect;
 export type ProjectRow = typeof schema.projects.$inferSelect;

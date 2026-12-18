@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { type CSSProperties, createContext } from "react";
 import { Timecode } from "#/components/video/timecode.tsx";
+import { localThumbnailUrl } from "#/lib/queries/videos.ts";
 import { cn } from "#/lib/utils.ts";
 
 /* Frames from Mux's storyboard: one sprite of thumbnails and a WebVTT file
@@ -23,7 +24,7 @@ export type StoryboardCue = {
 	w: number;
 	h: number;
 };
-export type Storyboard = { cues: readonly StoryboardCue[] };
+export type Storyboard = { cues: readonly StoryboardCue[]; localThumbnail?: string };
 
 /** The playing video's storyboard for comment rows. A context rather than a
  * prop so its late arrival re-renders only the drawing thumbnails that read
@@ -62,6 +63,7 @@ export function useStoryboard(url: string | null | undefined) {
 		enabled: Boolean(url),
 		staleTime: Number.POSITIVE_INFINITY,
 		queryFn: async ({ signal }): Promise<Storyboard> => {
+			if (url?.startsWith("/api/")) return { cues: [], localThumbnail: url };
 			const response = await fetch(url as string, { signal });
 			if (!response.ok) throw new Error(`Storyboard ${response.status}`);
 			return { cues: parseStoryboardVtt(await response.text(), url as string) };
@@ -106,7 +108,13 @@ export function StoryboardFrame({
 			style={{ width, height }}
 			data-slot="storyboard-frame"
 		>
-			{cue ? (
+			{storyboard?.localThumbnail ? (
+				<img
+					alt=""
+					src={localThumbnailUrl(storyboard.localThumbnail, seconds, width * 2)}
+					className="size-full object-contain"
+				/>
+			) : cue ? (
 				<div
 					aria-hidden
 					className="absolute top-1/2 left-1/2 origin-center"
@@ -151,7 +159,7 @@ export function StoryboardPreview({
 			className={cn("pointer-events-none flex flex-col items-center gap-1", className)}
 			style={style}
 		>
-			{storyboard && storyboard.cues.length > 0 ? (
+			{storyboard && (storyboard.localThumbnail || storyboard.cues.length > 0) ? (
 				<StoryboardFrame
 					storyboard={storyboard}
 					seconds={seconds}

@@ -15,6 +15,7 @@ import {
 	type PresenterEvent,
 	type PublishOptions,
 } from "../shared/bridge.ts";
+import { EDITOR_SETUP_URL, EDITOR_SHELL_CHANNEL, type EditorShellBridge } from "../shared/editor-shell.ts";
 import { DESKTOP_ORIGINS } from "../shared/origins.ts";
 
 // Kept in step with src/main/config.ts KINEMA_ORIGINS; main re-checks every IPC call anyway.
@@ -152,4 +153,11 @@ const devOrigin = process.argv
 	?.slice("--kinema-dev-origin=".length);
 if (ORIGINS.includes(location.origin) || (devOrigin && location.origin === devOrigin)) {
 	contextBridge.exposeInMainWorld("kinemaDesktop", bridge);
+}
+
+if (location.href === EDITOR_SETUP_URL) {
+	const editorShell: EditorShellBridge = {
+		invoke: (action, origin) => ipcRenderer.invoke(EDITOR_SHELL_CHANNEL, action, origin),
+	};
+	contextBridge.exposeInMainWorld("kinemaEditorShell", editorShell);
 }

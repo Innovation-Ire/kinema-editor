@@ -3,6 +3,8 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { QUERY_KEYS, type TeamRoomServerMessage } from "#shared/contract.ts";
+import { isStandalone } from "../standalone.ts";
+import { connectHostEvents } from "./host-events.ts";
 import { connectReconnectingSocket, type RealtimeStatus } from "./socket.ts";
 
 function applySignal(queryClient: QueryClient, message: TeamRoomServerMessage): void {
@@ -40,6 +42,10 @@ export function useTeamRoom(enabled: boolean): { status: RealtimeStatus } {
 		if (!enabled) {
 			setStatus("idle");
 			return;
+		}
+		if (isStandalone()) {
+			const events = connectHostEvents(queryClient, setStatus);
+			return () => events.close();
 		}
 		const socket = connectReconnectingSocket({
 			path: "/api/rooms/team",

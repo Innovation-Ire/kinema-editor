@@ -40,6 +40,17 @@ import { videoVisibilityConditions } from "./key-scope.ts";
 import { breadcrumbsFromMap } from "./mappers.ts";
 
 export const conformRoutes = new Hono<AppEnv>();
+/** A standalone host supplies authenticated local URLs and never polls cloud renditions. */
+const hostDownloads = new WeakMap<
+	Env,
+	(videoId: string, role: "source" | "proxy") => Promise<string | null>
+>();
+export function bindConformDownloads(
+	env: Env,
+	download: (videoId: string, role: "source" | "proxy") => Promise<string | null>,
+) {
+	hostDownloads.set(env, download);
+}
 
 /** A preparing rendition is asked about at most this often. */
 export const POLL_INTERVAL_MS = 15_000;
@@ -125,6 +136,7 @@ function clipRows(loaded: Loaded, video: VideoRow, folderPath: string): ClipRows
 // Renditions still preparing: ask Mux (read-only), remember the answer.
 
 async function refreshPreparing(env: Env, db: Db, rows: ClipRows[], now: number): Promise<void> {
+	if (hostDownloads.has(env)) return;
 	const due = rows
 		.filter(
 			(r) =>
@@ -224,6 +236,20 @@ async function shapeClips(
 	return await Promise.all(
 		rows.map(async (r) => {
 			const { clip, location } = buildClip(r);
+			const host = hostDownloads.get(env);
+			if (host) {
+				// Imported cloud metadata cannot make a local file available.
+				clip.proxy = {
+					...clip.proxy,
+					status: "unavailable",
+					url: null,
+					expiresAt: null,
+					detail: "Cloud proxy preparation is unavailable on this host; use host playback.",
+				};
+				if (options.originals)
+					clip.original = { ...clip.original, url: await host(r.video.id, "source"), expiresAt: null };
+				return clip;
+			}
 			if (signProxies && location) {
 				const url = await signLocation(env, location, expiresAt);
 				if (url) clip.proxy = { ...clip.proxy, url, expiresAt };
@@ -367,6 +393,16 @@ conformRoutes.post("/conform", async (c) => {
 
 // POST /conform/proxies { folderId | videoIds, resolution }
 conformRoutes.post("/conform/proxies", async (c) => {
+	if (hostDownloads.has(c.env))
+		return c.json(
+			{
+				error: {
+					code: "standalone_unsupported",
+					message: "Cloud proxy preparation is unavailable; use host playback.",
+				},
+			},
+			501,
+		);
 	const db = c.var.db;
 	const { user, principal } = c.var;
 	requireWrite(user);
