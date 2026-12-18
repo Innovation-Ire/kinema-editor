@@ -291,3 +291,37 @@ https://www.gnupg.org/documentation/manuals/gnupg/gpgv.html. `gpgv` trusts its k
 and does not independently establish current key expiry/revocation status; the
 reviewed keyring/signer approval must include that assessment. Rejecting adverse
 status records does not replace independently reviewed key validity.
+
+## Read-only verification-tool supply investigation
+
+The sandbox already contains Debian `gpg`/`gpgv` 2.2.40-1.1+deb12u2 and
+`debian-archive-keyring` 2023.3+deb12u2. Local inventory of `/usr/bin/gpgv`
+has SHA-256 `e82416f3ae002b63c0731f311519c55fc9e7d3c8bdadbd64239833298f09a2cf`;
+this is observed inventory, not an approved Mac tool or independent provenance.
+The archive keyring authenticates archive metadata, not automatically a developer's
+signed source descriptor. The bounded read-only investigation identified:
+
+- Developer keyring candidate [debian-keyring_2022.12.24_all.deb](https://deb.debian.org/debian/pool/main/d/debian-keyring/debian-keyring_2022.12.24_all.deb),
+  metadata-reported SHA-256 `d7a415d181dfff22b6bad62d493181cc38dbde484d4c50de92c065b58d4a4071`.
+- The [exact x264 descriptor](https://deb.debian.org/debian/pool/main/x/x264/x264_0.164.3095+gitbaee400-3.dsc)
+  declares issuer fingerprint `42627E841D9967DA83E1FA9021936B36600FCD89`.
+  This is unverified signature metadata, not a trusted primary-signer pin.
+  The [Debian maintainer profile](https://nm.debian.org/person/sramacher/)
+  lists `F78CBA07817BB149A11D339069F2FC516EA71993`; their relationship has not
+  been verified. Neither value populates the production trust policy.
+- Portable implementation candidate [pkgconf 1.8.1 source](https://deb.debian.org/debian/pool/main/p/pkgconf/pkgconf_1.8.1.orig.tar.xz),
+  descriptor-reported SHA-256 `644361ada2942be05655d4452eb018791647c31bba429b287f1f68deb2dc6840`.
+  This is a source candidate, not authenticated Mac binary supply.
+
+The minimum next acquisition proposal is the exact developer-keyring package,
+x264 descriptor, FFmpeg release key and detached signature, and matching signed
+Debian archive metadata binding the package digest, in an isolated workspace.
+Existing-tool key inspection and signature verification require separate explicit
+authorization. The chain to establish is archive metadata → keyring package digest
+→ developer keyring → verified descriptor signer/primary relationship → source
+digest, with independent expiry/revocation assessment. Older keyring metadata alone
+does not establish current validity. No package/source/key was downloaded or
+verification tool executed in this investigation. This proposal does not authorize
+Mac source acquisition/builds, native GPG/pkgconf supply, SDK execution, signing,
+packaging or GPL redistribution, and no authenticated Mac dependency closure was
+established.

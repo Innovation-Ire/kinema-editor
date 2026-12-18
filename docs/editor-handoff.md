@@ -23,8 +23,9 @@ are retained under `.hoplite/artifacts/`:
 
 Independent reviewer confirmed the production connector-composition regression
 and actual-host recovery fixture in source, not by executing tests. Recovery is
-same-path/same-host-identity with fresh authentication and media range reads;
-it does not seed edit revisions/comments/jobs or exercise network/system service.
+same-path/same-host-identity with fresh authentication and media range reads.
+The expanded recovery milestone below additionally seeds edit revisions, review
+threads and durable jobs; network/system service recovery remains unverified.
 
 ## Remaining implementation deliverables
 
@@ -91,3 +92,17 @@ authenticated-command ordering, prefix isolation, binary audits and codec-smoke
 interpretation now have offline fixture coverage. Combined Node fixtures, scoped
 strict TypeScript/Biome and diff checks pass; exact external anchors and canonical
 SDK/path limitations are documented in the supply contract. No native actions ran.
+
+## Expanded recovery follow-up
+
+The follow-up to `a1e30ed` extends same-path disposable recovery to immutable edit
+revisions, review thread origins and durable cancelled/queued jobs. Supported
+runtime close/recreation preserves state and authentication identity; starting its
+workers resumes the queued restore without duplicating its request or reviving the
+cancelled job. Original and rendered hashes, device revocation, fresh login, CSRF,
+full/ranged reads and ffprobe checks pass. Focused recovery/runtime native tests,
+host strict TypeScript, scoped Biome and diff checks pass; logs are
+`recovery-expanded-native.log` and `recovery-expanded-typecheck.log`. This is not
+HTTP/process/installed-service or browser recovery. The supply document separately
+records read-only GPG/keyring/pkgconf candidates and a bounded acquisition proposal;
+no native Mac execution or distribution approval is implied.

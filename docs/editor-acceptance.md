@@ -571,3 +571,35 @@ and `.hoplite/artifacts/ffmpeg-execution-typecheck.log`. These are fixture resul
 not native acceptance. Exact missing signer/keyring/tool version/origin approval
 and SDK policy inputs are itemized in `docs/editor-runtime-supply.md`; production
 execution, source acquisition, native signing and GPL distribution remain blocked.
+
+## Expanded persisted-state recovery acceptance
+
+The follow-up to `a1e30ed` extends the existing disposable actual-host backup test,
+without changing production behavior. Before backup it publishes an initial edit
+and an appended revision, creates a discussion and reply tied to the original
+revision, and persists cancelled and queued restore jobs. It closes the runtime,
+dumps the database, archives media/state, deletes the source database/files and
+restores into a fresh database at the same isolated absolute paths.
+
+After `createRuntime` → `close` → `createRuntime`, the fixture compares immutable
+revision rows, sequence identity/current revision, messages/comments and job
+states, checks original/rendered hashes, revokes the copied device session through
+the supported API, observes old-cookie 401, signs in with the same user identity,
+and rejects an invalid CSRF token. Repeated request keys retain their existing
+comment/job identities. `runtime.start()` resumes the queued restore, publishes
+one further revision, and leaves the cancelled job cancelled. Authenticated full
+and ranged media reads and ffprobe frame verification also pass.
+
+Fresh scoped verification: with `.hoplite/native/bin` on PATH and
+`HOST_TEST_DATABASE_URL=postgres://hoplite@127.0.0.1:55432/kinema_test`,
+`node --experimental-transform-types --test --test-concurrency=1 apps/host/src/backup.integration.test.ts apps/host/src/runtime.test.ts`
+passes without failures/skips (`recovery-expanded-native.log`). Host strict
+TypeScript passes (`recovery-expanded-typecheck.log`), as do scoped Biome and
+`git diff --check`. An initial parent test invocation omitted native tools from
+PATH, causing the adjacent runtime test to fail with `spawn ffmpeg ENOENT`;
+the corrected invocation above passes. No production defect was found.
+
+This proves in-process supported runtime recreation and worker resumption, not
+HTTP listener/process restart, installed service, network/TLS, changed absolute
+paths, browser playback, ownership/ACL or encrypted-backup recovery. No managed
+preview listener, installed system service or real library was touched.

@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, readFile, rename, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import type { HostConfig } from "./config.ts";
@@ -19,10 +20,11 @@ const run = promisify(execFile);
 type Runtime = {
 	app: { request(url: string, init?: RequestInit): Promise<Response> };
 	repository: { pool: Pool };
+	start(): void;
 	close(): Promise<void>;
 };
 
-test("isolated backup restores project identity and authenticated original seeking at preserved paths", {
+test("isolated backup reopens persisted edits, review threads, jobs and authenticated media at preserved paths", {
 	skip: !database,
 	timeout: 120000,
 }, async (t) => {
@@ -119,7 +121,8 @@ test("isolated backup restores project identity and authenticated original seeki
 		assert.equal(setup.status, 201, await setup.clone().text());
 		cookie = setup.headers.get("set-cookie")?.split(";")[0] ?? "";
 		assert.ok(cookie);
-		csrf = String((await json("/session")).csrfToken);
+		const initialSession = await json("/session");
+		csrf = String(initialSession.csrfToken);
 		const project = await json("/projects", { name: "Restorable project" }, 201);
 		const projectId = String(project.id);
 		const roots = await json(`/projects/${projectId}/roots`);
@@ -135,6 +138,120 @@ test("isolated backup restores project identity and authenticated original seeki
 		const before = requiredRow(await host.repository.pool.query(query, [mediaId]));
 		assert.equal(before.sha256, checksum);
 		assert.ok(before.video_id);
+		const sequence = await json(
+			`/projects/${projectId}/sequences`,
+			{
+				name: "Recoverable edit",
+				sourceRanges: [{ mediaId, sourceInFrame: 0, sourceOutFrame: 48 }],
+				idempotencyKey: "backup-sequence",
+			},
+			201,
+		);
+		const sequenceId = String(sequence.id);
+		const sequencePath = `/sequences/${sequenceId}`;
+		const jobs = (value: Record<string, unknown>) => value.jobs as Record<string, unknown>[];
+		const revisions = (value: Record<string, unknown>) => value.revisions as Record<string, unknown>[];
+		const waitForPublication = async (jobId: string) => {
+			const deadline = Date.now() + 30000;
+			while (Date.now() < deadline) {
+				const job = await json(`/jobs/${jobId}`);
+				if (job.state === "published") return job;
+				assert.ok(!["failed", "cancelled"].includes(String(job.state)), JSON.stringify(job));
+				await delay(100);
+			}
+			assert.fail(`Job ${jobId} did not publish within 30 seconds`);
+		};
+		const initialJob = jobs(await json(sequencePath))[0];
+		assert.ok(initialJob);
+		host.start();
+		await waitForPublication(String(initialJob.id));
+		const initialCut = await json(sequencePath);
+		const initialRevision = revisions(initialCut)[0];
+		assert.ok(initialRevision?.videoId);
+		assert.equal(initialRevision.durationFrames, 48);
+		assert.equal(initialRevision.parentId, null);
+		const comment = await json(
+			`${sequencePath}/requests`,
+			{
+				action: "discussion",
+				text: "Keep the opening shot",
+				expectedRevisionId: initialRevision.id,
+				range: { startFrame: 12, endFrame: 24 },
+				idempotencyKey: "backup-comment",
+			},
+			201,
+		);
+		const editedJob = await json(
+			`${sequencePath}/sources`,
+			{
+				expectedRevisionId: initialRevision.id,
+				sourceRanges: [{ mediaId, sourceInFrame: 24, sourceOutFrame: 48 }],
+				idempotencyKey: "backup-append",
+			},
+			202,
+		);
+		await waitForPublication(String(editedJob.id));
+		const editedCut = await json(sequencePath);
+		const editedRevision = revisions(editedCut).find((r) => r.id === editedCut.currentRevisionId);
+		assert.ok(editedRevision?.videoId);
+		assert.equal(editedRevision.parentId, initialRevision.id);
+		assert.equal(editedRevision.durationFrames, 72);
+		const originThread = {
+			videoId: initialRevision.videoId,
+			parentId: comment.id,
+			commentId: comment.id,
+			revisionId: initialRevision.id,
+		};
+		const replyInput = {
+			action: "discussion",
+			text: "The opening is retained in the extended cut",
+			expectedRevisionId: editedRevision.id,
+			origin: originThread,
+			idempotencyKey: "backup-thread-reply",
+		};
+		const reply = await json(`${sequencePath}/requests`, replyInput, 201);
+		// Recreate without starting workers so queued/cancelled jobs are backed up deterministically.
+		await host.close();
+		host = undefined;
+		host = await createRuntime(config(sourceName));
+		const restoreInput = {
+			revisionId: initialRevision.id,
+			expectedRevisionId: editedRevision.id,
+			idempotencyKey: "backup-pending-restore",
+		};
+		const cancelledJob = await json(
+			`${sequencePath}/restore`,
+			{
+				...restoreInput,
+				idempotencyKey: "backup-cancelled-restore",
+			},
+			202,
+		);
+		await json(`/jobs/${cancelledJob.id}/cancel`, {});
+		const pendingJob = await json(`${sequencePath}/restore`, restoreInput, 202);
+		const savedCut = await json(sequencePath);
+		assert.equal(revisions(savedCut).length, 2);
+		assert.equal(jobs(savedCut).length, 4);
+		assert.equal(jobs(savedCut).find((j) => j.id === pendingJob.id)?.state, "queued");
+		assert.equal(jobs(savedCut).find((j) => j.id === cancelledJob.id)?.state, "cancelled");
+		const comments = savedCut.comments as Record<string, unknown>[];
+		assert.equal(comments.find((c) => c.id === comment.id)?.videoId, initialRevision.videoId);
+		assert.deepEqual(comments.find((c) => c.id === comment.id)?.range, { start: 0.5, end: 1 });
+		assert.equal(comments.find((c) => c.id === reply.id)?.parentId, comment.id);
+		assert.equal(comments.find((c) => c.id === reply.id)?.videoId, initialRevision.videoId);
+		const revisionQuery = "SELECT * FROM host_revisions WHERE sequence_id=$1 ORDER BY created_at,id";
+		const savedRevisions = (await host.repository.pool.query(revisionQuery, [sequenceId])).rows;
+		const artifactChecksums = new Map<string, string>();
+		for (const revision of revisions(savedCut)) {
+			const artifact = await request(String(revision.previewUrl).replace("/api/editor", ""));
+			assert.equal(artifact.status, 200);
+			artifactChecksums.set(
+				String(revision.id),
+				createHash("sha256")
+					.update(Buffer.from(await artifact.arrayBuffer()))
+					.digest("hex"),
+			);
+		}
 		await host.close();
 		host = undefined;
 		await run(tool("pg_dump"), [
@@ -169,8 +286,15 @@ test("isolated backup restores project identity and authenticated original seeki
 		);
 		host = await createRuntime(config(restoredName));
 		assert.deepEqual(requiredRow(await host.repository.pool.query(query, [mediaId])), before);
-		// Invalidate copied device sessions before using a fresh restored-host login.
-		await host.repository.pool.query("UPDATE host_device_sessions SET revoked_at=clock_timestamp()");
+		assert.deepEqual((await host.repository.pool.query(revisionQuery, [sequenceId])).rows, savedRevisions);
+		await host.close();
+		host = undefined;
+		host = await createRuntime(config(restoredName));
+		// Revoke the copied session through the supported API, then authenticate afresh.
+		const copiedSession = await json("/session");
+		const copiedDevice = (copiedSession.devices as { id: string; current: boolean }[]).find((d) => d.current);
+		assert.ok(copiedDevice);
+		await json(`/devices/${copiedDevice.id}/revoke`, {});
 		assert.equal((await request(`/projects/${projectId}/media/${mediaId}/original`)).status, 401);
 		cookie = "";
 		csrf = "";
@@ -182,7 +306,48 @@ test("isolated backup restores project identity and authenticated original seeki
 		assert.equal(login.status, 200, await login.clone().text());
 		cookie = login.headers.get("set-cookie")?.split(";")[0] ?? "";
 		assert.ok(cookie);
-		csrf = String((await json("/session")).csrfToken);
+		const recoveredSession = await json("/session");
+		csrf = String(recoveredSession.csrfToken);
+		assert.deepEqual(recoveredSession.user, initialSession.user);
+		const reopenedCut = await json(sequencePath);
+		for (const field of [
+			"id",
+			"projectId",
+			"name",
+			"currentRevisionId",
+			"revisions",
+			"messages",
+			"comments",
+			"jobs",
+		])
+			assert.deepEqual(reopenedCut[field], savedCut[field], `Recovered ${field}`);
+		assert.deepEqual((await host.repository.pool.query(revisionQuery, [sequenceId])).rows, savedRevisions);
+		assert.deepEqual(await json(`${sequencePath}/requests`, replyInput, 201), reply);
+		assert.equal((await json(`${sequencePath}/restore`, restoreInput, 202)).id, pendingJob.id);
+		assert.equal(
+			(await request(`${sequencePath}/restore`, restoreInput, { "x-csrf-token": "invalid" })).status,
+			403,
+		);
+		for (const revision of revisions(reopenedCut)) {
+			const artifact = await request(String(revision.previewUrl).replace("/api/editor", ""));
+			assert.equal(artifact.status, 200);
+			assert.equal(
+				createHash("sha256")
+					.update(Buffer.from(await artifact.arrayBuffer()))
+					.digest("hex"),
+				artifactChecksums.get(String(revision.id)),
+			);
+		}
+		host.start();
+		const resumedJob = await waitForPublication(String(pendingJob.id));
+		assert.equal(resumedJob.requestId, pendingJob.requestId);
+		const resumedCut = await json(sequencePath);
+		assert.equal(revisions(resumedCut).length, 3);
+		const resumedRevision = revisions(resumedCut).find((r) => r.id === resumedCut.currentRevisionId);
+		assert.equal(resumedRevision?.parentId, editedRevision.id);
+		assert.equal(resumedRevision?.durationFrames, 48);
+		assert.equal(jobs(resumedCut).find((j) => j.id === cancelledJob.id)?.state, "cancelled");
+		assert.equal(jobs(resumedCut).length, 4);
 		const projects = await json("/projects");
 		assert.ok(JSON.stringify(projects).includes(projectId));
 		assert.ok(JSON.stringify(projects).includes("Restorable project"));
@@ -218,7 +383,7 @@ test("isolated backup restores project identity and authenticated original seeki
 		]);
 		assert.equal(JSON.parse(probe.stdout).streams[0].nb_frames, "48");
 		t.diagnostic(
-			`Restore proof: full original ${bytes.length} bytes, sha256=${checksum}; database identities preserved; fresh-session project reopen, full read and two byte ranges passed.`,
+			`Restore proof: full original ${bytes.length} bytes, sha256=${checksum}; two published revisions, review thread origins and four durable jobs survived restore and runtime close/recreate; queued restore published a third revision; original and rendered artifact hashes, fresh-session identity, CSRF and byte ranges passed (in-process runtime, not network or installed-service proof).`,
 		);
 	} finally {
 		await host?.close();
