@@ -135,7 +135,7 @@ Use a fresh whitespace-free build directory. The recipe deliberately relocates
 its output to `<work>/relocated runtime/postgres`, with the original install
 prefix absent, before auditing and smoke testing. The requested native
 architecture must match the Mac, and the deployment target must match the shared
-Forge runtime target. Optional `--electron-info` accepts local XML Info.plist
+Forge runtime target. `--electron-info` is required for `--execute` (optional for planning) and accepts local XML Info.plist
 metadata for the pinned Electron version as an additional compatibility check.
 
 Actual execution requires **both** `--execute` and the explicit acknowledgement

@@ -462,6 +462,8 @@ async function main() {
 		!targets.architectures.includes(values["--arch"])
 	)
 		throw new Error("Desktop runtime targets must match pinned Electron and requested architecture.");
+	if (executeRequested && !values["--electron-info"])
+		throw new Error("--execute requires --electron-info from the local pinned Electron app.");
 	const evidence = values["--electron-info"]
 		? electronEvidence(await readFile(values["--electron-info"], "utf8"), desktop.devDependencies.electron)
 		: { electronVersion: targets.electronVersion, electronMinimum: targets.minimumDeploymentTarget };

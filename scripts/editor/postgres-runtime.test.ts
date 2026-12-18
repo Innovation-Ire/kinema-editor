@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { test } from "node:test";
@@ -218,4 +218,33 @@ test("source hash mismatch and incompatible Mach-O deployment commands fail clos
 	assert.throws(() =>
 		auditDeploymentTarget("cmd LC_BUILD_VERSION\n cmdsize 32\n platform 2\n minos 12.0", "14.0"),
 	);
+});
+
+test("execution requires local Electron evidence before work or native actions", async () => {
+	const temporary = await mkdtemp(join(tmpdir(), "postgres-evidence-test-"));
+	try {
+		const work = join(temporary, "not-created");
+		const args = [
+			"scripts/editor/postgres-runtime.ts",
+			"--archive",
+			join(temporary, "not-downloaded.tar.bz2"),
+			"--work",
+			work,
+			"--arch",
+			"arm64",
+			"--deployment-target",
+			"12.0",
+		];
+		const plan = spawnSync(process.execPath, args, { encoding: "utf8" });
+		assert.equal(plan.status, 0, plan.stderr);
+		const execution = spawnSync(process.execPath, [...args, "--execute"], {
+			encoding: "utf8",
+			env: { ...process.env, KINEMA_POSTGRES_BUILD_APPROVAL: "" },
+		});
+		assert.notEqual(execution.status, 0);
+		assert.match(execution.stderr, /--execute requires --electron-info/);
+		await assert.rejects(lstat(work), { code: "ENOENT" });
+	} finally {
+		await rm(temporary, { recursive: true, force: true });
+	}
 });

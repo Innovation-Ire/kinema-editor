@@ -505,3 +505,11 @@ relocation, signing and relocated-cluster smoke remain unverified on both Mac
 architectures and require approval. FFmpeg supply/license closure remains
 separate. Full runtime checks at `394e836` above are not attributed to this new
 packaging code. The application runtime itself is unchanged by this milestone.
+
+
+Review follow-up to `1774592`: native CLI execution now requires `--electron-info`
+from the local pinned Electron app before entering the execution path. Planning
+alone may use the configured floor. A regression verifies that missing evidence
+fails before work-directory creation or native actions; all eight fixtures pass
+under `node --test scripts/editor/postgres-runtime.test.ts`. Scoped strict
+TypeScript, Biome and diff checks pass. No native execution was performed.

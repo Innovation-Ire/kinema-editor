@@ -65,3 +65,8 @@ document for invocation and output layout. Fixture tests, scoped strict typechec
 and Biome pass; desktop typecheck passes and its suite retains explicitly skipped
 native cases. Exact commands/logs are in the acceptance ledger's offline recipe
 milestone. No real Mac source build, relocation, signing or smoke was performed.
+
+Execution-gate review follow-up: `--execute` additionally requires the local pinned
+Electron XML plist via `--electron-info`; only planning retains the configured
+fallback. Eight fixture tests pass, including rejection before work/native actions.
+Native execution remains unverified and approval-gated.
