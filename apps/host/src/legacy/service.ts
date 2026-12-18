@@ -1,3 +1,5 @@
+import { videoTimelineRoutes } from "../../../worker/api/video-timeline.ts";
+import { conformRoutes, bindConformDownloads } from "../../../worker/api/conform.ts";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
@@ -207,6 +209,18 @@ export function createLegacyService(options: LegacyOptions) {
 				VIDEO_ROOM: signal,
 				TEAM_ROOM: signal,
 			} as unknown as Env;
+			bindConformDownloads(c.env, async (videoId, role) => {
+				if (role !== "source" || !options.media?.download) return null;
+				const local = (
+					await client.query(
+						"SELECT 1 FROM host_media WHERE video_id=$1 UNION ALL SELECT 1 FROM host_publications WHERE video_id=$1 LIMIT 1",
+						[videoId],
+					)
+				).rows.length;
+				return local
+					? `${sessions.origin}/api/videos/${encodeURIComponent(videoId)}/files/source/download`
+					: null;
+			});
 			if (objects)
 				bindAttachmentStorage(c.env, { store: objects, db: client, session, origin: sessions.origin });
 			// The child router receives a real ExecutionContext; await side effects before releasing its transaction.
@@ -312,6 +326,8 @@ export function createLegacyService(options: LegacyOptions) {
 		foldersRoutes,
 		videosRoutes,
 		versionsRoutes,
+		videoTimelineRoutes,
+		conformRoutes,
 		linksRoutes,
 		commentsRoutes,
 		metadataRoutes,

@@ -90,7 +90,12 @@ test("existing review handlers on PostgreSQL: drawings, replies, queries, versio
 		);
 		const objects = new PostgresObjectStore(pool, directory);
 		await objects.initialize();
-		let app = createLegacyService({ pool, sessions, objects });
+		let app = createLegacyService({
+			pool,
+			sessions,
+			objects,
+			media: { playback: async () => new Response(), download: async () => new Response() },
+		});
 		async function request(path: string, method = "GET", body?: unknown, grant = first) {
 			const response = await app.request(`https://kinema.example/api${path}`, {
 				method,
@@ -249,6 +254,68 @@ test("existing review handlers on PostgreSQL: drawings, replies, queries, versio
 		await request(`/comments/${comment.id}`, "PATCH", { resolved: true });
 		assert.equal((await request(`/comments?video=${video.id}&status=resolved&topLevel=true`)).data.length, 1);
 		assert.ok((await request("/search?q=fix&types=comments")).data.length > 0);
+		const timeline = await app.request(`https://kinema.example/api/videos/${video.id}/timeline?format=csv`, {
+			headers: { cookie: first.cookie.split(";")[0]! },
+		});
+		assert.equal(timeline.status, 200);
+		assert.match(await timeline.text(), /Fix this frame/);
+		const imported = await request(`/videos/${video.id}/timeline`, "POST", {
+			format: "edl",
+			frameRate: 24,
+			content:
+				"TITLE: Review\nFCM: NON-DROP FRAME\n001  AX V C 00:00:00:00 00:00:01:00 01:00:00:00 01:00:01:00\n* FROM CLIP NAME: Renamed original\n",
+		});
+		assert.equal(imported.matched.length, 1);
+		assert.equal(imported.matched[0].video.id, original.id);
+		assert.equal(
+			(await pool.query("SELECT raw_id FROM video_links WHERE cut_id=$1", [video.id])).rows[0]!.raw_id,
+			original.id,
+		);
+		await pool.query(
+			"UPDATE videos SET mux_asset_id='cloud-fixture',mux_playback_id='cloud-playback' WHERE id=$1",
+			[original.id],
+		);
+		await pool.query(
+			"INSERT INTO proxy_renditions(video_id,mux_asset_id,resolution,status,requested_at,updated_at) VALUES($1,'cloud-fixture','720p','preparing',0,0)",
+			[original.id],
+		);
+		await pool.query(
+			"INSERT INTO video_files(video_id,role,status,key,filename,content_type,updated_at) VALUES($1,'source','ready','cloud/source.mov','source.mov','video/quicktime',0) ON CONFLICT(video_id,role) DO UPDATE SET key=excluded.key,status=excluded.status,filename=excluded.filename,content_type=excluded.content_type",
+			[original.id],
+		);
+		const conform = await request("/conform", "POST", { videoIds: [original.id], originals: true });
+		assert.equal(
+			conform.data[0].original.url,
+			`${sessions.origin}/api/videos/${original.id}/files/source/download`,
+		);
+		assert.equal(conform.data[0].proxy.url, null);
+		assert.equal(conform.data[0].proxy.status, "unavailable");
+		assert.equal(
+			(await pool.query("SELECT last_polled_at FROM proxy_renditions WHERE video_id=$1", [original.id]))
+				.rows[0]!.last_polled_at,
+			null,
+		);
+		assert.ok((await request(`/folders/${folder.id}/conform`)).data.length);
+		for (const format of ["csv", "ale"]) {
+			const response = await app.request(
+				`https://kinema.example/api/folders/${folder.id}/conform?format=${format}`,
+				{ headers: { cookie: first.cookie.split(";")[0]! } },
+			);
+			assert.equal(response.status, 200);
+			assert.match(await response.text(), /source.mov/);
+		}
+		const proxies = await app.request("https://kinema.example/api/conform/proxies", {
+			method: "POST",
+			headers: {
+				cookie: first.cookie.split(";")[0]!,
+				origin: sessions.origin,
+				"x-csrf-token": first.csrfToken,
+				"content-type": "application/json",
+			},
+			body: JSON.stringify({ videoIds: [original.id] }),
+		});
+		assert.equal(proxies.status, 501);
+
 		await request(`/videos/${video.id}/views`);
 		const versions = await Promise.all(
 			Array.from({ length: 3 }, () => request(`/videos/${video.id}/versions`, "POST", {})),
