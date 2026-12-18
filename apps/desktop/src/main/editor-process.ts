@@ -41,12 +41,12 @@ export class EditorProcess {
 			for (const [key, value] of Object.entries(process.env)) if (value !== undefined && key !== "ELECTRON_RUN_AS_NODE") env[key] = value;
 			Object.assign(env, {
 				DATABASE_URL: databaseUrl,
-				KINEMA_HOST_DATA_DIR: dataDir,
-				KINEMA_HOST_MEDIA_ROOTS: JSON.stringify(mediaRoots),
-				KINEMA_HOST_CLIENT_DIR: paths.client,
-				KINEMA_HOST_BIND: "127.0.0.1",
-				KINEMA_HOST_PORT: String(port),
-				KINEMA_HOST_ORIGIN: origin,
+				KINEMA_DATA_DIR: dataDir,
+				KINEMA_MEDIA_ROOTS: JSON.stringify(mediaRoots),
+				KINEMA_ASSETS_DIR: paths.client,
+				KINEMA_BIND: "127.0.0.1",
+				KINEMA_PORT: String(port),
+				KINEMA_ORIGIN: origin,
 				KINEMA_HOST_INSTANCE_ID: instanceId,
 				KINEMA_FFMPEG: paths.ffmpeg,
 				KINEMA_FFPROBE: paths.ffprobe,

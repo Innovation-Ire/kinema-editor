@@ -45,10 +45,10 @@ Environment passed by the Mac shell:
 
 - `DATABASE_URL`: private Unix-socket PostgreSQL connection; dedicated `postgres`
   database and `kinema` bootstrap owner within the private cluster.
-- `KINEMA_HOST_DATA_DIR`: `userData/editor`, or explicit `KINEMA_DESKTOP_DATA_DIR`.
-- `KINEMA_HOST_MEDIA_ROOTS`: JSON array of canonical, owner-picked directories.
-- `KINEMA_HOST_CLIENT_DIR`: bundled `editor-client` directory.
-- `KINEMA_HOST_BIND=127.0.0.1`, `KINEMA_HOST_PORT`, `KINEMA_HOST_ORIGIN`: local
+- `KINEMA_DATA_DIR`: `userData/editor`, or explicit `KINEMA_DESKTOP_DATA_DIR`.
+- `KINEMA_MEDIA_ROOTS`: JSON array of canonical, owner-picked directories.
+- `KINEMA_ASSETS_DIR`: bundled `editor-client` directory.
+- `KINEMA_BIND=127.0.0.1`, `KINEMA_PORT`, `KINEMA_ORIGIN`: local
   listener and public origin. The port is saved to preserve device sessions;
   if occupied, stop the conflicting process rather than silently changing hosts.
 - `KINEMA_FFMPEG`, `KINEMA_FFPROBE`: absolute executable paths.
