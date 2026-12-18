@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fixture } from "../../../../shared/editor/test-fixtures.ts";
 import { DEFAULT_WORKSPACE_CONFIG } from "../../../desktop/src/host/watcher/config.ts";
-import { type AgentContext, createAgentService } from "../agent/service.ts";
+import type { AgentContext } from "../agent/service.ts";
+import type { HostConfig } from "../config.ts";
 import { PostgresMediaRepository } from "../db/media.ts";
 import { migrate } from "../db/migrate.ts";
 import { createPool } from "../db/pool.ts";
@@ -14,13 +15,14 @@ import type { HostRepository } from "../db/repository.ts";
 import { IndexedMediaService, LegacyLifecycle } from "../legacy/lifecycle.ts";
 import { createToolRunner } from "../media/process.ts";
 import { MediaService } from "../media/service.ts";
+import { createConnectorRuntime } from "./connector-runtime.ts";
 import type { ModelInput } from "./model.ts";
-import type { ConnectionService } from "./service.ts";
+import { PlanModel } from "./model.ts";
 
 const url = process.env.HOST_TEST_DATABASE_URL;
 test("agent inspects and validates watched originals independently of staging importer; forged outside originals fail", {
 	skip: !url,
-}, async () => {
+}, async (t) => {
 	const admin = createPool(url!),
 		schema = `agent_indexed_${randomUUID().replaceAll("-", "")}`;
 	const directory = await mkdtemp(join(tmpdir(), "agent-indexed-"));
@@ -137,15 +139,6 @@ test("agent inspects and validates watched originals independently of staging im
 			original_revision_id: "revision",
 		};
 		const repository = { pool, authorizeTool: async () => request } as unknown as HostRepository;
-		const connections = {
-			assertBackground: async () => {},
-			repository: {
-				remoteAsset: async () => null,
-				getDrive: async () => null,
-				candidates: async () => ({ items: [{ assetId: record.id, description: "Watched shot" }] }),
-				reserveUsage: async () => ({ settle: async () => {} }),
-			},
-		} as unknown as ConnectionService;
 		const batch = [{ type: "trim", clipId: "shot", sourceIn: 0, sourceOut: 12, mode: "preserve" }];
 		const invoke = async (
 			assetId: string,
@@ -159,69 +152,77 @@ test("agent inspects and validates watched originals independently of staging im
 				{ action: "propose", batch, selections: [], explanation: "Trimmed the inspected shot" },
 			];
 			const seen: ModelInput[][] = [];
-			const config = {
+			const runtime = await createConnectorRuntime({
+				config: { dataDir: directory } as HostConfig,
 				repository,
 				media: agentMedia,
-				importer,
-				connections,
-				driveStagingDirectory: staging,
-				model: {
-					turn: async (input: readonly ModelInput[]) => {
-						seen.push(structuredClone(input) as ModelInput[]);
-						assert.ok(actions.length);
-						const action = actions.shift() as { action: string };
-						// Scripted visual evaluator, not live model inference: the decision uses returned JPEG pixels.
-						if (action.action === "propose" && inspect) {
-							const images = input
-								.flatMap((message) => (typeof message.content === "string" ? [] : message.content))
-								.filter((part) => part.type === "input_image");
-							assert.ok(images.length > 0, "The model must receive actual source stills");
-							const image = images[0]!;
-							assert.equal(image.type, "input_image");
-							if (image.type !== "input_image") throw new Error("Missing image evidence");
-							const jpeg = join(directory, `${randomUUID()}.jpg`),
-								pixel = join(directory, `${randomUUID()}.rgb`);
-							await writeFile(jpeg, Buffer.from(image.image_url.split(",")[1]!, "base64"));
-							await run("ffmpeg", [
-								"-hide_banner",
-								"-loglevel",
-								"error",
-								"-i",
-								jpeg,
-								"-vf",
-								"scale=1:1",
-								"-frames:v",
-								"1",
-								"-pix_fmt",
-								"rgb24",
-								"-f",
-								"rawvideo",
-								pixel,
-							]);
-							const rgb = await readFile(pixel);
-							await Promise.all([rm(jpeg), rm(pixel)]);
-							if (!(rgb[2]! > rgb[0]! + 100 && rgb[2]! > rgb[1]! + 100))
-								return {
-									text: JSON.stringify({
-										action: "clarify",
-										text: "The returned image is not blue; leave the shot unchanged.",
-									}),
-									inputTokens: 1,
-									outputTokens: 1,
-								};
-						}
-						return { text: JSON.stringify(action), inputTokens: 1, outputTokens: 1 };
-					},
-				},
-			};
-			const agent = createAgentService(config);
-			const result = await agent.run(
-				request,
-				selectedDocument,
-				{ id: "job", workerId: "worker", fence: "1" },
-				new AbortController().signal,
-			);
-			return { result, seen };
+				credentials: { read: async () => null, write: async () => {}, remove: async () => {} },
+			});
+			t.mock.method(runtime.connections, "assertBackground", async () => {});
+			t.mock.method(runtime.connections.repository, "remoteAsset", async () => null);
+			t.mock.method(runtime.connections.repository, "getDrive", async () => null);
+			t.mock.method(runtime.connections.repository, "candidates", async () => ({
+				items: [{ assetId: record.id, description: "Watched shot" }],
+			}));
+			t.mock.method(runtime.connections.repository, "reserveUsage", async () => ({ settle: async () => {} }));
+			const modelMock = t.mock.method(PlanModel.prototype, "turn", async (input: readonly ModelInput[]) => {
+				seen.push(structuredClone(input) as ModelInput[]);
+				assert.ok(actions.length);
+				const action = actions.shift() as { action: string };
+				// Scripted visual evaluator, not live model inference: the decision uses returned JPEG pixels.
+				if (action.action === "propose" && inspect) {
+					const images = input
+						.flatMap((message) => (typeof message.content === "string" ? [] : message.content))
+						.filter((part) => part.type === "input_image");
+					assert.ok(images.length > 0, "The model must receive actual source stills");
+					const image = images[0]!;
+					assert.equal(image.type, "input_image");
+					if (image.type !== "input_image") throw new Error("Missing image evidence");
+					const jpeg = join(directory, `${randomUUID()}.jpg`),
+						pixel = join(directory, `${randomUUID()}.rgb`);
+					await writeFile(jpeg, Buffer.from(image.image_url.split(",")[1]!, "base64"));
+					await run("ffmpeg", [
+						"-hide_banner",
+						"-loglevel",
+						"error",
+						"-i",
+						jpeg,
+						"-vf",
+						"scale=1:1",
+						"-frames:v",
+						"1",
+						"-pix_fmt",
+						"rgb24",
+						"-f",
+						"rawvideo",
+						pixel,
+					]);
+					const rgb = await readFile(pixel);
+					await Promise.all([rm(jpeg), rm(pixel)]);
+					if (!(rgb[2]! > rgb[0]! + 100 && rgb[2]! > rgb[1]! + 100))
+						return {
+							text: JSON.stringify({
+								action: "clarify",
+								text: "The returned image is not blue; leave the shot unchanged.",
+							}),
+							inputTokens: 1,
+							outputTokens: 1,
+						};
+				}
+				return { text: JSON.stringify(action), inputTokens: 1, outputTokens: 1 };
+			});
+			try {
+				const result = await runtime.agent(
+					request,
+					selectedDocument,
+					{ id: "job", workerId: "worker", fence: "1" },
+					new AbortController().signal,
+				);
+				return { result, seen };
+			} finally {
+				await runtime.close();
+				modelMock.mock.restore();
+			}
 		};
 		const success = await invoke(record.id, true);
 		assert.equal(success.result.kind, "candidate");
