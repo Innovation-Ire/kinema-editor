@@ -395,3 +395,30 @@ source tree after relocation. Hosting instructions now require an isolated
 namespace retaining original absolute paths, not an unsupported directory-only
 move. This is database/media recovery evidence, not installed systemd/HTTPS,
 credential rotation or post-restore authenticated playback acceptance.
+
+The `8391656` root check completed successfully: `pnpm check`, 57 test files /
+1028 tests, exit 0 (`final-check.log`). The production-composition test now calls
+`createConnectorRuntime` rather than constructing the agent directly, retaining
+real watched-source reads and outside-root rejection. Focused native proof at
+`9a7e864`: 1 passed, zero skipped (`composition-focused.log`). Its author also
+reported mutation proof: reverting composition to the staging resolver fails
+with `outside_root`; this is reported separately from the parent rerun.
+
+Supported read-only GitHub checks confirm PR 2 open/draft and Actions enabled,
+with the CI workflow active. The repository workflow triggers every pull request
+without draft/path filters, yet branch run-list is empty and PR checks returns
+“no checks reported”. This remains an unexplained remote execution gate, not
+passing CI; no Actions settings or paid dispatch were changed.
+
+Mac runtime supply research now prefers PostgreSQL **15.18** over 17.12 to match
+the tested major. Proposed official source archive:
+`https://ftp.postgresql.org/pub/source/v15.18/postgresql-15.18.tar.bz2`, SHA-256
+`11df0df97fe3ea4ba9a791faaf39cee1d2fe571e78885b5b55d8517d27c323b4`.
+The existing Debian-binary approval does **not** authorize source acquisition,
+Mac compilation/execution or redistribution. No new source download occurred.
+The Mac launcher uses a private owner-only Unix socket, `listen_addresses=''`
+and rejected TCP authentication; omitting PostgreSQL SSL is appropriate only for
+that private runtime, not an arbitrary remote database. Other-major clusters
+remain blocked by `PG_VERSION` until a separately validated migration. FFmpeg
+source/dependency/license closure and both-architecture packaging proof remain
+incomplete; no unrelated major upgrade is assumed.
