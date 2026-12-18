@@ -190,7 +190,7 @@ describe("host editor HTTP boundaries", () => {
 			}),
 		};
 		registerEditorRoutes(app, services);
-		return { app, submit, query, select };
+		return { app, submit, query, select, services };
 	}
 	it("rejects unverified model requests before queuing inference", async () => {
 		const { app, submit } = fixture();
@@ -361,5 +361,97 @@ describe("host editor HTTP boundaries", () => {
 		});
 		expect(response.status).toBe(400);
 		expect(query).not.toHaveBeenCalled();
+	});
+	it("persists the exact origin comment and revision and inherits them for follow-ups", async () => {
+		const { app, query, services } = fixture();
+		services.modelStatus = async () => ({
+			status: "connected",
+			model: "verified",
+			reasoning: null,
+			verifiedAt: new Date(0).toISOString(),
+			backgroundAuthorized: false,
+			message: null,
+		});
+		const fallback = query.getMockImplementation();
+		if (!fallback) throw new Error("Missing fixture query");
+		const persisted: Record<string, unknown>[] = [];
+		query.mockImplementation(async (sql, values) => {
+			let rows: Record<string, unknown>[] | undefined;
+			if (sql.includes("SELECT c.id FROM comments c JOIN host_publications")) rows = [{ id: values?.[0] }];
+			else if (sql.includes("FROM videos WHERE")) rows = [{ id: "video-origin" }];
+			else if (sql.includes("SELECT id,parent_id FROM comments"))
+				rows = [{ id: values?.[0], parent_id: "thread-root" }];
+			else if (sql.includes("SELECT id FROM comments")) rows = [{ id: "thread-root" }];
+			else if (sql.includes("SELECT r.id,p.video_id FROM host_revisions"))
+				rows = [{ id: "revision-origin", video_id: "video-origin" }];
+			else if (sql.includes("SELECT * FROM host_requests WHERE id=$1"))
+				rows = persisted.filter((r) => r.id === values?.[0]);
+			else if (sql.includes("SELECT revision_id FROM host_publications WHERE request_id"))
+				rows = [{ revision_id: "revision-result" }];
+			else if (sql.includes("INSERT INTO host_requests")) {
+				const row = {
+					id: values?.[0],
+					project_id: values?.[1],
+					sequence_id: values?.[2],
+					original_revision_id: values?.[8],
+					original_video_id: values?.[10],
+					parent_comment_id: values?.[11],
+					origin_comment_id: values?.[14],
+					origin_revision_id: values?.[15],
+					state: "queued",
+				};
+				persisted.push(row);
+				rows = [row];
+			}
+			return rows
+				? ({ rows, rowCount: rows.length } as Awaited<ReturnType<typeof fallback>>)
+				: fallback(sql, values);
+		});
+		const send = (body: Record<string, unknown>) =>
+			app.request("/api/editor/sequences/seq/requests", {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({
+					action: "edit",
+					text: "Adjust this moment",
+					expectedRevisionId: "revision-current",
+					...body,
+				}),
+			});
+		const origin = {
+			commentId: "reply-comment",
+			parentId: "thread-root",
+			videoId: "video-origin",
+			revisionId: "revision-origin",
+		};
+		expect((await send({ idempotencyKey: "origin-request", origin })).status).toBe(202);
+		expect(persisted[0]).toMatchObject({
+			original_revision_id: "revision-current",
+			parent_comment_id: "thread-root",
+			origin_comment_id: "reply-comment",
+			origin_revision_id: "revision-origin",
+		});
+		expect((await send({ idempotencyKey: "followup", followUpRequestId: persisted[0]?.id })).status).toBe(
+			202,
+		);
+		expect(persisted[1]).toMatchObject({
+			original_revision_id: "revision-result",
+			original_video_id: "video-origin",
+			parent_comment_id: "thread-root",
+			origin_comment_id: "reply-comment",
+			origin_revision_id: "revision-origin",
+		});
+		for (const changed of [{ commentId: "different-reply" }, { revisionId: "different-revision" }]) {
+			const response = await send({
+				idempotencyKey: JSON.stringify(changed),
+				followUpRequestId: persisted[0]?.id,
+				origin: { ...origin, ...changed },
+			});
+			expect(response.status).toBe(400);
+			expect(await response.json()).toMatchObject({
+				error: "Follow-up cannot move the original thread context",
+			});
+		}
+		expect(persisted).toHaveLength(2);
 	});
 });

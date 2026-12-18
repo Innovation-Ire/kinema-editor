@@ -949,6 +949,8 @@ export function registerEditorRoutes(app: Hono<Env>, services: EditorRouteServic
 			profile: { annotation: input.annotation, annotationFrame: input.annotationFrame, origin: input.origin },
 			originalVideoId: input.origin?.videoId,
 			parentCommentId: input.origin?.parentId,
+			originCommentId: input.origin?.commentId,
+			originRevisionId: input.origin?.revisionId,
 			followUpRequestId: input.followUpRequestId,
 		});
 		return c.json(await jobFor(String(req.id)), 202);
