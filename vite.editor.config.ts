@@ -1,0 +1,24 @@
+import { fileURLToPath } from "node:url";
+import tailwindcss from "@tailwindcss/vite";
+import { tanstackRouter } from "@tanstack/router-plugin/vite";
+import react from "@vitejs/plugin-react";
+import { defineConfig } from "vite";
+
+// Same entry, styles, design tokens and routes; no Wrangler or Worker runtime.
+export default defineConfig({
+	root: fileURLToPath(new URL(".", import.meta.url)),
+	publicDir: "apps/web/public",
+	envPrefix: "KINEMA_EDITOR_PUBLIC_",
+	define: { "import.meta.env.VITE_API_ORIGIN": JSON.stringify("") },
+	plugins: [
+		tanstackRouter({
+			target: "react",
+			autoCodeSplitting: true,
+			routesDirectory: "./apps/web/src/routes",
+			generatedRouteTree: "./apps/web/src/routeTree.gen.ts",
+		}),
+		react(),
+		tailwindcss(),
+	],
+	build: { outDir: "dist/editor-client", emptyOutDir: true, sourcemap: false },
+});

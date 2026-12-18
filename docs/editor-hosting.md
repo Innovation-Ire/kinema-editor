@@ -181,3 +181,41 @@ second-device sign-in/revocation, authenticated Range/upload/WebSocket behavior,
 software encoding and a real backup/restore rehearsal. These are pending until
 performed against the assembled runtime; no bundled binary or native proof is
 claimed here.
+
+## Standalone build commands
+
+Run with the repository's approved Node runtime (Node 22.18+ with TypeScript
+stripping, or newer). No Cloudflare build plugin is loaded:
+
+```
+node scripts/editor/generate-routes.ts
+node scripts/editor/build.ts client
+node scripts/editor/build.ts host
+# Or build both, client first:
+node scripts/editor/build.ts
+KINEMA_TOOLS_SOURCE=/absolute/approved/runtime node scripts/editor/stage-tools.ts darwin arm64
+```
+
+Route generation uses the generator already pinned through the TanStack router
+plugin and must precede `tsc -b` on a clean checkout. Recommended package scripts:
+`editor:routes`, `editor:build`, `editor:build:client`, `editor:build:host`, and
+`editor:stage-tools` invoking the respective commands above; prefix the existing
+`typecheck` command with `node scripts/editor/generate-routes.ts &&`.
+The client uses the existing root HTML, React entry, public assets, styles and
+routes, emits `dist/editor-client`, and uses same-origin API requests rather than
+inheriting a cloud `VITE_API_ORIGIN` from local environment files. The host build
+emits `dist/host/main.mjs`, bundles JS dependencies, preserves Node builtins and
+rejects Cloudflare runtime imports. Any migration data loaded from disk must be
+copied by the host's build integration into `dist/host`; this bundler does not
+invent migration paths or copy unrelated cloud migrations.
+
+Tool staging requires complete `postgres/` and `ffmpeg/` subdirectories, checks
+executable permissions, platform/architecture headers, PostgreSQL bootstrap data,
+and internal relative symlinks, and records SHA-256 hashes. It rejects script
+wrappers (including local development wrappers), escaping/absolute symlinks,
+universal Mach-O binaries, and replacement of an existing `dist/tools`. It never
+downloads or executes supplied binaries. This structural check is not proof of
+relocatability: test shared-library resolution, `initdb`, restart, psql, software
+encoding and licensing on the target OS before packaging. Stage separately for
+each target architecture. Source the full approved runtime, not `.hoplite` test
+wrappers.
