@@ -1,5 +1,5 @@
 import { createHmac, createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from "node:crypto";
-import { type Pool, type Row, transaction } from "../db/pool.ts";
+import { type Pool, type Row, requiredRow, transaction } from "../db/pool.ts";
 import { HostError } from "../db/repository.ts";
 
 const SCRYPT_N = 32768;
@@ -23,7 +23,7 @@ export async function hashPassword(password: string): Promise<string> {
 export async function verifyPassword(password: string, encoded: string): Promise<boolean> {
  if (Buffer.byteLength(password) > MAX_PASSWORD_BYTES) return false;
  const [algorithm,n,r,p,salt,key,...extra] = encoded.split("$");
- if (extra.length || algorithm !== "scrypt" || n !== String(SCRYPT_N) || r !== String(SCRYPT_R) || p !== String(SCRYPT_P) || !/^[a-f0-9]{32}$/.test(salt ?? "") || !/^[a-f0-9]{128}$/.test(key ?? "")) return false;
+ if (!salt || !key || extra.length || algorithm !== "scrypt" || n !== String(SCRYPT_N) || r !== String(SCRYPT_R) || p !== String(SCRYPT_P) || !/^[a-f0-9]{32}$/.test(salt ?? "") || !/^[a-f0-9]{128}$/.test(key ?? "")) return false;
  return equal((await derive(password,Buffer.from(salt,"hex"))).toString("hex"),key);
 }
 
@@ -76,9 +76,9 @@ export class SessionService {
  /** key must use the socket peer, or a configured trusted proxy's verified peer; never arbitrary X-Forwarded-For. */
  async rateLimit(key: string, limit: number, windowSeconds: number): Promise<void> {
   if (!Number.isInteger(limit) || limit < 1 || !Number.isInteger(windowSeconds) || windowSeconds < 1) throw new Error("Invalid rate limit");
-  const row = (await this.pool.query(`INSERT INTO host_rate_limits(bucket,hits,reset_at) VALUES($1,1,clock_timestamp()+($2*interval '1 second'))
+  const row = requiredRow(await this.pool.query(`INSERT INTO host_rate_limits(bucket,hits,reset_at) VALUES($1,1,clock_timestamp()+($2*interval '1 second'))
    ON CONFLICT(bucket) DO UPDATE SET hits=CASE WHEN host_rate_limits.reset_at<=clock_timestamp() THEN 1 ELSE host_rate_limits.hits+1 END,
-   reset_at=CASE WHEN host_rate_limits.reset_at<=clock_timestamp() THEN clock_timestamp()+($2*interval '1 second') ELSE host_rate_limits.reset_at END RETURNING hits`,[tokenHash(key),windowSeconds])).rows[0];
+   reset_at=CASE WHEN host_rate_limits.reset_at<=clock_timestamp() THEN clock_timestamp()+($2*interval '1 second') ELSE host_rate_limits.reset_at END RETURNING hits`,[tokenHash(key),windowSeconds]));
   if (Number(row.hits) > limit) throw new HostError("rate_limited","Too many requests; try again later",429);
  }
 
@@ -133,8 +133,9 @@ export class SessionService {
 
  async authenticate(request: Request): Promise<AuthenticatedSession> {
   const matches = (request.headers.get("cookie") ?? "").split(";").map((part)=>part.trim()).filter((part)=>part.startsWith(`${this.cookieName}=`));
-  if (matches.length !== 1) throw new HostError("unauthenticated","Sign in to this host",401);
-  const token = matches[0].slice(this.cookieName.length+1);
+  const cookie = matches[0];
+  if (matches.length !== 1 || !cookie) throw new HostError("unauthenticated","Sign in to this host",401);
+  const token = cookie.slice(this.cookieName.length+1);
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw new HostError("unauthenticated","Sign in to this host",401);
   return this.authenticateToken(token);
  }

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { type Client, type Pool, type Queryable, type Row, transaction } from "./pool.ts";
+import { type Client, type Pool, type Queryable, type Row, requiredRow, transaction } from "./pool.ts";
 
 export class HostError extends Error {
  readonly code: string; readonly status: number;
@@ -58,8 +58,8 @@ export class HostRepository {
  }): Promise<Row> {
   return transaction(this.pool, async (db) => {
    await assertProjectAccess(db,userId,input.projectId,"edit");
-   const row = (await db.query(`INSERT INTO host_sequences(id,project_id,name,width,height,rate_num,rate_den,start_timecode,drop_frame,audio_sample_rate,stack_id)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`, [input.id ?? randomUUID(), input.projectId,input.name,input.width,input.height,input.rateNum,input.rateDen,input.startTimecode,input.dropFrame ?? false,input.audioSampleRate,randomUUID()])).rows[0];
+   const row = requiredRow(await db.query(`INSERT INTO host_sequences(id,project_id,name,width,height,rate_num,rate_den,start_timecode,drop_frame,audio_sample_rate,stack_id)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`, [input.id ?? randomUUID(), input.projectId,input.name,input.width,input.height,input.rateNum,input.rateDen,input.startTimecode,input.dropFrame ?? false,input.audioSampleRate,randomUUID()]));
    await appendEvent(db,input.projectId,"sequence.created",{id:row.id});
    return row;
   });
@@ -91,8 +91,8 @@ export class HostRepository {
     if (!previous) throw new HostError("invalid_follow_up","Follow-up belongs to another sequence",400);
    }
    const id = randomUUID();
-   const row = (await db.query(`INSERT INTO host_requests(id,project_id,sequence_id,requester_id,action,idempotency_key,input_hash,instructions,original_revision_id,target_revision_id,original_video_id,parent_comment_id,selected_range,follow_up_request_id)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14) RETURNING *`,[id,input.projectId,input.sequenceId,input.requesterId,input.action,input.idempotencyKey,hash,input.instructions,input.expectedRevisionId,input.targetRevisionId ?? null,input.originalVideoId ?? null,input.parentCommentId ?? null,JSON.stringify(input.selectedRange ?? null),input.followUpRequestId ?? null])).rows[0];
+   const row = requiredRow(await db.query(`INSERT INTO host_requests(id,project_id,sequence_id,requester_id,action,idempotency_key,input_hash,instructions,original_revision_id,target_revision_id,original_video_id,parent_comment_id,selected_range,follow_up_request_id)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14) RETURNING *`,[id,input.projectId,input.sequenceId,input.requesterId,input.action,input.idempotencyKey,hash,input.instructions,input.expectedRevisionId,input.targetRevisionId ?? null,input.originalVideoId ?? null,input.parentCommentId ?? null,JSON.stringify(input.selectedRange ?? null),input.followUpRequestId ?? null]));
    await db.query("INSERT INTO host_jobs(id,request_id,sequence_id,kind,profile,revision_id) VALUES($1,$2,$3,$4,$5::jsonb,$6)",[randomUUID(),id,input.sequenceId,input.action,JSON.stringify(input.profile ?? {}),input.action === "export" ? input.targetRevisionId ?? input.expectedRevisionId : null]);
    await appendEvent(db,input.projectId,"request.queued",{requestId:id});
    return row;
@@ -110,14 +110,14 @@ export class HostRepository {
       AND active.kind IN ('edit','restore') AND active.state='running'))
     ORDER BY CASE WHEN j.state='running' THEN 0 ELSE 1 END,j.created_at,j.id FOR UPDATE OF j SKIP LOCKED LIMIT 1`)).rows[0];
    if (!job) return null;
-   const claimed = (await db.query(`UPDATE host_jobs SET state='running',worker_id=$2,lease_until=clock_timestamp()+($3*interval '1 second'),fence=fence+1,attempt=attempt+1
-    WHERE id=$1 RETURNING *`,[job.id,workerId,leaseSeconds])).rows[0];
-   const request = (await db.query("SELECT * FROM host_requests WHERE id=$1 FOR UPDATE",[job.request_id])).rows[0];
+   const claimed = requiredRow(await db.query(`UPDATE host_jobs SET state='running',worker_id=$2,lease_until=clock_timestamp()+($3*interval '1 second'),fence=fence+1,attempt=attempt+1
+    WHERE id=$1 RETURNING *`,[job.id,workerId,leaseSeconds]));
+   const request = requiredRow(await db.query("SELECT * FROM host_requests WHERE id=$1 FOR UPDATE",[job.request_id]));
    let blocked: HostError | undefined;
    try {
     await assertProjectAccess(db,String(request.requester_id),String(request.project_id),request.action as Action);
     if (["edit","restore"].includes(String(job.kind))) {
-     const sequence = (await db.query("SELECT head_revision_id FROM host_sequences WHERE id=$1 FOR UPDATE",[job.sequence_id])).rows[0];
+     const sequence = requiredRow(await db.query("SELECT head_revision_id FROM host_sequences WHERE id=$1 FOR UPDATE",[job.sequence_id]));
      if (sequence.head_revision_id !== request.original_revision_id) blocked = new HostError("stale_revision","The cut changed. Clarify the target against the latest revision.");
     }
    } catch (error) { if (error instanceof HostError) blocked=error; else throw error; }
@@ -140,7 +140,7 @@ export class HostRepository {
   const job = (await db.query(`SELECT * FROM host_jobs WHERE id=$1 AND worker_id=$2 AND fence=$3 AND state='running'
    AND lease_until > clock_timestamp() AND NOT cancel_requested FOR UPDATE`,[lease.id,lease.workerId,lease.fence])).rows[0];
   if (!job) throw new HostError("lease_lost","Job cancelled or lease expired");
-  const request = (await db.query("SELECT * FROM host_requests WHERE id=$1 FOR UPDATE",[job.request_id])).rows[0];
+  const request = requiredRow(await db.query("SELECT * FROM host_requests WHERE id=$1 FOR UPDATE",[job.request_id]));
   return {job,request};
  }
 
@@ -166,7 +166,7 @@ export class HostRepository {
    const {job,request} = await this.fenced(db,lease);
    if (!["edit","restore"].includes(String(job.kind))) throw new HostError("read_only","Request cannot save an edit",403);
    await assertProjectAccess(db,String(request.requester_id),String(request.project_id),"edit");
-   const seq = (await db.query("SELECT * FROM host_sequences WHERE id=$1 FOR UPDATE",[job.sequence_id])).rows[0];
+   const seq = requiredRow(await db.query("SELECT * FROM host_sequences WHERE id=$1 FOR UPDATE",[job.sequence_id]));
    if (seq.head_revision_id !== request.original_revision_id) throw new HostError("stale_revision","Clarify against the current revision");
    const prior = (await db.query("SELECT * FROM host_revisions WHERE request_id=$1",[request.id])).rows[0];
    if (prior) {
@@ -178,8 +178,8 @@ export class HostRepository {
     const source = (await db.query("SELECT id FROM host_media WHERE id=$1 AND project_id=$2 AND sha256=$3 AND status='ready' AND kind='original' FOR SHARE",[media.id,request.project_id,media.sha256])).rows[0];
     if (!source) throw new HostError("media_unavailable","Original missing, changed or outside this project");
    }
-   const row = (await db.query(`INSERT INTO host_revisions(id,sequence_id,parent_id,author_id,request_id,snapshot,operations)
-    VALUES($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb) RETURNING *`,[input.id ?? randomUUID(),job.sequence_id,request.original_revision_id,request.requester_id,request.id,JSON.stringify(input.snapshot),JSON.stringify(input.operations)])).rows[0];
+   const row = requiredRow(await db.query(`INSERT INTO host_revisions(id,sequence_id,parent_id,author_id,request_id,snapshot,operations)
+    VALUES($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb) RETURNING *`,[input.id ?? randomUUID(),job.sequence_id,request.original_revision_id,request.requester_id,request.id,JSON.stringify(input.snapshot),JSON.stringify(input.operations)]));
    for (const media of input.media) await db.query("INSERT INTO host_revision_media(revision_id,media_id,sha256) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",[row.id,media.id,media.sha256]);
    await db.query("UPDATE host_jobs SET revision_id=$2 WHERE id=$1",[job.id,row.id]);
    await db.query("UPDATE host_requests SET state='rendering',target_revision_id=$2,updated_at=clock_timestamp() WHERE id=$1",[request.id,row.id]);
@@ -224,8 +224,8 @@ export class HostRepository {
    const {job,request} = await this.fenced(db,lease);
    await assertProjectAccess(db,String(request.requester_id),String(request.project_id),request.action as Action);
    if (job.revision_id !== input.revisionId) throw new HostError("revision_mismatch","Artifact does not match the job revision");
-   return (await db.query(`INSERT INTO host_artifacts(id,job_id,revision_id,profile,local_path,sha256,size_bytes,validation)
-    VALUES($1,$2,$3,$4::jsonb,$5,$6,$7,$8::jsonb) RETURNING *`,[input.id ?? randomUUID(),job.id,input.revisionId,JSON.stringify(input.profile),input.localPath,input.sha256,input.sizeBytes,JSON.stringify(input.validation)])).rows[0];
+   return requiredRow(await db.query(`INSERT INTO host_artifacts(id,job_id,revision_id,profile,local_path,sha256,size_bytes,validation)
+    VALUES($1,$2,$3,$4::jsonb,$5,$6,$7,$8::jsonb) RETURNING *`,[input.id ?? randomUUID(),job.id,input.revisionId,JSON.stringify(input.profile),input.localPath,input.sha256,input.sizeBytes,JSON.stringify(input.validation)]));
   });
  }
 
@@ -248,7 +248,7 @@ export class HostRepository {
    const {job,request} = await this.fenced(db,lease);
    if (!["edit","restore"].includes(String(job.kind))) throw new HostError("read_only","Only edits can publish",403);
    await assertProjectAccess(db,String(request.requester_id),String(request.project_id),"edit");
-   const seq = (await db.query("SELECT * FROM host_sequences WHERE id=$1 FOR UPDATE",[job.sequence_id])).rows[0];
+   const seq = requiredRow(await db.query("SELECT * FROM host_sequences WHERE id=$1 FOR UPDATE",[job.sequence_id]));
    if (seq.head_revision_id !== request.original_revision_id) throw new HostError("stale_revision","Current revision changed; clarification required");
    const artifact = (await db.query("SELECT * FROM host_artifacts WHERE id=$1 AND job_id=$2 AND revision_id=$3 AND validation->>'valid'='true'",[input.artifactId,job.id,job.revision_id])).rows[0];
    if (!artifact) throw new HostError("invalid_artifact","No validated artifact for this revision");
@@ -256,7 +256,7 @@ export class HostRepository {
     WHERE rm.revision_id=$1 FOR SHARE OF m`,[job.revision_id])).rows;
    if (sources.some(source => source.status !== "ready" || source.sha256 !== source.saved_sha256)) throw new HostError("media_unavailable","Original changed before publication");
    await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1,1))",[seq.stack_id]);
-   const version = (await db.query("SELECT COALESCE(MAX(version_number),0)+1 AS next FROM videos WHERE version_stack_id=$1",[seq.stack_id])).rows[0].next;
+   const version = requiredRow(await db.query("SELECT COALESCE(MAX(version_number),0)+1 AS next FROM videos WHERE version_stack_id=$1",[seq.stack_id])).next;
    const videoId = randomUUID();
    await db.query(`INSERT INTO videos(id,project_id,kind,title,status,resolution_tier,version_stack_id,version_number,duration_seconds,width,height,frame_rate,uploaded_by_id,created_at,updated_at)
     VALUES($1,$2,'cut',$3,'ready','1080p',$4,$5,$6,$7,$8,$9,$10,$11,$11)`,[videoId,request.project_id,input.title,seq.stack_id,version,input.durationSeconds,seq.width,seq.height,Number(seq.rate_num)/Number(seq.rate_den),request.requester_id,Date.now()]);
@@ -270,7 +270,7 @@ export class HostRepository {
    await db.query("UPDATE videos SET superseded_by_id=$2 WHERE version_stack_id=$1 AND id<>$2",[seq.stack_id,videoId]);
    const advanced = await db.query("UPDATE host_sequences SET head_revision_id=$2 WHERE id=$1 AND head_revision_id IS NOT DISTINCT FROM $3",[seq.id,job.revision_id,request.original_revision_id]);
    if (advanced.rowCount !== 1) throw new HostError("stale_revision","Sequence changed before publication");
-   const publication = (await db.query("INSERT INTO host_publications(revision_id,request_id,video_id,artifact_id) VALUES($1,$2,$3,$4) RETURNING *",[job.revision_id,request.id,videoId,artifact.id])).rows[0];
+   const publication = requiredRow(await db.query("INSERT INTO host_publications(revision_id,request_id,video_id,artifact_id) VALUES($1,$2,$3,$4) RETURNING *",[job.revision_id,request.id,videoId,artifact.id]));
    const result = {revisionId:job.revision_id,videoId,previousRevisionId:request.original_revision_id,detail:input.result ?? null};
    await this.reply(db,request,input.body,result);
    await db.query("UPDATE host_requests SET state='published',result=$2::jsonb,updated_at=clock_timestamp() WHERE id=$1",[request.id,JSON.stringify(result)]);

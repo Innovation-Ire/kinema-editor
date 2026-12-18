@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Client, type Pool, type QueryResult, type Row, transaction } from "./pool.ts";
+import { type Client, type Pool, type QueryResult, type Row, requiredRow, transaction } from "./pool.ts";
 import { migrate } from "./migrate.ts";
 import { HostRepository, submissionHash, type Submission } from "./repository.ts";
 
@@ -47,7 +47,7 @@ test("submission identity includes instructions and ignores object key order",()
 test("lost lease cannot be heartbeated, and progress is bounded",async()=>{
  const db=fake();const repository=new HostRepository(db.pool);
  await assert.rejects(repository.heartbeat({id:"job",workerId:"old",fence:"1"},0.5),/lease expired/);
- assert.match(db.calls[0],/fence=\$3/);assert.match(db.calls[0],/lease_until>clock_timestamp/);
+ assert.match(db.calls[0] ?? "",/fence=\$3/);assert.match(db.calls[0] ?? "",/lease_until>clock_timestamp/);
  await assert.rejects(repository.heartbeat({id:"job",workerId:"old",fence:"1"},2),/Invalid heartbeat/);
 });
 test("queue claims are skip-locked, ordered and exclude an active edit on the sequence",async()=>{
@@ -60,4 +60,9 @@ test("candidate writes fail before SQL mutations for a revoked lease",async()=>{
  const db=fake();const repository=new HostRepository(db.pool);
  await assert.rejects(repository.saveCandidate({id:"job",workerId:"old",fence:"1"},{snapshot:{},operations:[],media:[]}),/lease expired/);
  assert.ok(!db.calls.some(sql=>sql.startsWith("INSERT")));assert.equal(db.calls.at(-1),"ROLLBACK");
+});
+
+test("required rows fail closed rather than asserting missing data exists",()=>{
+ assert.throws(()=>requiredRow({rows:[],rowCount:0}),/required row is missing/);
+ assert.deepEqual(requiredRow({rows:[{id:"present"}],rowCount:1}),{id:"present"});
 });

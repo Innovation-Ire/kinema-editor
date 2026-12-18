@@ -28,3 +28,10 @@ export async function transaction<T>(pool: Pool, work: (client: Client) => Promi
   throw error;
  } finally { client.release(); }
 }
+
+/** Required RETURNING rows and foreign-key-backed lookups fail closed if an invariant breaks. */
+export function requiredRow<T extends Row>(result: QueryResult<T>): T {
+ const row = result.rows[0];
+ if (!row) throw new Error("Database invariant violated: required row is missing");
+ return row;
+}

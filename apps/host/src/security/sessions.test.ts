@@ -21,7 +21,7 @@ test("remote sessions require an exact HTTPS origin, with explicit loopback-only
  const local=new SessionService(pool,{...config,origin:"http://localhost:5555",allowLoopbackHttp:true});
  assert.equal(local.secure,false);
  const remote=new SessionService(pool,config);assert.equal(remote.cookieName,"__Host-kinema");
- assert.match(remote.clearCookie(),/Secure/);assert.match(remote.securityHeaders()["Content-Security-Policy"],/frame-ancestors 'none'/);
+ assert.match(remote.clearCookie(),/Secure/);assert.match(remote.securityHeaders()["Content-Security-Policy"] ?? "",/frame-ancestors 'none'/);
 });
 test("CSRF requires both the trusted origin and the session-specific random token",()=>{
  const service=new SessionService(pool,config);

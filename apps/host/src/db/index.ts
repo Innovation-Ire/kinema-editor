@@ -1,4 +1,4 @@
-export { createPool, transaction } from "./pool.ts";
+export { createPool, transaction, requiredRow } from "./pool.ts";
 export type { Pool, Client, Queryable, QueryResult, Row } from "./pool.ts";
 export { migrate } from "./migrate.ts";
 export { HostRepository, HostError, assertProjectAccess, appendEvent } from "./repository.ts";
