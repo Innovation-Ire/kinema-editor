@@ -9,8 +9,6 @@ import { probeMedia } from "../media/process.ts";
 import { MediaService, serveFile, validateDeclaration, validateSignature } from "../media/service.ts";
 import type { Pool } from "../db/pool.ts";
 import { PostgresWatcherIndex } from "./watcher.ts";
-import { maintainLegacyStores } from "./maintenance.ts";
-import type { PostgresObjectStore } from "./objects.ts";
 
 /** Use this MediaService for hosts that enable indexing in place. No source files are written. */
 export class IndexedMediaService<Context> extends MediaService<Context> {
@@ -78,16 +76,12 @@ export class IndexedMediaService<Context> extends MediaService<Context> {
 			if (saved.path !== canonical) {
 				try {
 					return await this.resolve(context, projectId, saved.id, hash);
-				} catch (error) {
-					if (
-						!(error instanceof MediaError && error.code === "changed_media") &&
-						(error as NodeJS.ErrnoException).code !== "ENOENT"
-					)
-						throw error;
+				} catch {
+					throw new MediaError(
+						"relink_required",
+						"Matching footage exists at another path; explicitly relink the saved original.",
+					);
 				}
-				// A verified move keeps identity; never replace the fingerprint of a saved source.
-				await this.options.repository.relink(projectId, saved.id, canonical);
-				return { ...saved, path: canonical };
 			}
 			return saved;
 		} finally {
@@ -139,9 +133,7 @@ export type LifecycleOptions<Context> = {
 	media: IndexedMediaService<Context>;
 	context: Context;
 	roots: readonly WatchRoot[];
-	objects?: PostgresObjectStore;
 	scanIntervalMs?: number;
-	maintenanceIntervalMs?: number;
 	maxEntries?: number;
 	onError?: (error: unknown) => void;
 };
@@ -156,16 +148,11 @@ export class LegacyLifecycle<Context> {
 	private controller = new AbortController();
 	private running = false;
 	private stopping = false;
-	private lastMaintenance = 0;
 	private readonly observed = new Map<string, { size: number; mtime: number; since: number }>();
 	constructor(options: LifecycleOptions<Context>) {
 		this.options = { ...options, roots: structuredClone(options.roots) };
 		this.index = new PostgresWatcherIndex(options.pool);
-		for (const value of [
-			options.scanIntervalMs ?? 5000,
-			options.maintenanceIntervalMs ?? 3600000,
-			options.maxEntries ?? 100000,
-		])
+		for (const value of [options.scanIntervalMs ?? 5000, options.maxEntries ?? 100000])
 			if (!Number.isSafeInteger(value) || value < 1)
 				throw new Error("Lifecycle limits must be positive integers");
 		if (new Set(options.roots.map((r) => r.id)).size !== options.roots.length)
@@ -386,10 +373,6 @@ export class LegacyLifecycle<Context> {
 					}
 			}
 			signal.throwIfAborted();
-			if (Date.now() - this.lastMaintenance >= (this.options.maintenanceIntervalMs ?? 3600000)) {
-				await maintainLegacyStores(pool, this.options.objects);
-				this.lastMaintenance = Date.now();
-			}
 			return result;
 		} finally {
 			try {

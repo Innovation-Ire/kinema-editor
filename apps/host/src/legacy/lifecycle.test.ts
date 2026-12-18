@@ -85,7 +85,6 @@ test("PostgreSQL watcher indexes approved roots in place and survives changes, m
 				},
 			],
 			scanIntervalMs: 20,
-			maintenanceIntervalMs: 1000,
 		};
 		let watcher = new LegacyLifecycle(options);
 		const index = new PostgresWatcherIndex(pool);
@@ -120,18 +119,22 @@ test("PostgreSQL watcher indexes approved roots in place and survives changes, m
 		await watcher.scan();
 		assert.equal((await index.getFile("root", "take.mp4"))!.missing, true);
 		const moved = (await index.getFile("root", "renamed.mp4"))!;
-		assert.equal(moved.videoId, second.videoId);
-		assert.equal(
-			(await media.resolve(options.context, "project", second.videoId!)).path,
-			join(source, "renamed.mp4"),
-		);
+		assert.equal(moved.videoId, null);
+		assert.match(moved.error!, /explicitly relink/);
+		assert.equal((await media.options.repository.get("project", second.videoId!))!.path, file);
+		await assert.rejects(media.resolve(options.context, "project", second.videoId!));
+		// Returning the source to its original location recovers it without rewriting its identity.
+		await rename(join(source, "renamed.mp4"), file);
+		await watcher.scan();
+		assert.equal((await index.getFile("root", "take.mp4"))!.missing, false);
+		assert.equal((await media.resolve(options.context, "project", second.videoId!)).path, file);
 		await rename(source, join(directory, "detached"));
 		await watcher.scan();
-		assert.equal((await index.getFile("root", "renamed.mp4"))!.missing, true);
+		assert.equal((await index.getFile("root", "take.mp4"))!.missing, true);
 		await assert.rejects(media.resolve(options.context, "project", second.videoId!));
 		await rename(join(directory, "detached"), source);
 		await watcher.scan();
-		assert.equal((await index.getFile("root", "renamed.mp4"))!.missing, false);
+		assert.equal((await index.getFile("root", "take.mp4"))!.missing, false);
 		denied = true;
 		await assert.rejects(watcher.scan(), /revoked/);
 		denied = false;
@@ -143,7 +146,7 @@ test("PostgreSQL watcher indexes approved roots in place and survives changes, m
 		await unapproved.stop();
 		const bounded = new LegacyLifecycle({ ...options, maxEntries: 1 });
 		await assert.rejects(bounded.scan(), /entry limit/);
-		assert.equal((await index.getFile("root", "renamed.mp4"))!.missing, false);
+		assert.equal((await index.getFile("root", "take.mp4"))!.missing, false);
 		await bounded.stop();
 		await writeFile(join(source, "invalid.mp4"), "not a movie");
 		assert.equal((await watcher.scan()).errors, 1);
