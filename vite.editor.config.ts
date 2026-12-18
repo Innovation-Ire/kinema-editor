@@ -9,7 +9,10 @@ export default defineConfig({
 	root: fileURLToPath(new URL(".", import.meta.url)),
 	publicDir: "apps/web/public",
 	envPrefix: "KINEMA_EDITOR_PUBLIC_",
-	define: { "import.meta.env.VITE_API_ORIGIN": JSON.stringify("") },
+	define: {
+		"import.meta.env.VITE_API_ORIGIN": JSON.stringify(""),
+		"import.meta.env.KINEMA_EDITOR_STANDALONE": JSON.stringify("true"),
+	},
 	plugins: [
 		tanstackRouter({
 			target: "react",

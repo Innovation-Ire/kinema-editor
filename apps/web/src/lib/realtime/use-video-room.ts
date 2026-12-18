@@ -11,6 +11,8 @@ import {
 	type VideoRoomClientMessage,
 	type VideoRoomServerMessage,
 } from "#shared/contract.ts";
+import { isStandalone } from "../standalone.ts";
+import { connectHostEvents } from "./host-events.ts";
 import { connectReconnectingSocket, type RealtimeStatus, type ReconnectingSocket } from "./socket.ts";
 
 /** While playing, the playhead goes out at most once a second; play/pause goes out at once. */
@@ -54,6 +56,11 @@ export function useVideoRoom(
 			setStatus("idle");
 			setViewers([]);
 			return;
+		}
+		if (isStandalone()) {
+			setViewers([]);
+			const events = connectHostEvents(queryClient, setStatus, videoId);
+			return () => events.close();
 		}
 		const socket = connectReconnectingSocket({
 			path: `/api/rooms/video/${encodeURIComponent(videoId)}`,

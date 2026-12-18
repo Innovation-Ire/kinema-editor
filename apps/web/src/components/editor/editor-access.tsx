@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "#/components/ui/button.tsx";
 import { type EditorSession, useEditorCommand } from "#/lib/queries/editor.ts";
+import { isStandalone, safeHostDestination } from "#/lib/standalone.ts";
 import { EditorError, EditorField } from "./editor-controls.tsx";
 
 export function EditorAccess({ session }: { session: EditorSession }) {
@@ -36,6 +37,8 @@ export function EditorAccess({ session }: { session: EditorSession }) {
 						},
 						{
 							onSuccess: () => {
+								const next = new URLSearchParams(window.location.search).get("next");
+								if (isStandalone() && next) window.location.assign(safeHostDestination(next));
 								setPassword("");
 								setSetupToken("");
 								client.removeQueries({ queryKey: ["editor"] });
