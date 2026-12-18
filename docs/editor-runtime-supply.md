@@ -1,0 +1,94 @@
+# Proposed Mac runtime supply (not delivered)
+
+Approval is pending for all source acquisition, compilation and execution below.
+The existing approval covers Debian PostgreSQL 15.18 binaries, not Mac source
+builds. This document authorizes nothing. No acquisition/build script is supplied
+until signature verification, toolchain inventory and source approval are settled.
+Existing packaging completeness checks remain mandatory.
+
+## Pinned candidate inputs
+
+| Input | Source | SHA-256 |
+| --- | --- | --- |
+| PostgreSQL 15.18 | https://ftp.postgresql.org/pub/source/v15.18/postgresql-15.18.tar.bz2 | `11df0df97fe3ea4ba9a791faaf39cee1d2fe571e78885b5b55d8517d27c323b4` |
+| FFmpeg 5.1.9 | https://ffmpeg.org/releases/ffmpeg-5.1.9.tar.xz | `d9b593bb2ba93d4b50f74177e0cdcd41747e708596367deed0c30348a71dd176` |
+| x264 0.164 r3095 / baee400 | https://deb.debian.org/debian/pool/main/x/x264/x264_0.164.3095+gitbaee400.orig.tar.gz | `8b237e94b08c196a1da22f2f25875f10be4cff3648df4eeff21e00da8f683fc2` |
+
+PostgreSQL's digest is published in the [official sidecar](https://ftp.postgresql.org/pub/source/v15.18/postgresql-15.18.tar.bz2.sha256).
+FFmpeg's digest is corroborated by [pinned Homebrew metadata](https://github.com/Homebrew/homebrew-core/blob/d60feb67e5d9e0f279be47ad5dde0f70ba7d0189/Formula/f/ffmpeg@5.rb),
+not yet independently checked against acquired bytes. Verify its [detached signature](https://ffmpeg.org/releases/ffmpeg-5.1.9.tar.xz.asc)
+against the [official release key](https://ffmpeg.org/ffmpeg-devel.asc), fingerprint
+`FCF986EA15E6E293A5644F10B4322F04D67658D8`, before accepting that digest.
+The x264 archive is Debian's upstream-source distribution, not an official
+VideoLAN release archive; its digest comes from the [Debian source descriptor](https://deb.debian.org/debian/pool/main/x/x264/x264_0.164.3095+gitbaee400-3.dsc).
+Verify that descriptor's signature with an approved Debian keyring and match the
+archive to upstream commit `baee400fa9ced6f5481a728138fed6e867b0ff7f` before building.
+The upstream repository is https://code.videolan.org/videolan/x264.git.
+No Debian packaging patches or unpinned Homebrew dependency graph are proposed.
+
+## Build contract after approval
+
+Build natively and separately on macOS arm64 and x86_64; no universal binaries.
+Candidate toolchain: preinstalled Xcode 16.4 with recorded SDK/clang versions,
+GNU make >=3.81, shell, tar/xz/bzip2, ar/ranlib, shasum, otool,
+install_name_tool and codesign. Verify availability rather than downloading tools.
+Record runner image version and deployment target. Choose the minimum macOS
+version jointly with Electron support; it is not established by this proposal.
+Signature verification additionally requires approved GPG/keyring tooling.
+FFmpeg's x264 discovery may require pkg-config/pkgconf: inspect and pin that
+build-tool input before implementing the recipe; do not silently install it.
+
+- PostgreSQL: disable readline and zlib; leave ICU, SSL, LDAP, GSSAPI, LZ4 and
+  ZSTD off. The official PG15 release archive does not require Flex/Bison for
+  ordinary compilation. Install the complete bin/lib/share tree, including
+  psql, pg_dump and pg_restore. No new third-party runtime libraries are intended.
+- x264: build static PIC library only, with CLI, OpenCL and assembly disabled.
+  This avoids optional input libraries and a new NASM supply on Intel. This is
+  a correctness-first software baseline, not a performance-qualified release.
+- FFmpeg: build ffmpeg/ffprobe, static libraries, `--enable-gpl --enable-libx264`,
+  disable shared libraries, external-library autodetection, documentation and
+  assembly. Restrict pkg-config lookup to the staged x264 prefix. Do not enable
+  nonfree/version3 features or copy Homebrew's broad codec dependency graph.
+  Retain built-in AAC and the existing application's required filters/demuxers.
+
+Static here means FFmpeg/x264 libraries, not a fully static macOS executable.
+Only Apple system dylibs/frameworks may remain external. PostgreSQL's Darwin
+libraries embed installation paths: rewrite each bundled dylib ID/reference to
+loader-relative paths, then inspect every Mach-O dependency recursively. Reject
+build-prefix, Homebrew and missing dependencies. Sign after all binary rewriting.
+Copy license notices, exact source archives, build commands and modifications
+with the release materials; hash final signed assets for staging.
+
+## Compatibility and acceptance gates
+
+Use PG15 to match tested storage. Fresh installs initialize PG15; existing PG15
+minor versions require the relevant release-note repair checks. Other-major
+clusters must fail closed, never be reinitialized. Back up before changes.
+The desktop launcher disables PostgreSQL TCP (`listen_addresses=''`), rejects
+host authentication, and passes an owner-only Unix socket URL. Its SSL-free
+runtime is not a proposed remote PostgreSQL deployment. With zlib disabled,
+backup/restore procedures must explicitly use uncompressed dumps.
+
+Move the complete tree to a different path containing spaces and make the build
+prefix unavailable. On each architecture prove initdb/start/SQL/dump/restore/stop,
+FFmpeg/ffprobe startup, libx264/AAC encode and decode, generated proxy playback,
+sequence rendering and the repository's native media tests. Run with sanitized
+PATH/library variables. Confirm missing capabilities fail before packaging.
+A source version match does not reproduce Debian's codec configuration or prove
+Mac compatibility. Record any performance loss from disabled assembly.
+
+## License and approval boundary
+
+PostgreSQL uses the PostgreSQL License: preserve its copyright, permission and
+disclaimers. x264 is GPL-2.0-or-later; enabling libx264 makes this FFmpeg build GPL,
+not LGPL-only. See https://ffmpeg.org/legal.html and
+https://www.videolan.org/developers/x264.html. Owner/legal review must approve
+redistribution and corresponding-source delivery, including exact build scripts
+and modifications. Assess codec patent obligations separately; this is not legal
+clearance for the application or binaries.
+
+Required approvals: acquire the three exact candidate sources and authenticity
+metadata; compile/execute them on both Mac architectures; relocate/ad-hoc sign;
+and distribute the GPL-covered tools and corresponding sources. Missing GPG or
+pkg-config tooling needs a separate pinned proposal. No CI settings, dependency
+manifests, source downloads or native builds are changed by this document.
