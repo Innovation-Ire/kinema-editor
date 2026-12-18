@@ -1,3 +1,5 @@
+import { getDb } from "../../../worker/db/client.ts";
+import { ensureDefaultTeam, currentTeam, defaultTeam } from "../../../worker/bootstrap.ts";
 import { maintainLegacyStores } from "./maintenance.ts";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -37,6 +39,24 @@ test("existing review handlers on PostgreSQL: drawings, replies, queries, versio
 		pool = createPool(scoped.toString());
 		await migrate(pool);
 		const compatibility = new LegacyDatabase(pool);
+		const configured = getDb({
+			DB: compatibility,
+			DEFAULT_TEAM_NAME: "  Custom host  ",
+			DEFAULT_TEAM_SLUG: " custom-host ",
+		} as unknown as Env);
+		assert.deepEqual(defaultTeam({}), { name: "Kinema", slug: "kinema" });
+		await ensureDefaultTeam(configured);
+		assert.equal((await currentTeam(configured)).name, "Custom host");
+		await ensureDefaultTeam(
+			getDb({
+				DB: compatibility,
+				DEFAULT_TEAM_NAME: "Do not rename",
+				DEFAULT_TEAM_SLUG: "other",
+			} as unknown as Env),
+		);
+		assert.equal((await pool.query("SELECT name FROM teams")).rows[0]!.name, "Custom host");
+  await pool.query("DELETE FROM teams");
+
 		await assert.rejects(
 			compatibility.batch([
 				compatibility

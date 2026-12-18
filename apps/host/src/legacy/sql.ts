@@ -72,6 +72,15 @@ const booleans = new Set([
 export function postgresSql(sql: string, parameterCount: number): string {
 	const ts = tokens(sql);
 	let count = 0;
+	for (let i = 0; i < ts.length; i++) {
+		if (name(ts[i]) !== "conflict" || ts[i + 1]?.text !== "(") continue;
+		for (let j = i + 2; j < ts.length && ts[j]?.text !== ")"; j++) {
+			if (ts[j]?.kind === "quoted" && ts[j + 1]?.text === "." && ts[j + 2]?.kind === "quoted") {
+				ts[j]!.text = "";
+				ts[j + 1]!.text = "";
+			}
+		}
+	}
 	if (!["select", "insert", "update", "delete", "with"].includes(name(ts[0]) ?? ""))
 		throw new UnsupportedLegacySql("Only application DML is supported");
 	for (let i = 0; i < ts.length; i++) {

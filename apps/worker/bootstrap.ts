@@ -3,7 +3,7 @@
 // DEFAULT_TEAM_NAME and DEFAULT_TEAM_SLUG vars, and matter only when the
 // database has no team yet: an existing team is never renamed or duplicated.
 import { asc, sql } from "drizzle-orm";
-import type { Db, TeamRow } from "./db/client.ts";
+import { teamVarsForDb, type Db, type TeamRow } from "./db/client.ts";
 import { teams } from "./db/schema.ts";
 import { newId } from "./http.ts";
 
@@ -24,9 +24,7 @@ export function defaultTeam(vars: TeamVars) {
 export async function ensureDefaultTeam(db: Db, team?: { name: string; slug: string }): Promise<void> {
 	const existing = await db.select({ id: teams.id }).from(teams).limit(1).get();
 	if (existing) return;
-	// Imported here, not at the top: scripts (bun scripts/gen-docs.ts) load this
-	// module outside workerd, and only an empty database ever gets this far.
-	team ??= defaultTeam((await import("cloudflare:workers")).env as TeamVars);
+	team ??= defaultTeam(teamVarsForDb(db));
 	await db
 		.insert(teams)
 		.values({ id: newId(), name: team.name, slug: team.slug, createdAt: Date.now() })
