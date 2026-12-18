@@ -30,6 +30,7 @@ test("native PostgreSQL upload persistence, concurrency, HTTP isolation and retr
 		await pool.query(
 			"INSERT INTO users(id,email,name,created_at) VALUES('owner','owner@example.test','Owner',0)",
 		);
+		await pool.query("INSERT INTO host_owner(user_id,password_hash) VALUES('owner','test-only')");
 		await pool.query("INSERT INTO teams(id,name,slug,created_at) VALUES('team','Team','team',0)");
 		await pool.query(
 			"INSERT INTO projects(id,team_id,name,created_at,updated_at) VALUES('project','team','Project',0,0),('other','team','Other',0,0)",

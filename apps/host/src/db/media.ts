@@ -1,7 +1,8 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import type { MediaRecord, MediaRepository, UploadRecord, TranscriptCue } from "../media/contracts.ts";
-import { HostError } from "./repository.ts";
+import { randomUUID } from "node:crypto";
+import type { MediaRecord, MediaRepository, TranscriptCue, UploadRecord } from "../media/contracts.ts";
 import { type Client, type Pool, type Queryable, type Row, requiredRow, transaction } from "./pool.ts";
+import { HostError } from "./repository.ts";
 
 function safeNumber(value: unknown): number {
 	const number = Number(value);
@@ -109,16 +110,51 @@ export class PostgresMediaRepository implements MediaRepository {
 					}),
 				],
 			);
-			const saved = mediaRecord(
-				requiredRow(
-					await db.query("SELECT * FROM host_media WHERE project_id=$1 AND sha256=$2 AND kind='original'", [
-						record.projectId,
-						record.fingerprint,
-					]),
+			const row = requiredRow(
+				await db.query(
+					"SELECT * FROM host_media WHERE project_id=$1 AND sha256=$2 AND kind='original' FOR UPDATE",
+					[record.projectId, record.fingerprint],
 				),
 			);
+			const saved = mediaRecord(row);
 			if (saved.size !== record.size)
 				throw new HostError("media_conflict", "Matching fingerprint has inconsistent size");
+			if (!row.video_id) {
+				const owner = (
+					await db.query(
+						"SELECT o.user_id FROM host_owner o JOIN users u ON u.id=o.user_id WHERE u.removed_at IS NULL",
+					)
+				).rows[0];
+				if (!owner)
+					throw new HostError("owner_required", "Host owner is required to register review media", 409);
+				const videoId = randomUUID();
+				const now = Date.now();
+				const picture = saved.probe.streams.find((stream) => stream.kind === "video");
+				await db.query(
+					`INSERT INTO videos(id,project_id,kind,title,status,resolution_tier,version_stack_id,version_number,duration_seconds,width,height,frame_rate,codec,uploaded_by_id,created_at,updated_at)
+				 VALUES($1,$2,'raw',$3,'ready',$4,$5,1,$6,$7,$8,$9,$10,$11,$12,$12)`,
+					[
+						videoId,
+						saved.projectId,
+						saved.filename,
+						(picture?.height ?? 0) > 1080 ? "2160p" : "1080p",
+						videoId,
+						saved.probe.duration,
+						picture?.width ?? null,
+						picture?.height ?? null,
+						saved.descriptor.frameRate.numerator / saved.descriptor.frameRate.denominator,
+						picture?.codec ?? null,
+						owner.user_id,
+						now,
+					],
+				);
+				await db.query(
+					`INSERT INTO video_files(video_id,role,status,filename,content_type,size_bytes,sha256,updated_at)
+				 VALUES($1,'source','ready',$2,$3,$4,$5,$6)`,
+					[videoId, saved.filename, saved.contentType, saved.size, saved.fingerprint, now],
+				);
+				await db.query("UPDATE host_media SET video_id=$2 WHERE id=$1", [saved.id, videoId]);
+			}
 			return saved;
 		};
 		return this.uploads.getStore() ? work(this.db(record.projectId)) : transaction(this.pool, work);

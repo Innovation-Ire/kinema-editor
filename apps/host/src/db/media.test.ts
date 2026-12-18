@@ -13,6 +13,8 @@ test("PostgreSQL media identity, scoped uploads, concurrent offsets, rollback an
   await admin.query(`CREATE SCHEMA ${schema}`);
   const url=new URL(connectionString!);url.searchParams.set("options",`-c search_path=${schema}`);
   pool=createPool(url.toString(),4);await migrate(pool);
+  await pool.query("INSERT INTO users(id,email,name,created_at) VALUES('owner','owner@example.test','Owner',0)");
+  await pool.query("INSERT INTO host_owner(user_id,password_hash) VALUES('owner','test-only')");
   await pool.query("INSERT INTO teams(id,name,slug,created_at) VALUES('team','Team','team',0)");
   await pool.query("INSERT INTO projects(id,team_id,name,created_at,updated_at) VALUES('project','team','Project',0,0),('other','team','Other',0,0)");
   let repo=new PostgresMediaRepository(pool);
