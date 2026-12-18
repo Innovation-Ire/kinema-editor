@@ -3,8 +3,8 @@
 // creates the Mux webhook and signing key, migrates D1, builds and deploys,
 // then prints the URL to open /setup and the one-time setup token.
 //
-//   pnpm install && pnpm run setup         (plain `pnpm setup` is pnpm's own command)
-//   pnpm run setup --help                  every flag
+//   pnpm install && pnpm run cloud:setup         (plain `pnpm setup` is pnpm's own command)
+//   pnpm run cloud:setup --help                  every flag
 //
 // Safe to re-run: what exists is found and kept, only what is missing is
 // created, and the deploy picks up code changes, so a re-run is also how a
@@ -71,7 +71,7 @@ const SECRETS = [
 ] as const;
 type SecretName = (typeof SECRETS)[number];
 
-const HELP = `Usage: pnpm run setup [options]
+const HELP = `Usage: pnpm run cloud:setup [options]
 
 Sets up (or updates) a self-hosted Kinema on your Cloudflare account.
 
@@ -344,7 +344,7 @@ function writeDeployConfig(config: Record<string, unknown>): void {
 	const header = [
 		MARKER,
 		"// This deployment's own Worker settings, merged over wrangler.jsonc by",
-		"// vite.config.ts at build time (docs/deploy.md). Re-run `pnpm run setup`",
+		"// vite.config.ts at build time (docs/deploy.md). Re-run `pnpm run cloud:setup`",
 		"// after pulling changes to wrangler.jsonc's bindings: it rewrites the keys",
 		"// it manages (names, bindings, routes, origins) and keeps any others.",
 		"// Git-ignored. Secrets don't go here.",
@@ -983,10 +983,10 @@ async function setUpMux(plan: Plan, credentials: Credentials): Promise<string[]>
 
 async function migrateBuildDeploy(): Promise<void> {
 	step("Database migrations");
-	if ((await runLive("pnpm", ["run", "db:migrate:remote"], { cwd: ROOT })) !== 0)
-		fail("pnpm db:migrate:remote failed.");
+	if ((await runLive("pnpm", ["run", "cloud:db:migrate:remote"], { cwd: ROOT })) !== 0)
+		fail("pnpm cloud:db:migrate:remote failed.");
 	step("Build");
-	if ((await runLive("pnpm", ["run", "build"], { cwd: ROOT })) !== 0) fail("pnpm build failed.");
+	if ((await runLive("pnpm", ["run", "cloud:build"], { cwd: ROOT })) !== 0) fail("pnpm cloud:build failed.");
 	step("Deploy");
 	if ((await runLive(WRANGLER, ["deploy"], { cwd: ROOT })) !== 0) fail("wrangler deploy failed.");
 }
@@ -1039,7 +1039,7 @@ function printSummary(
 		info("it adds the route, points APP_ORIGIN/API_ORIGIN at it and allows it in the bucket's CORS rule.");
 	}
 	if (qc === "off") {
-		info("Uploads skip quality checks. To enable them, re-run pnpm run setup with");
+		info("Uploads skip quality checks. To enable them, re-run pnpm run cloud:setup with");
 		info("--qc image --qc-image <ref> (a prebuilt qc-runner image) or --qc dockerfile (needs Docker).");
 	}
 	for (const line of manual) warn(line);

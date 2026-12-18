@@ -1,19 +1,25 @@
-# Deploying Kinema
+# Legacy Cloudflare deployment (opt-in)
 
-Kinema is one Cloudflare Worker: the SPA's static assets plus a Hono API, a
+For normal local setup, use the [README](../README.md) and
+[standalone hosting guide](editor-hosting.md). `pnpm run setup`, `pnpm dev`,
+`pnpm build` and `pnpm start` now target the local app. This document is only
+for the retained cloud deployment and its paid external services. Do not run
+these provisioning commands for a local installation.
+
+In this legacy deployment Kinema is one Cloudflare Worker: the SPA's static assets plus a Hono API, a
 D1 database, an R2 bucket, two Durable Objects, queues and a QC container.
 People sign in with Kinema's own email and password, or through Cloudflare
 Access ("Sign-in" below), and a video provider (Mux; see
 `docs/video-providers.md`) handles encoding and playback.
 
-## Quick start: `pnpm run setup`
+## Quick start: `pnpm run cloud:setup`
 
 Install Node.js 22.12 or newer and pnpm 10. Setup uses the Wrangler version
 installed by pnpm. From the repo root, run
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm run setup        # not `pnpm setup`: that is pnpm's own command
+pnpm run cloud:setup        # not `pnpm setup`: that is pnpm's own command
 ```
 
 Enable **Workers Paid** and R2, then open Workers & Pages in Cloudflare
@@ -24,7 +30,7 @@ so setup can create the signing key and webhook. Copy the token ID and
 secret when shown. Setup prompts for them before creating resources,
 then asks for R2 credentials once the bucket exists.
 Built-in sign-in needs no identity provider. Setup asks a few questions
-(`pnpm run setup --help` lists the flags; `--yes` never asks and reads the
+(`pnpm run cloud:setup --help` lists the flags; `--yes` never asks and reads the
 credentials from the environment, see below) and ends by printing the URL to
 open `/setup` and the one-time setup token.
 
@@ -58,7 +64,7 @@ re-run is also how you deploy a new release. In order:
    `https://<name>.<subdomain>.workers.dev/webhooks/mux`, and stores their
    secrets. Mux returns a webhook's signing secret only when it is created.
    Without System Write, setup asks for both or prints the manual step.
-7. **Deploy.** `pnpm db:migrate:remote`, `pnpm build`, `wrangler deploy`.
+7. **Deploy.** `pnpm cloud:db:migrate:remote`, `pnpm run cloud:build`, `wrangler deploy`.
 8. **Secrets.** Sets the missing ones with `wrangler secret bulk`: the R2
    credentials, `R2_ENDPOINT`, `R2_BUCKET_NAME`, the Mux token, signing key
    and webhook secret, and a generated `SETUP_TOKEN`.
@@ -100,7 +106,7 @@ one of:
   ```sh
   docker build --platform linux/amd64 -f apps/qc-runner/Dockerfile -t kinema-qc-runner:1 .
   pnpm exec wrangler containers push kinema-qc-runner:1
-  pnpm run setup --qc image --qc-image registry.cloudflare.com/<account id>/kinema-qc-runner:1
+  pnpm run cloud:setup --qc image --qc-image registry.cloudflare.com/<account id>/kinema-qc-runner:1
   ```
 - `dockerfile`: builds `apps/qc-runner/Dockerfile` during the deploy, as
   `wrangler.jsonc` does. Needs Docker running.
@@ -135,7 +141,7 @@ The sections below are the manual steps setup automates, kept as reference.
 - `wrangler.deploy.jsonc` (git-ignored) holds one deployment's own settings:
   `routes`, the D1 `database_id`, `placement` and vars such as `API_ORIGIN`
   and `APP_ORIGIN`. Start from `wrangler.deploy.example.jsonc`. When it
-  exists, `vite.config.ts` merges it over `wrangler.jsonc` and `pnpm build`
+  exists, `vite.config.ts` merges it over `wrangler.jsonc` and `pnpm run cloud:build`
   writes the result to `dist/kinema/wrangler.json`, which `wrangler deploy`
   uses (through `.wrangler/deploy/config.json`). Top-level keys replace
   `wrangler.jsonc`'s, `vars` are merged, and `d1_databases` entries are
@@ -146,7 +152,7 @@ The sections below are the manual steps setup automates, kept as reference.
 Check what a build will deploy before deploying:
 
 ```sh
-pnpm build && jq '{routes, workers_dev, placement, vars, d1_databases}' dist/kinema/wrangler.json
+pnpm cloud:build && jq '{routes, workers_dev, placement, vars, d1_databases}' dist/kinema/wrangler.json
 ```
 
 ## One-time setup
@@ -157,7 +163,7 @@ pnpm build && jq '{routes, workers_dev, placement, vars, d1_databases}' dist/kin
    (`pnpm exec wrangler d1 create kinema`, `pnpm exec wrangler r2 bucket create kinema`),
    put the database id in `wrangler.deploy.jsonc`, and apply migrations:
    ```sh
-   pnpm db:migrate:remote
+   pnpm cloud:db:migrate:remote
    ```
 3. **R2 CORS:** add the web app's origin to the bucket's CORS rule next to
    `http://localhost:5296`. The rule allows `GET`, `PUT` and `HEAD`, all
@@ -255,8 +261,8 @@ with the `API_KEY_LIMITER` binding. There is no password reset by email: an
 admin removes the member and sends a new invite link, which keeps their
 account and sets a new password.
 
-Locally, put `AUTH_MODE=builtin` and `SETUP_TOKEN=…` in `.env.local` and
-apply migrations with `pnpm db:migrate:local`.
+For legacy Worker development (`pnpm cloud:dev`), put `AUTH_MODE=builtin` and `SETUP_TOKEN=…` in `.env.local` and
+apply migrations with `pnpm cloud:db:migrate:local`.
 
 ### Cloudflare Access
 
@@ -280,12 +286,12 @@ into the repo root:
 ```sh
 pnpm install --frozen-lockfile
 pnpm typecheck && pnpm lint && pnpm test
-pnpm build                  # merges wrangler.deploy.jsonc into dist/kinema/wrangler.json
-pnpm db:migrate:remote      # only when migrations/ changed
+pnpm cloud:build            # merges wrangler.deploy.jsonc into dist/kinema/wrangler.json
+pnpm cloud:db:migrate:remote      # only when migrations/ changed
 pnpm exec wrangler deploy   # deploys dist/kinema/wrangler.json
 ```
 
-`pnpm run deploy` builds and deploys in one go (plain `pnpm deploy` is
+`pnpm run cloud:deploy` builds and deploys in one go (plain `pnpm deploy` is
 pnpm's own command). Always build before `wrangler deploy`: without a build
 there is no `dist/` and no redirect, and wrangler would read `wrangler.jsonc`
 without the deployment's settings.

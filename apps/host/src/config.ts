@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
+import { chmod, link, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 import { z } from "zod";
 
@@ -19,7 +19,10 @@ export type HostConfig = {
 	transcription?: { executable: string; modelPath: string };
 };
 const identitySchema = z.object({ hostId: z.string().uuid(), setupToken: z.string().min(32) }).strict();
-export async function readConfig(env: Record<string, string | undefined> = process.env): Promise<HostConfig> {
+export type LaunchConfig = Omit<HostConfig, "databaseUrl"> & { databaseUrl?: string };
+export async function readConfig(
+	env: Record<string, string | undefined> = process.env,
+): Promise<LaunchConfig> {
 	let transcription: HostConfig["transcription"];
 	if (env.KINEMA_WHISPER_EXECUTABLE || env.KINEMA_WHISPER_MODEL) {
 		const executable = env.KINEMA_WHISPER_EXECUTABLE;
@@ -49,18 +52,23 @@ export async function readConfig(env: Record<string, string | undefined> = proce
 		)
 	)
 		throw new Error("Non-loopback hosts require a trusted HTTPS origin");
-	if (!env.DATABASE_URL) throw new Error("DATABASE_URL is required for the PostgreSQL host");
 	await mkdir(dataDir, { recursive: true, mode: 0o700 });
 	await chmod(dataDir, 0o700);
 	const path = join(dataDir, "host-identity.json");
+	const candidate = join(dataDir, `.host-identity-${randomUUID()}`);
 	try {
 		await writeFile(
-			path,
+			candidate,
 			JSON.stringify({ hostId: randomUUID(), setupToken: randomBytes(32).toString("base64url") }),
 			{ flag: "wx", mode: 0o600 },
 		);
-	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+		try {
+			await link(candidate, path);
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+		}
+	} finally {
+		await rm(candidate, { force: true });
 	}
 	await chmod(path, 0o600);
 	const identity = identitySchema.parse(JSON.parse(await readFile(path, "utf8")));

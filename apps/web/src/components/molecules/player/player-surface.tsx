@@ -1,4 +1,3 @@
-import MuxVideo from "@mux/mux-video/react";
 import { type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnnotationEditor } from "#/components/annotate/annotation-editor.tsx";
 import { AnnotationView } from "#/components/annotate/annotation-view.tsx";
@@ -12,9 +11,11 @@ import { cn } from "#/lib/utils.ts";
 import type { Annotation, AnnotationShape } from "#shared/annotations.ts";
 import { cueLabel } from "#shared/captions.ts";
 import type { PlaybackSession } from "#shared/contract.ts";
+import { MediaVideo } from "./media-video.tsx";
 import { PlayerPoster } from "./player-poster.tsx";
 import {
 	CORRECTED_TRACK,
+	nativeVideo,
 	type PlayerElement,
 	type PlayerStore,
 	readPlayer,
@@ -22,10 +23,7 @@ import {
 } from "./player-store.ts";
 import "./player-surface.css";
 
-/* The picture and nothing else: Mux Video (`<mux-video>`: a <video> running hls.js on
-   signed tokens, with Mux Data; no player chrome at all, so none to hide
-   and none to download), the annotations over the frame (or the drawing
-   surface), and a
+/* Native local video, or the optional cloud player, with annotations and a
    48px play glyph on the poster before the first play. A click toggles
    playback and a double-click toggles full screen; the page's one control
    bar and timeline do everything else.
@@ -83,7 +81,7 @@ function startupEstimateKbps(): number | undefined {
 
 /** Keeps hls.js's measured bandwidth for the next startup. */
 function rememberBandwidth(player: PlayerElement | null) {
-	const estimate = player?._hls?.bandwidthEstimate;
+	const estimate = player && "_hls" in player ? player._hls?.bandwidthEstimate : undefined;
 	if (estimate && Number.isFinite(estimate) && estimate > 0) {
 		localStorage.setItem(BANDWIDTH_KEY, String(Math.round(estimate / 1000)));
 	}
@@ -214,11 +212,11 @@ export function PlayerSurface({
 		const player = playerRef.current;
 		const list = player?.textTracks;
 		if (!player || !list) return;
-		if (corrections?.revision && player.nativeEl) {
+		if (corrections?.revision) {
 			const enabled = store.get().captions !== "off";
 			const track =
 				Array.from(list).find((entry) => entry.label === CORRECTED_TRACK) ??
-				player.nativeEl.addTextTrack("captions", CORRECTED_TRACK, corrections.language ?? "");
+				nativeVideo(player).addTextTrack("captions", CORRECTED_TRACK, corrections.language ?? "");
 			track.mode = "hidden";
 			for (const cue of Array.from(track.cues ?? [])) track.removeCue(cue);
 			for (const cue of corrections.cues)
@@ -250,7 +248,7 @@ export function PlayerSurface({
 		};
 		list.addEventListener("addtrack", onAdd);
 		return () => list.removeEventListener("addtrack", onAdd);
-	}, [active, playerRef, store, corrections]);
+	}, [active, playerRef, store, corrections, mediaKey]);
 
 	const drawing = editor !== null;
 	/* Mux Data's view metadata (Mux Player took these as metadata-* attributes). */
@@ -271,7 +269,7 @@ export function PlayerSurface({
 			    <video> itself until its first frame, so starting playback
 			    never flashes black. crossorigin and playsinline as Mux Player
 			    set them (captions from Mux's host; inline on iOS). */}
-			<MuxVideo
+			<MediaVideo
 				key={playbackSessionIdentity(active)}
 				ref={playerRef}
 				playbackId={active.provider === "local" ? undefined : active.playbackId}
@@ -296,6 +294,7 @@ export function PlayerSurface({
 				style={{ aspectRatio: String(aspectRatio) }}
 				onLoadedMetadata={() => {
 					const player = playerRef.current;
+					if (active.provider === "local" && player && resume) player.currentTime = resume.time;
 					setMediaKey((key) => key + 1);
 					sync();
 					store.set({ ready: true, storyboard: muxStoryboardUrl(active) });

@@ -12,10 +12,11 @@ import { FALLBACK_FRAME_RATE } from "#shared/timecode.ts";
 
 export type TimeSpan = readonly [number, number];
 
-/* The media element the page drives: Mux Video (`<mux-video>`, a
-   custom <video> running hls.js on signed tokens), with no player chrome.
-   Its own <video> is `nativeEl`, its hls.js instance `_hls`. */
-export type PlayerElement = MuxVideoElement;
+export type PlayerElement = HTMLVideoElement | MuxVideoElement;
+
+export function nativeVideo(player: PlayerElement): HTMLVideoElement {
+	return "nativeEl" in player ? player.nativeEl : player;
+}
 
 export type PlayerSnapshot = {
 	currentTime: number;
@@ -241,7 +242,7 @@ export function createPlayerCommands(
 		}),
 		/* The custom element (custom-media-element) exposes the native <video>. */
 		pictureInPicture: withPlayer((player) => {
-			const video = player.nativeEl;
+			const video = nativeVideo(player);
 			if (!video || !document.pictureInPictureEnabled) return;
 			if (document.pictureInPictureElement) void document.exitPictureInPicture().catch(() => {});
 			else void video.requestPictureInPicture().catch(() => {});

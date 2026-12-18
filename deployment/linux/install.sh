@@ -19,6 +19,9 @@ done
 for tool in ffmpeg ffprobe; do
     [ -x "$release/dist/tools/ffmpeg/bin/$tool" ] || { echo "Missing native $tool runtime." >&2; exit 65; }
 done
+for tool in postgres initdb pg_ctl; do
+    [ -x "$release/dist/tools/postgres/bin/$tool" ] || { echo "Missing private PostgreSQL runtime: $tool" >&2; exit 65; }
+done
 if [ -e /opt/kinema/dist ]; then
     echo 'Existing installation preserved. Stop the service and deploy a separately reviewed upgrade; this installer handles first installation only.' >&2
     exit 73
@@ -40,4 +43,4 @@ if [ ! -e /etc/kinema/host.env ]; then
 fi
 install -o root -g root -m 0644 "$here/kinema-host.service" /etc/systemd/system/kinema-host.service
 systemctl daemon-reload
-printf '%s\n' 'Installed, not started. Configure /etc/kinema/host.env, provision PostgreSQL, verify native tool relocation and HTTPS, then run systemctl enable --now kinema-host.'
+printf '%s\n' 'Installed, not started. Review /etc/kinema/host.env and native tool relocation, then run systemctl enable --now kinema-host. Private PostgreSQL initializes automatically. HTTPS is required only for non-loopback access.'

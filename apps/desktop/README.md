@@ -1,5 +1,32 @@
 # Kinema Desktop
 
+## Default standalone editor
+
+The default shell offers **Host on this Mac** or **Connect to server**. Hosting
+starts the standalone Node service with private PostgreSQL and local media tools;
+connecting uses an existing HTTPS host and starts no database. It does not need
+Mux or Cloudflare. Online model and Google Drive connections are optional and
+remain online-only. See [hosting](../../docs/editor-hosting.md) for the shell
+contract, isolation, recovery and native runtime layout.
+
+For a source-checkout browser session, follow the [root README](../../README.md):
+`pnpm run setup`, then `pnpm dev`, or `pnpm build` followed by `pnpm start`.
+Normal host startup creates/starts/migrates private PostgreSQL automatically
+using installed tools; no manual database creation is required.
+
+The Electron shell requires complete architecture-matched runtime resources in
+`dist`, not merely server tools on PATH. A web/host build does not produce those
+resources. Mac packaging, runtime acquisition, signing and distribution remain
+separate approval/acceptance gates; the historical build commands below do not
+prove a ready-to-install standalone release. No native action is implied here.
+
+## Retained legacy review shell
+
+The following describes `KINEMA_DESKTOP_LEGACY=1` (also retained for hidden
+benchmarks), not the default standalone editor. Its SQLite storage, discovery
+file and privileged local bridge are separate from standalone PostgreSQL and
+device sessions. Cloud-related options below apply only to this legacy path.
+
 Kinema Desktop is Kinema for macOS: the website, with everything it can do,
 plus a local scratch space. The window loads the configured web app (`KINEMA_DESKTOP_APP_ORIGIN`, apps/desktop/.env).
 
@@ -34,7 +61,7 @@ These environment variables are for development and tests:
 
 | Variable | Effect |
 |---|---|
-| `KINEMA_DESKTOP_DEV_APP_URL` | Loads another web client in the window, for example `http://localhost:5173` from `pnpm dev`, and treats it as a Kinema origin. Packaged builds ignore it, except in fully satisfied bench-hidden mode (the bench runs only the packaged app). |
+| `KINEMA_DESKTOP_DEV_APP_URL` | Loads another web client in the window, for example a separately running legacy web client, and treats it as a Kinema origin. Packaged builds ignore it, except in fully satisfied bench-hidden mode (the bench runs only the packaged app). |
 | `KINEMA_DESKTOP_USER_DATA` | Uses a separate profile, with its own lock, cookies and local data. |
 | `KINEMA_LOCAL_JSON` | Uses another path in place of `~/.kinema/local.json`. |
 | `KINEMA_DESKTOP_MUTE=1` or `--mute-audio` | Plays no audio at all. Agents and tests must use this. |
@@ -47,7 +74,7 @@ These environment variables are for development and tests:
 | `QC_RUNNER_URL` | An external qc-runner for QC runs. |
 | `KINEMA_DESKTOP_UPDATE_URL` (build time) | A Squirrel.Mac JSON feed. With none set, there are no updates. |
 
-## Build and install
+## Historical legacy build and install (not standalone acceptance)
 
 ```sh
 pnpm --dir apps/desktop make   # → apps/desktop/out/make/Kinema.dmg (+ zip), arm64

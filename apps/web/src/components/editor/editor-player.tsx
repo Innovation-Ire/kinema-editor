@@ -1,4 +1,3 @@
-import MuxVideo from "@mux/mux-video/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnnotationEditor, toAnnotation } from "#/components/annotate/annotation-editor.tsx";
 import { usePictureRect } from "#/components/annotate/use-picture-rect.ts";
@@ -71,8 +70,11 @@ export function EditorPlayer({
 			picture={
 				<div ref={pictureRef} className="relative flex aspect-video items-center justify-center">
 					{revision.previewUrl ? (
-						<MuxVideo
-							ref={ref}
+						// biome-ignore lint/a11y/useMediaCaption: rendered revision previews do not yet provide caption tracks.
+						<video
+							ref={(element) => {
+								ref.current = element;
+							}}
 							src={revision.previewUrl}
 							preload="metadata"
 							playsInline

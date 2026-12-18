@@ -9,6 +9,18 @@ resumably). Every command has `--json` for scripts and agents; see
 [AGENTS.md](AGENTS.md).
 
 
+## Local and legacy servers
+
+The default app/service runs locally without Mux or Cloudflare; start it using
+[the root README](../../README.md). The standalone browser uses device sessions; do not assume that the legacy
+CLI API-key/MCP surface is implemented by every local host route. The CLI
+commands below target a compatible review API. Always select that server
+explicitly with `--server`; do not assume a binary's compiled-in server is local. `--local` discovery reads the older desktop
+review shell's `local.json`; it is not the standalone editor's device session.
+Cloudflare Access, cloud publishing and provider-specific operations described
+below are optional legacy integrations, not requirements for local use. Online
+model/Drive behavior belongs to the host connectors, not an offline CLI fallback.
+
 ## Install
 
 Download the [latest CLI release](https://github.com/usehoplite/kinema/releases/latest) for macOS or Linux.
@@ -31,7 +43,7 @@ From a checkout you can also run `pnpm kinema <command>` or
 `bun apps/cli/kinema.ts <command>`.
 
 Uploading needs `ffmpeg`/`ffprobe` (`brew install ffmpeg`) for the review
-copy. Cloudflare Access sign-in needs `cloudflared` (`brew install
+copy. Optional legacy Cloudflare Access sign-in needs `cloudflared` (`brew install
 cloudflared`); API keys need nothing extra.
 
 ## Sign-in

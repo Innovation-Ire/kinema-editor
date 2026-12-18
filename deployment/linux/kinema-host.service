@@ -1,6 +1,6 @@
 [Unit]
 Description=Kinema Editor host
-After=network-online.target postgresql.service
+After=network-online.target
 Wants=network-online.target
 
 [Service]

@@ -3,13 +3,13 @@ import { createWriteStream } from "node:fs";
 import { chmod, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { app, type UtilityProcess, utilityProcess } from "electron";
+import { PrivatePostgres } from "../../../host/src/db/private-postgres.ts";
 import { writeFileAtomically } from "./atomic-file.ts";
 import {
 	approvedMediaRoots,
 	checkEditorRuntime,
 	editorRuntimePaths,
 	freeLoopbackPort,
-	PrivatePostgres,
 } from "./editor-runtime.ts";
 
 export class EditorProcess {

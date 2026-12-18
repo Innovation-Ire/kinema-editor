@@ -2,6 +2,12 @@
 
 [Product plan](standalone-editor.md) · [Current architecture](../ARCHITECTURE.md) · Baseline `usehoplite/kinema` at `b09c795`
 
+> Historical baseline specification: the requirements below are preserved.
+> Descriptions of the old development command refer to the baseline, not today's
+> default local startup. Use the [README](../README.md) and
+> [hosting guide](editor-hosting.md) for current commands, and the
+> [acceptance ledger](editor-acceptance.md) for implementation evidence.
+
 This is a build specification. The paths in the tables point to existing code. New operations, tables and packages below are proposals. No standalone server, editing runtime or new export format has shipped.
 
 **The first release is complete when one owner can let the agent choose local or linked Google Drive footage, direct an edit in Kinema, revise it from another device and finish it in Resolve.** Closing the requesting client must leave the host working. The same saved revision must produce a watchable MP4 and an editable sequence. No external editing app is required to make or render the cut in Kinema.

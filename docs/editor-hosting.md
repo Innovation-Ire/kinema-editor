@@ -6,6 +6,53 @@ path. These paths do not share database directories. The standalone host and
 client builds are separate deliverables: a successful shell build does not prove
 that the complete editor or a native Mac package works.
 
+## Normal local launch (Mac or Linux source checkout)
+
+Install Node 22.18+, pnpm 10, PostgreSQL server tools (`initdb`, `pg_ctl`,
+`postgres`) and FFmpeg (`ffmpeg`, `ffprobe`) using an approved installation.
+Run as a non-root user with those tools on PATH, or supply the absolute
+`KINEMA_POSTGRES`, `KINEMA_INITDB`, `KINEMA_PG_CTL`, `KINEMA_FFMPEG` and
+`KINEMA_FFPROBE` overrides. The app does not download native tools.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm run setup
+pnpm dev
+# Alternatively, build once and run the built app:
+pnpm build
+pnpm start
+```
+
+`pnpm setup` is pnpm's own command: use `pnpm run setup`. Setup builds only;
+it does not initialize the database or preflight native tools. `pnpm start`
+(or `pnpm preview`) starts the built app. The normal dev command
+builds and runs the standalone host, not the Cloudflare Vite plugin. Open
+`http://127.0.0.1:5297/editor` and complete owner setup with the private token in
+`.kinema/host-identity.json`. The normal listener is loopback-only. `/health`
+is a readiness probe, not an authenticated playback test.
+
+With `DATABASE_URL` unset, launch initializes the private cluster only when new,
+starts it and applies PostgreSQL migrations before listening. State persists in
+`KINEMA_DATA_DIR` (default `.kinema` in the repository root for the package
+commands; relative to the working directory for direct host invocation). Use the
+same directory on every restart; preserve it and all media when upgrading.
+There is no manual `createdb`, database login or cloud credential prerequisite.
+The existing private PostgreSQL manager is reused rather than introducing a
+second SQLite backend. PostgreSQL's installed tools remain an explicit prerequisite.
+
+An explicit `DATABASE_URL` opts into an externally administered PostgreSQL
+server. Kinema migrates that database but never initializes, starts or stops its
+server. Provision it separately only in this opt-in mode. Do not point the host
+at an unrelated database. Environment examples in `.env.example` are optional;
+export selected variables in the process environment (or use your service's
+protected environment file). Do not assume an arbitrary shell loads that file.
+
+Local upload/import, playback, review and export require neither Mux nor
+Cloudflare. AI-assisted requests require the configured online model connection;
+Drive import requires authorized Google access. Offline use does not synthesize
+model replies or access remote Drive files. See the acceptance ledger for actual
+integration evidence rather than treating these commands as a packaging claim.
+
 ## Shell and host contract
 
 The local setup page is `kinema-editor://setup/`. Only its main frame in the
@@ -99,9 +146,12 @@ PostgreSQL-supported major upgrade/restore procedure into a **new** directory,
 verify the library, then switch. Preserve the old directory until verification.
 If initialization was interrupted, inspect and back up its directory before any
 manual repair. Never delete `postmaster.pid` merely because startup failed. If a
-whole-app crash left PostgreSQL alive, the failed start shuts down that same private cluster before retry. If it cannot
-stop, use its matching `pg_ctl -D <data>/postgres -m fast -w stop` and retry. Paths too long for
-Unix sockets produce an actionable error; select a shorter owner-only data path.
+whole-app crash leaves PostgreSQL running, restart the host with the same data
+directory: it can adopt that private cluster when no other host owns it. A second
+live host for the same directory is rejected. Do not kill another live host or
+remove its lock files to force startup. Long data paths use a private owner-only
+socket directory in the OS temporary directory; inspect the cluster's
+`kinema.conf` for the actual socket location when using administrative tools.
 
 ## Linux service
 
@@ -109,17 +159,19 @@ Templates live in `deployment/linux`. Install approved Node, PostgreSQL client/
 server and FFmpeg versions separately; no template downloads tools. Create a
 non-login `kinema` OS user. Place the built app in root-owned `/opt/kinema`, media
 in `/srv/kinema-media` readable by that user, and configuration in
-`/etc/kinema/host.env` (root-owned 0600). Configure an independent PostgreSQL role
-and database, localhost/private socket only, with SCRAM authentication; grant that
-role access only to the Kinema database. Use a migration role separately if your
-operational policy requires restricting DDL in the serving process.
+`/etc/kinema/host.env` (root-owned 0600). Leave `DATABASE_URL` unset to let normal service startup manage private
+PostgreSQL under `/var/lib/kinema`; make the installed server tools available to
+the service via PATH or explicit overrides. If opting into an external database,
+configure its role/database separately, localhost/private socket only with SCRAM
+authentication, and grant access only to the Kinema database. Use a migration
+role separately if policy requires restricting DDL in the serving process.
 
 For a fresh system, `sudo deployment/linux/install.sh --install /absolute/release`
 installs the built `dist` tree, creates a restricted non-login user, preserves
 existing configuration, and installs the service **without starting it**. It
 refuses existing installations/accounts rather than mutating them unexpectedly.
 The release must contain staged native tools and migration resources; provision
-PostgreSQL separately. This command performs no downloads or package installation.
+the installed PostgreSQL tools (not a manually initialized database). This command performs no downloads or package installation.
 Review its changes before running it as an administrator.
 
 Alternatively, install `kinema-host.service` under `/etc/systemd/system`, review every path and
@@ -156,11 +208,12 @@ for model/Drive remain in protected host storage, not the browser or proxy confi
 
 1. Stop the host service (or desktop hosting) to freeze writes, imports and jobs.
    Record application version, PostgreSQL major, media roots and migration version.
-2. For Linux, run `pg_dump --format=custom --file=database.dump "$DATABASE_URL"`
+2. For an externally managed Linux database, run `pg_dump --format=custom --file=database.dump "$DATABASE_URL"`
    using a protected environment/passfile, never credentials pasted into shared
-   terminal logs. For the Mac private cluster use matching tools and
-   `pg_dump -h <data>/pg-socket -U kinema -d postgres -Fc -f database.dump` while
-   its private database alone is running. If it is stopped, archive the **entire
+   terminal logs. For a private cluster on either OS, use matching tools and
+   `pg_dump -h <socket-directory> -U kinema -d postgres -Fc -f database.dump` while
+   its private database alone is running (read the socket directory from the
+   cluster's `kinema.conf`). If it is stopped, archive the **entire
    stopped PostgreSQL directory** rather than starting a second server on it.
 3. Back up the whole host state (including artifact/object stores and protected
    credential storage) and **all approved original media roots**. Encrypt backups,
@@ -210,10 +263,10 @@ KINEMA_TOOLS_SOURCE=/absolute/approved/runtime node scripts/editor/stage-tools.t
 ```
 
 Route generation uses the generator already pinned through the TanStack router
-plugin and must precede `tsc -b` on a clean checkout. Recommended package scripts:
-`editor:routes`, `editor:build`, `editor:build:client`, `editor:build:host`, and
-`editor:stage-tools` invoking the respective commands above; prefix the existing
-`typecheck` command with `node scripts/editor/generate-routes.ts &&`.
+plugin and must precede `tsc -b` on a clean checkout. Existing package scripts `editor:routes`, `editor:build`,
+`editor:build:client`, `editor:build:host` and `editor:stage-tools` expose these
+commands. `pnpm build` builds the standalone client and host; `pnpm start` runs
+them with automatic local database startup. Typecheck generates routes first.
 The client uses the existing root HTML, React entry, public assets, styles and
 routes, emits `dist/editor-client`, and uses same-origin API requests rather than
 inheriting a cloud `VITE_API_ORIGIN` from local environment files. The host build

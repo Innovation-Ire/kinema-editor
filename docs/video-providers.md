@@ -1,6 +1,19 @@
 # Video providers
 
-Kinema hands encoding, playback, thumbnails, captions and clip renditions to
+## Default local media
+
+The standalone host uses files on disk and installed FFmpeg/ffprobe for media,
+with authenticated same-origin playback and range requests. It needs no Mux
+account, R2 bucket, provider webhook or `VIDEO_PROVIDER` configuration. Optional
+local transcription needs separately supplied Whisper tools/model. See the
+[hosting guide](editor-hosting.md).
+
+## Legacy hosted providers (opt-in)
+
+The remainder documents the retained Worker provider interface, not the local
+host default. Provider-specific API names remain for compatibility.
+
+The legacy Worker hands encoding, playback, thumbnails, captions and clip renditions to
 a hosted video service. The Worker reaches it only through one interface,
 `VideoProvider` (`apps/worker/video/provider.ts`), chosen by the `VIDEO_PROVIDER`
 var (`apps/worker/video/select.ts`, default `mux`). Mux is the only

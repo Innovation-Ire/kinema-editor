@@ -6,9 +6,24 @@ Install it with `pnpm cli:install` (to `~/.local/bin/kinema`), or run
 command catalog; `kinema help <command>` has examples; `kinema help recipes`
 has the workflows below.
 
+## Server scope
+
+The default app/service now runs locally without Mux or Cloudflare; see the
+[root README](../../README.md). The command and API-key workflows below describe
+a compatible legacy review server, not guaranteed standalone editor support.
+The standalone browser authenticates with device sessions. Do not substitute a
+setup token or device cookie for `KINEMA_API_KEY`, or assume its routes expose
+the complete legacy API/MCP interface.
+
+Select the intended compatible server explicitly with `--server` or
+`KINEMA_SERVER`; a binary's compiled-in cloud origin is not the local host.
+`--local` / `KINEMA_LOCAL=1` uses the older desktop review shell's discovery file,
+not standalone editor authentication. Cloudflare Access is legacy opt-in only.
+Do not upload local footage to a cloud service merely to make it reviewable.
+
 ## Auth
 
-Use an API key: `export KINEMA_API_KEY=knm_…`. That is all; the
+For a compatible review server, use an API key: `export KINEMA_API_KEY=knm_…`. The
 server defaults to the deployment's API host, built into the binary
 (`apps/cli/build.ts`: `KINEMA_API_SERVER`, else `API_ORIGIN` in `wrangler.deploy.jsonc`). A key stored with
 `kinema login --key` (stdin or a hidden prompt, kept in the macOS Keychain)
