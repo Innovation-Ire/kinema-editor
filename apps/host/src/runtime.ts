@@ -7,12 +7,13 @@ import { migrate } from "./db/migrate.ts";
 import { createPool, transaction } from "./db/pool.ts";
 import { assertProjectAccess, HostError, HostRepository } from "./db/repository.ts";
 import { type JobContext, JobRunner, type RunnerOptions } from "./jobs/runner.ts";
-import { createLegacyService } from "./legacy/index.ts";
+import { createLegacyService, maintainLegacyStores, PostgresObjectStore } from "./legacy/index.ts";
+import { IndexedMediaService, LegacyLifecycle } from "./legacy/lifecycle.ts";
+import { createMaintenance } from "./maintenance.ts";
 import { createToolRunner } from "./media/process.ts";
 import { createReviewMedia } from "./media/review.ts";
 import { ApprovedMediaRoots } from "./media/roots.ts";
 import { createMediaRoutes } from "./media/routes.ts";
-import { MediaService } from "./media/service.ts";
 import { createRenderService } from "./render/core-adapter.ts";
 import { createArtifactRoutes } from "./render/routes.ts";
 import { SessionService } from "./security/sessions.ts";
@@ -36,7 +37,7 @@ export async function createRuntime(
 		allowLoopbackHttp: config.origin.startsWith("http://"),
 	});
 	const mediaRepository = new PostgresMediaRepository(pool);
-	const media = new MediaService<JobContext>({
+	const media = new IndexedMediaService<JobContext>({
 		root: join(config.dataDir, "media"),
 		importRoots: config.mediaRoots,
 		repository: mediaRepository,
@@ -106,7 +107,36 @@ export async function createRuntime(
 			assertProjectAccess,
 		}),
 	);
+	const objects = new PostgresObjectStore(pool, join(config.dataDir, "legacy-objects"));
+	await objects.initialize();
+	let watcher: LegacyLifecycle<JobContext> | undefined;
+	const maintenance = createMaintenance(
+		async () => {
+			if (!watcher && config.watchRoots?.length) {
+				const owner = (await pool.query("SELECT user_id FROM host_owner")).rows[0];
+				if (owner) {
+					const candidate = new LegacyLifecycle({
+						pool,
+						media,
+						context: { userId: String(owner.user_id) },
+						roots: config.watchRoots,
+						onError: (error) => console.error("Host watcher failed", error),
+					});
+					try {
+						await candidate.start();
+						watcher = candidate;
+					} catch (error) {
+						await candidate.stop();
+						throw error;
+					}
+				}
+			}
+			await maintainLegacyStores(pool, objects);
+		},
+		(error) => console.error("Host maintenance failed", error),
+	);
 	const legacy = createLegacyService({
+		objects,
 		pool,
 		sessions,
 		config: { origin: config.origin, dataDir: config.dataDir },
@@ -126,8 +156,11 @@ export async function createRuntime(
 			if (runner) throw new Error("Host runner already started");
 			runner = new JobRunner({ repository, media, renderer, agent });
 			runner.start();
+			maintenance.start();
 		},
 		async close() {
+			await maintenance.stop();
+			await watcher?.stop();
 			await runner?.stop();
 			await connectors.close();
 			await pool.end();

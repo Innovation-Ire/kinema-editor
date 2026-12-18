@@ -8,7 +8,7 @@
 // `max_resolution` must be claims in the token for signed playback IDs; Mux
 // ignores them as URL params (guides/modify-playback-behavior).
 import { SignJWT } from "jose";
-import type { PlaybackSession } from "#shared/contract.ts";
+import type { MuxPlaybackSession } from "#shared/contract.ts";
 import type { SignedFrame, SignedStoryboard } from "../video/provider.ts";
 
 /** Long enough for a 50-minute clip plus a long review session. */
@@ -122,7 +122,7 @@ export async function createPlaybackSession(
 	env: Env,
 	playbackId: string,
 	maxResolution: "1080p" | "2160p",
-): Promise<PlaybackSession> {
+): Promise<MuxPlaybackSession> {
 	const key = await signingKey(env);
 	const exp = Math.floor(Date.now() / 1000) + PLAYBACK_TOKEN_TTL_SECONDS;
 	const [playbackToken, thumbnailToken, storyboardToken] = await Promise.all([

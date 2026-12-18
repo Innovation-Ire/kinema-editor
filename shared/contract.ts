@@ -831,6 +831,7 @@ export const playbackSessionSchema = lazySchema(() =>
 		.meta({ id: "PlaybackSession" }),
 );
 export type PlaybackSession = z.infer<typeof playbackSessionSchema>;
+export type MuxPlaybackSession = Exclude<PlaybackSession, { provider: "local" }>;
 
 export const frameSchema = lazySchema(() =>
 	z.object({ url: z.string(), timeSeconds: seconds, expiresAt: epochMs }).meta({ id: "Frame" }),

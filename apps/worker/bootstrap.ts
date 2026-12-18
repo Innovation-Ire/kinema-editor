@@ -3,7 +3,7 @@
 // DEFAULT_TEAM_NAME and DEFAULT_TEAM_SLUG vars, and matter only when the
 // database has no team yet: an existing team is never renamed or duplicated.
 import { asc, sql } from "drizzle-orm";
-import { teamVarsForDb, type Db, type TeamRow } from "./db/client.ts";
+import { type Db, type TeamRow, teamVarsForDb } from "./db/client.ts";
 import { teams } from "./db/schema.ts";
 import { newId } from "./http.ts";
 

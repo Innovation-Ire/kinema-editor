@@ -230,3 +230,20 @@ relocatability: test shared-library resolution, `initdb`, restart, psql, softwar
 encoding and licensing on the target OS before packaging. Stage separately for
 each target architecture. Source the full approved runtime, not `.hoplite` test
 wrappers.
+
+### Approved-root background indexing
+
+Set `KINEMA_MEDIA_ROOTS` to the JSON array of approved absolute host directories.
+To watch one of those directories, set `KINEMA_WATCH_ROOTS` to a JSON array of
+`{"id":"stable-root-id","projectId":"existing-project-id","path":"/approved/root"}`.
+Each watched path must exactly match an approved root and cannot contain symlinks.
+The owner must first create the target project. The host waits for owner setup,
+then polls stable files without copying or modifying originals. Root identities
+cannot be rebound to another project; use a new ID for a new mapping. Missing or
+changed files remain unavailable to saved revisions until explicitly verified
+and relinked. A matching filename or moved file never silently replaces them.
+Shutdown drains active indexing and maintenance before closing PostgreSQL.
+
+For the approved sandbox publication tooling, run `bash scripts/editor/github-cli.sh`.
+It installs the pinned official GitHub CLI only after verifying release checksums;
+it does not provision credentials or change repository authorization.

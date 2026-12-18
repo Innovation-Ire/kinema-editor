@@ -13,6 +13,7 @@ export type HostConfig = {
 	setupToken: string;
 	assetsDir: string;
 	mediaRoots: string[];
+	watchRoots?: { id: string; projectId: string; path: string }[];
 	ffmpeg: string;
 	ffprobe: string;
 };
@@ -67,6 +68,16 @@ export async function readConfig(env: NodeJS.ProcessEnv = process.env): Promise<
 					.array(z.string().min(1))
 					.parse(JSON.parse(env.KINEMA_MEDIA_ROOTS))
 					.map((p) => resolve(p))
+			: [],
+		watchRoots: env.KINEMA_WATCH_ROOTS
+			? z
+					.array(
+						z
+							.object({ id: z.string().min(1), projectId: z.string().min(1), path: z.string().min(1) })
+							.strict(),
+					)
+					.parse(JSON.parse(env.KINEMA_WATCH_ROOTS))
+					.map((root) => ({ ...root, path: resolve(root.path) }))
 			: [],
 		ffmpeg: env.KINEMA_FFMPEG ?? "ffmpeg",
 		ffprobe: env.KINEMA_FFPROBE ?? "ffprobe",
