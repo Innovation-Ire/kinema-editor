@@ -1,0 +1,81 @@
+export interface ModelInput {
+	role: "user" | "assistant";
+	content: string | Array<{ type: "input_text"; text: string } | { type: "input_image"; image_url: string; detail: "low" }>;
+}
+export interface ModelTurn {
+	text: string;
+	inputTokens: number;
+	outputTokens: number;
+}
+export interface AgentModel {
+	turn(input: readonly ModelInput[], instructions: string, signal: AbortSignal): Promise<ModelTurn>;
+}
+export class PlanModel implements AgentModel {
+	private model: string | null = null;
+	constructor(private readonly accessToken: () => Promise<string>, private readonly fetcher: typeof fetch = fetch, private readonly maxStreamBytes = 2_000_000) {}
+	/** A successful actual High turn is required; no slug guess, API-key or alternate-model fallback. */
+	async verifyCapability(signal: AbortSignal): Promise<{ displayName: string; slug: string }> {
+		this.model = null;
+		const response = await this.fetcher("https://api.openai.com/v1/models", { headers: { Authorization: `Bearer ${await this.accessToken()}` }, signal, redirect: "error" });
+		if (!response.ok) throw new Error(`Model access needs attention (${response.status})`);
+		const catalog = await response.json() as { models?: Array<{ display_name: string; slug: string; visibility: string }> };
+		const matches = catalog.models?.filter((model) => model.display_name === "GPT-6.3 Astra" && model.visibility === "list");
+		if (matches?.length !== 1 || !matches[0]?.slug) throw new Error("GPT-6.3 Astra is not available to this account");
+		const model = matches[0];
+		await this.request(model.slug, [{ role: "user", content: "Reply OK." }], "Confirm this High reasoning turn with a short reply.", signal);
+		this.model = model.slug;
+		return { displayName: model.display_name, slug: model.slug };
+	}
+	invalidate() { this.model = null; }
+	async turn(input: readonly ModelInput[], instructions: string, signal: AbortSignal): Promise<ModelTurn> {
+		if (!this.model) throw new Error("Verify GPT-6.3 Astra High access for the connected account first");
+		return this.request(this.model, input, instructions, signal);
+	}
+	private async request(model: string, input: readonly ModelInput[], instructions: string, signal: AbortSignal): Promise<ModelTurn> {
+		const response = await this.fetcher("https://api.openai.com/v1/responses", {
+			method: "POST", redirect: "error", signal,
+			headers: { Authorization: `Bearer ${await this.accessToken()}`, "Content-Type": "application/json" },
+			body: JSON.stringify({ model, reasoning: { effort: "high" }, store: false, stream: true, instructions, input }),
+		});
+		if (!response.ok || !response.body) throw new Error(`Model request needs attention (${response.status})`);
+		const reader = response.body.getReader();
+		const decoder = new TextDecoder();
+		let buffer = "";
+		let bytes = 0;
+		const parse = (block: string): ModelTurn | null => {
+			const data = block.split("\n").filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trimStart()).join("\n");
+			if (!data || data === "[DONE]") return null;
+			const event = JSON.parse(data) as { type: string; response?: { status?: string; output?: Array<{ type: string; content?: Array<{ type: string; text?: string }> }>; usage?: { input_tokens?: number; output_tokens?: number } } };
+			if (["error", "response.failed", "response.incomplete"].includes(event.type)) throw new Error("Model did not complete the turn");
+			if (event.type !== "response.completed") return null;
+			if (event.response?.status !== "completed") throw new Error("Model did not complete the turn");
+			const text = event.response.output?.filter((item) => item.type === "message").flatMap((item) => item.content ?? []).filter((part) => part.type === "output_text").map((part) => part.text ?? "").join("");
+			const inputTokens = event.response.usage?.input_tokens;
+			const outputTokens = event.response.usage?.output_tokens;
+			if (!text || !Number.isSafeInteger(inputTokens) || !Number.isSafeInteger(outputTokens) || (inputTokens as number) < 0 || (outputTokens as number) < 0) throw new Error("Model result or usage is missing");
+			return { text, inputTokens: inputTokens as number, outputTokens: outputTokens as number };
+		};
+		try {
+			for (;;) {
+				signal.throwIfAborted();
+				const { done, value } = await reader.read();
+				if (done) break;
+				bytes += value.byteLength;
+				if (bytes > this.maxStreamBytes) throw new Error("Model stream exceeded the host budget");
+				buffer += decoder.decode(value, { stream: true });
+				buffer = buffer.replace(/\r\n/g, "\n");
+				let boundary = buffer.indexOf("\n\n");
+				while (boundary !== -1) {
+					const result = parse(buffer.slice(0, boundary));
+					buffer = buffer.slice(boundary + 2);
+					if (result) return result;
+					boundary = buffer.indexOf("\n\n");
+				}
+			}
+			buffer += decoder.decode();
+			const result = buffer.trim() ? parse(buffer) : null;
+			if (result) return result;
+			throw new Error("Model stream ended before response.completed");
+		} finally { await reader.cancel(); reader.releaseLock(); }
+	}
+}
