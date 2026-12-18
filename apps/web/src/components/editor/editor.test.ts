@@ -1,6 +1,11 @@
+import { createHash } from "node:crypto";
+import { QueryClient } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+	acceptEditorSession,
 	canCreateEditorExport,
+	clearEditorIdentity,
+	EDITOR_HASH_CHUNK_BYTES,
 	type EditorMedia,
 	type EditorPreflight,
 	type EditorSession,
@@ -8,6 +13,7 @@ import {
 	editorFileChecksum,
 	editorKey,
 	editorPath,
+	editorSessionKey,
 	editorSourceRanges,
 	editorUploadChunk,
 	editorUploadState,
@@ -192,5 +198,110 @@ describe("secure upload declarations", () => {
 		} finally {
 			vi.unstubAllGlobals();
 		}
+	});
+});
+
+describe("bounded incremental hashing", () => {
+	it("matches SHA-256 across chunk and padding boundaries without reading the entire file", async () => {
+		const bytes = new Uint8Array(EDITOR_HASH_CHUNK_BYTES * 2 + 65).fill(123);
+		const blob = new Blob([bytes]);
+		const whole = vi.spyOn(blob, "arrayBuffer");
+		const slices = vi.spyOn(blob, "slice");
+		const progress = vi.fn();
+		expect(await editorFileChecksum(blob, undefined, progress)).toBe(
+			createHash("sha256").update(bytes).digest("hex"),
+		);
+		expect(whole).not.toHaveBeenCalled();
+		expect(slices).toHaveBeenCalledTimes(3);
+		for (const [start, end] of slices.mock.calls)
+			expect((end ?? 0) - (start ?? 0)).toBeLessThanOrEqual(EDITOR_HASH_CHUNK_BYTES);
+		expect(progress).toHaveBeenLastCalledWith(1);
+	});
+	it("cancels between chunks before reading or uploading the remainder", async () => {
+		const controller = new AbortController();
+		const blob = new Blob([new Uint8Array(EDITOR_HASH_CHUNK_BYTES * 3)]);
+		const slices = vi.spyOn(blob, "slice");
+		await expect(editorFileChecksum(blob, controller.signal, () => controller.abort())).rejects.toMatchObject(
+			{ name: "AbortError" },
+		);
+		expect(slices).toHaveBeenCalledTimes(1);
+	});
+	it("does not impose a file-size cap before incremental processing", async () => {
+		const controller = new AbortController();
+		const slice = vi.fn(() => new Blob([new Uint8Array(EDITOR_HASH_CHUNK_BYTES)]));
+		const source = { size: 1024 * 1024 * 1024, slice } as unknown as Blob;
+		await expect(
+			editorFileChecksum(source, controller.signal, () => controller.abort()),
+		).rejects.toMatchObject({ name: "AbortError" });
+		expect(slice).toHaveBeenCalledWith(0, EDITOR_HASH_CHUNK_BYTES);
+	});
+	it("supports the empty SHA-256 digest and immediate cancellation", async () => {
+		expect(await editorFileChecksum(new Blob([]))).toBe(createHash("sha256").digest("hex"));
+		const controller = new AbortController();
+		controller.abort();
+		const source = new Blob(["x"]);
+		const slice = vi.spyOn(source, "slice");
+		await expect(editorFileChecksum(source, controller.signal)).rejects.toMatchObject({ name: "AbortError" });
+		expect(slice).not.toHaveBeenCalled();
+	});
+});
+describe("editor identity cache boundaries", () => {
+	const session = {
+		hostId: "host",
+		user: { id: "alice", name: "Alice", role: "owner" },
+		csrfToken: "csrf",
+		devices: [],
+		setupRequired: false,
+	} as EditorSession;
+	it("evicts previous identity data before accepting a changed user or host", async () => {
+		for (const next of [
+			{ ...session, user: { name: "Bob", role: "owner" as const, id: "bob" } },
+			{ ...session, hostId: "another" },
+			{ ...session, user: null },
+		]) {
+			const client = new QueryClient();
+			client.setQueryData(editorSessionKey(), session);
+			client.setQueryData([...editorKey(session), "projects"], { private: true });
+			expect(await acceptEditorSession(client, next)).toBe(next);
+			expect(client.getQueryCache().findAll({ queryKey: ["editor"] })).toHaveLength(0);
+			client.clear();
+		}
+	});
+	it("cancels pending old-identity reads and clears the authenticated session on logout", async () => {
+		const client = new QueryClient();
+		client.setQueryData(editorSessionKey(), session);
+		let aborted = false;
+		const pending = client
+			.fetchQuery({
+				queryKey: [...editorKey(session), "projects"],
+				queryFn: ({ signal }) =>
+					new Promise((resolve) => {
+						signal.addEventListener("abort", () => {
+							aborted = true;
+							resolve({ private: true });
+						});
+					}),
+			})
+			.catch(() => undefined);
+		await clearEditorIdentity(client, session);
+		await pending;
+		expect(aborted).toBe(true);
+		expect(client.getQueryData(editorSessionKey())).toMatchObject({ user: null, csrfToken: "", devices: [] });
+		expect(client.getQueryCache().findAll({ queryKey: ["editor"] })).toHaveLength(0);
+		client.clear();
+	});
+	it("preserves cache for unchanged identity and separates browser origins", async () => {
+		const client = new QueryClient();
+		client.setQueryData(editorSessionKey(), session);
+		const key = [...editorKey(session), "projects"];
+		client.setQueryData(key, { private: true });
+		await acceptEditorSession(client, session);
+		expect(client.getQueryData(key)).toEqual({ private: true });
+		vi.stubGlobal("location", { origin: "https://a.example" });
+		const a = editorKey(session);
+		vi.stubGlobal("location", { origin: "https://b.example" });
+		expect(editorKey(session)).not.toEqual(a);
+		vi.unstubAllGlobals();
+		client.clear();
 	});
 });

@@ -44,6 +44,7 @@ export function EditorSources({
 	const controller = useRef<AbortController | null>(null);
 	const attempt = useRef<{ body: string; key: string } | null>(null);
 	const [hashing, setHashing] = useState(false);
+	const [hashProgress, setHashProgress] = useState(0);
 	const importAttempt = useRef<{ body: string; key: string } | null>(null);
 	const base = editorPath("projects", projectId);
 	useEffect(() => () => controller.current?.abort(), []);
@@ -63,7 +64,8 @@ export function EditorSources({
 			let checksum: string | undefined;
 			if (!upload) {
 				setHashing(true);
-				checksum = await editorFileChecksum(file, abort.signal);
+				setHashProgress(0);
+				checksum = await editorFileChecksum(file, abort.signal, setHashProgress);
 				setHashing(false);
 			}
 			let current = editorUploadState(
@@ -202,9 +204,9 @@ export function EditorSources({
 					</p>
 				)}
 				<p className="text-mini text-muted-foreground">
-					Browser uploads support up to 256 MiB; use host import for larger originals. Keep this tab open
-					during transfer. Pause and resume use the host’s acknowledged offset. The host verifies file
-					signatures, checksums and streams before making media available.
+					Checksums are computed incrementally before any bytes are uploaded. Keep this tab open during
+					transfer. Pause and resume use the host’s acknowledged offset. The host verifies file signatures,
+					checksums and streams before making media available.
 				</p>
 				<div className="flex flex-wrap gap-2">
 					<Button
@@ -212,11 +214,15 @@ export function EditorSources({
 						disabled={!file || busy || (upload !== null && upload.state !== "uploading")}
 						onClick={() => void transfer()}
 					>
-						{hashing ? "Computing SHA-256…" : upload ? "Resume transfer" : "Upload file"}
+						{hashing
+							? `Computing SHA-256… ${Math.floor(hashProgress * 100)}%`
+							: upload
+								? "Resume transfer"
+								: "Upload file"}
 					</Button>
 					{busy && (
 						<Button type="button" onClick={() => controller.current?.abort()}>
-							Pause transfer
+							{hashing ? "Cancel hashing" : "Pause transfer"}
 						</Button>
 					)}
 					{upload && !busy && (

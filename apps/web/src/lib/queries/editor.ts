@@ -1,7 +1,8 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiRequestError } from "#/lib/api.ts";
 import type { Annotation } from "#shared/annotations.ts";
 import type { Comment } from "#shared/contract.ts";
+import { Sha256 } from "../../../../worker/storage/sha256.ts";
 
 // Same-origin DTO boundary: host credentials and filesystem paths never enter these responses.
 export type EditorSession = {
@@ -121,7 +122,7 @@ export type EditorAuthorization = { authorizationUrl?: string; instructions?: st
 export type EditorCompare = { fromRevisionId: string; toRevisionId: string; changes: string[] };
 
 export const editorKey = (session: EditorSession) =>
-	["editor", session.hostId, session.user?.id ?? "anonymous"] as const;
+	["editor", globalThis.location?.origin ?? "", session.hostId, session.user?.id ?? "anonymous"] as const;
 export const editorPath = (kind: "projects" | "sequences" | "jobs" | "devices", id: string) =>
 	`/${kind}/${encodeURIComponent(id)}`;
 
@@ -150,10 +151,28 @@ export async function editorApi<T>(
 	if (response.status === 204) return undefined as T;
 	return response.json() as Promise<T>;
 }
+export const editorSessionKey = () => ["editor-session", globalThis.location?.origin ?? ""] as const;
+export async function clearEditorIdentity(client: QueryClient, session?: EditorSession) {
+	if (session)
+		client.setQueryData(editorSessionKey(), { ...session, user: null, devices: [], csrfToken: "" });
+	await client.cancelQueries({ queryKey: ["editor"] });
+	client.removeQueries({ queryKey: ["editor"] });
+}
+export async function acceptEditorSession(client: QueryClient, next: EditorSession) {
+	const previous = client.getQueryData<EditorSession>(editorSessionKey());
+	if (!previous || previous.hostId !== next.hostId || previous.user?.id !== next.user?.id)
+		await clearEditorIdentity(client);
+	return next;
+}
 export function useEditorSession() {
+	const client = useQueryClient();
 	return useQuery({
-		queryKey: ["editor-session", globalThis.location?.origin],
-		queryFn: ({ signal }) => editorApi<EditorSession>("/session", { signal }),
+		queryKey: editorSessionKey(),
+		queryFn: async ({ signal }) => {
+			const next = await editorApi<EditorSession>("/session", { signal });
+			signal.throwIfAborted();
+			return acceptEditorSession(client, next);
+		},
 		retry: false,
 		refetchInterval: 30_000,
 	});
@@ -189,7 +208,11 @@ export function useEditorCommand<T = unknown>(session: EditorSession) {
 	const client = useQueryClient();
 	return useMutation({
 		mutationFn: ({ path, body }: { path: string; body: unknown }) => editorApi<T>(path, { session, body }),
-		onSuccess: () => {
+		onSuccess: async (_data, { path }) => {
+			if (["/sign-out", "/sign-in", "/setup"].includes(path)) {
+				await client.cancelQueries({ queryKey: editorSessionKey() });
+				await clearEditorIdentity(client, session);
+			}
 			void client.invalidateQueries({ queryKey: editorKey(session) });
 			void client.invalidateQueries({ queryKey: ["editor-session"] });
 		},
@@ -349,15 +372,25 @@ export const editorUploadState = (status: EditorUploadStatus): EditorUpload => (
 	state: status.mediaId ? "complete" : "uploading",
 	chunkBytes: 8 * 1024 * 1024,
 });
-export async function editorFileChecksum(file: Blob, signal?: AbortSignal) {
-	if (file.size > 256 * 1024 * 1024)
-		throw new Error(
-			"Browser uploads currently support files up to 256 MiB. Import larger originals from an approved host root.",
-		);
+export const EDITOR_HASH_CHUNK_BYTES = 1024 * 1024;
+export async function editorFileChecksum(
+	file: Blob,
+	signal?: AbortSignal,
+	onProgress?: (fraction: number) => void,
+) {
+	const hasher = new Sha256();
 	signal?.throwIfAborted();
-	const bytes = await file.arrayBuffer();
+	for (let offset = 0; offset < file.size; offset += EDITOR_HASH_CHUNK_BYTES) {
+		signal?.throwIfAborted();
+		const bytes = await file
+			.slice(offset, Math.min(offset + EDITOR_HASH_CHUNK_BYTES, file.size))
+			.arrayBuffer();
+		signal?.throwIfAborted();
+		hasher.update(new Uint8Array(bytes));
+		onProgress?.(Math.min(1, (offset + bytes.byteLength) / file.size));
+		// Yield between bounded chunks so cancellation and UI input are serviced.
+		await new Promise<void>((resolve) => setTimeout(resolve, 0));
+	}
 	signal?.throwIfAborted();
-	const digest = await crypto.subtle.digest("SHA-256", bytes);
-	signal?.throwIfAborted();
-	return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+	return hasher.digestHex();
 }
