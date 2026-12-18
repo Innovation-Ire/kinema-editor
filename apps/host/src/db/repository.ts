@@ -11,6 +11,7 @@ export type Submission = {
  projectId: string; sequenceId: string; requesterId: string; action: Action;
  idempotencyKey: string; instructions: string; expectedRevisionId: string | null;
  targetRevisionId?: string; originalVideoId?: string; parentCommentId?: string;
+ originCommentId?: string; originRevisionId?: string | null;
  selectedRange?: unknown; followUpRequestId?: string; profile?: unknown;
 };
 export type MediaReference = { id: string; sha256: string };
@@ -78,22 +79,48 @@ export class HostRepository {
    }
    const seq = (await db.query("SELECT * FROM host_sequences WHERE id=$1 AND project_id=$2 FOR UPDATE",[input.sequenceId,input.projectId])).rows[0];
    if (!seq) throw new HostError("not_found","Sequence not found",404);
-   if (input.originalVideoId) {
-    const video = (await db.query("SELECT id FROM videos WHERE id=$1 AND project_id=$2",[input.originalVideoId,input.projectId])).rows[0];
+   let originalVideoId=input.originalVideoId ?? null;
+   let parentCommentId=input.parentCommentId ?? null;
+   let originCommentId=input.originCommentId ?? null;
+   let originRevisionId=input.originRevisionId ?? null;
+   let expectedRevisionId=input.expectedRevisionId;
+   if (input.followUpRequestId) {
+    const previous=(await db.query("SELECT * FROM host_requests WHERE id=$1 AND sequence_id=$2 AND project_id=$3",[input.followUpRequestId,input.sequenceId,input.projectId])).rows[0];
+    if (!previous) throw new HostError("invalid_follow_up","Follow-up belongs to another sequence",400);
+    for (const [supplied,inherited] of [[input.originalVideoId,previous.original_video_id],[input.parentCommentId,previous.parent_comment_id],[input.originCommentId,previous.origin_comment_id],[input.originRevisionId,previous.origin_revision_id]]) {
+     if (supplied !== undefined && supplied !== inherited) throw new HostError("invalid_follow_up","Follow-up cannot move the original thread context",400);
+    }
+    originalVideoId=previous.original_video_id === null ? null : String(previous.original_video_id);
+    parentCommentId=previous.parent_comment_id === null ? null : String(previous.parent_comment_id);
+    originCommentId=previous.origin_comment_id === null ? null : String(previous.origin_comment_id);
+    originRevisionId=previous.origin_revision_id === null ? null : String(previous.origin_revision_id);
+    const published=(await db.query("SELECT revision_id FROM host_publications WHERE request_id=$1",[previous.id])).rows[0];
+    if (published) expectedRevisionId=String(published.revision_id);
+   }
+   if (originalVideoId) {
+    const video=(await db.query("SELECT id FROM videos WHERE id=$1 AND project_id=$2",[originalVideoId,input.projectId])).rows[0];
     if (!video) throw new HostError("invalid_thread","Video is not in this project",400);
    }
-   if (input.parentCommentId) {
-    const parent = (await db.query("SELECT id FROM comments WHERE id=$1 AND video_id=$2",[input.parentCommentId,input.originalVideoId])).rows[0];
-    if (!parent) throw new HostError("invalid_thread","Comment and video must belong to the same thread",400);
+   if (originCommentId) {
+    const comment=(await db.query("SELECT id,parent_id FROM comments WHERE id=$1 AND video_id=$2",[originCommentId,originalVideoId])).rows[0];
+    if (!comment) throw new HostError("invalid_thread","Origin comment and video must belong to the same thread",400);
+    const threadParent=String(comment.parent_id ?? comment.id);
+    if (parentCommentId && parentCommentId!==threadParent) throw new HostError("invalid_thread","Origin comment belongs to a different thread",400);
+    parentCommentId=threadParent;
    }
-   if (input.followUpRequestId) {
-    const previous = (await db.query("SELECT id FROM host_requests WHERE id=$1 AND sequence_id=$2",[input.followUpRequestId,input.sequenceId])).rows[0];
-    if (!previous) throw new HostError("invalid_follow_up","Follow-up belongs to another sequence",400);
+   if (parentCommentId) {
+    const parent=(await db.query("SELECT id FROM comments WHERE id=$1 AND video_id=$2",[parentCommentId,originalVideoId])).rows[0];
+    if (!parent) throw new HostError("invalid_thread","Comment and video must belong to the same thread",400);
+    originCommentId ??= parentCommentId;
+   }
+   if (originRevisionId) {
+    const origin=(await db.query("SELECT r.id,p.video_id FROM host_revisions r JOIN host_publications p ON p.revision_id=r.id WHERE r.id=$1 AND r.sequence_id=$2",[originRevisionId,input.sequenceId])).rows[0];
+    if (!origin || (originalVideoId && origin.video_id!==originalVideoId)) throw new HostError("invalid_origin_revision","Origin revision must be published in this sequence and match its video",400);
    }
    const id = randomUUID();
-   const row = requiredRow(await db.query(`INSERT INTO host_requests(id,project_id,sequence_id,requester_id,action,idempotency_key,input_hash,instructions,original_revision_id,target_revision_id,original_video_id,parent_comment_id,selected_range,follow_up_request_id)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14) RETURNING *`,[id,input.projectId,input.sequenceId,input.requesterId,input.action,input.idempotencyKey,hash,input.instructions,input.expectedRevisionId,input.targetRevisionId ?? null,input.originalVideoId ?? null,input.parentCommentId ?? null,JSON.stringify(input.selectedRange ?? null),input.followUpRequestId ?? null]));
-   await db.query("INSERT INTO host_jobs(id,request_id,sequence_id,kind,profile,revision_id) VALUES($1,$2,$3,$4,$5::jsonb,$6)",[randomUUID(),id,input.sequenceId,input.action,JSON.stringify(input.profile ?? {}),input.action === "export" ? input.targetRevisionId ?? input.expectedRevisionId : null]);
+   const row = requiredRow(await db.query(`INSERT INTO host_requests(id,project_id,sequence_id,requester_id,action,idempotency_key,input_hash,instructions,original_revision_id,target_revision_id,original_video_id,parent_comment_id,selected_range,follow_up_request_id,origin_comment_id,origin_revision_id)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14,$15,$16) RETURNING *`,[id,input.projectId,input.sequenceId,input.requesterId,input.action,input.idempotencyKey,hash,input.instructions,expectedRevisionId,input.targetRevisionId ?? null,originalVideoId,parentCommentId,JSON.stringify(input.selectedRange ?? null),input.followUpRequestId ?? null,originCommentId,originRevisionId]));
+   await db.query("INSERT INTO host_jobs(id,request_id,sequence_id,kind,profile,revision_id) VALUES($1,$2,$3,$4,$5::jsonb,$6)",[randomUUID(),id,input.sequenceId,input.action,JSON.stringify(input.profile ?? {}),input.action === "export" ? input.targetRevisionId ?? expectedRevisionId : null]);
    await appendEvent(db,input.projectId,"request.queued",{requestId:id});
    return row;
   });
@@ -114,16 +141,18 @@ export class HostRepository {
     WHERE id=$1 RETURNING *`,[job.id,workerId,leaseSeconds]));
    const request = requiredRow(await db.query("SELECT * FROM host_requests WHERE id=$1 FOR UPDATE",[job.request_id]));
    let blocked: HostError | undefined;
+   let latestRevisionId: unknown = null;
    try {
     await assertProjectAccess(db,String(request.requester_id),String(request.project_id),request.action as Action);
     if (["edit","restore"].includes(String(job.kind))) {
      const sequence = requiredRow(await db.query("SELECT head_revision_id FROM host_sequences WHERE id=$1 FOR UPDATE",[job.sequence_id]));
+     latestRevisionId=sequence.head_revision_id;
      if (sequence.head_revision_id !== request.original_revision_id) blocked = new HostError("stale_revision","The cut changed. Clarify the target against the latest revision.");
     }
    } catch (error) { if (error instanceof HostError) blocked=error; else throw error; }
    if (blocked) {
     const state = blocked.code === "stale_revision" ? "awaiting_clarification" : "failed";
-    const result = {code:blocked.code,originalRevisionId:request.original_revision_id};
+    const result = {code:blocked.code,originalRevisionId:request.original_revision_id,latestRevisionId};
     await this.reply(db,request,blocked.message,result);
     await db.query("UPDATE host_jobs SET state=$2,error=$3,lease_until=NULL WHERE id=$1",[job.id,state,blocked.message]);
     await db.query("UPDATE host_requests SET state=$2,result=$3::jsonb,updated_at=clock_timestamp() WHERE id=$1",[request.id,state,JSON.stringify(result)]);

@@ -75,6 +75,23 @@ test("native PostgreSQL restart, concurrency, fencing, atomic publication and re
   // The queued competing request retains its original target; it cannot silently overwrite the head.
   assert.equal(await repository.claim("next-worker"),null);
   assert.equal(requiredRow(await pool.query("SELECT state FROM host_requests WHERE idempotency_key='two'")).state,"awaiting_clarification");
+  const stale=requiredRow(await pool.query("SELECT result FROM host_requests WHERE idempotency_key='two'"));
+  assert.deepEqual(stale.result,{code:"stale_revision",originalRevisionId:null,latestRevisionId:revision.id});
+  const followInput:Submission={projectId:"project",sequenceId:String(sequence.id),requesterId:owner,action:"edit",idempotencyKey:"follow-up",instructions:"Keep half a second more",expectedRevisionId:null,followUpRequestId:String(first.id)};
+  const follow=await repository.submit(followInput);
+  assert.equal(follow.original_video_id,"source-video");assert.equal(follow.parent_comment_id,"original-comment");assert.equal(follow.origin_comment_id,"original-comment");assert.equal(follow.original_revision_id,revision.id);
+  assert.equal((await repository.submit(followInput)).id,follow.id);
+  await assert.rejects(repository.submit({...followInput,idempotencyKey:"bad-thread",originalVideoId:String(publication.video_id)}),/cannot move/);
+  await repository.cancel(owner,String(follow.id));
+  await pool.query("INSERT INTO comments(id,video_id,author_id,text,timestamp_seconds,created_at,updated_at) VALUES('cut-comment',$1,$2,'Cut note',1,0,0)",[publication.video_id,owner]);
+  await pool.query("INSERT INTO comments(id,video_id,parent_id,author_id,text,timestamp_seconds,created_at,updated_at) VALUES('cut-reply',$1,'cut-comment',$2,'More detail',1,0,0)",[publication.video_id,owner]);
+  const originInput:Submission={...followInput,followUpRequestId:undefined,idempotencyKey:"explicit-origin",originalVideoId:String(publication.video_id),originCommentId:"cut-reply",originRevisionId:String(revision.id),expectedRevisionId:String(revision.id)};
+  const origin=await repository.submit(originInput);
+  assert.equal(origin.origin_comment_id,"cut-reply");assert.equal(origin.parent_comment_id,"cut-comment");assert.equal(origin.origin_revision_id,revision.id);
+  await repository.cancel(owner,String(origin.id));
+  await assert.rejects(repository.submit({...originInput,idempotencyKey:"bad-origin",originalVideoId:"source-video",originCommentId:undefined}),/Origin revision/);
+  await assert.rejects(repository.submit({...originInput,idempotencyKey:"missing-origin",originRevisionId:"missing-revision"}),/Origin revision/);
+  await assert.rejects(repository.submit({...originInput,idempotencyKey:"wrong-parent",parentCommentId:"original-comment"}),/different thread/);
   const ask=await repository.submit({...base,action:"ask",idempotencyKey:"question",expectedRevisionId:String(revision.id)});
   const question=await repository.claim("question-worker");assert.ok(question);
   await assert.rejects(repository.saveCandidate(question.lease,{snapshot:{},operations:[],media:[]}),/cannot save/);
