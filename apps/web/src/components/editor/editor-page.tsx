@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
+import { DriveDialog } from "#/components/editor/project-drive.tsx";
 import { SegmentedControl } from "#/components/kit/segmented-control.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import {
@@ -12,6 +13,7 @@ import {
 	useEditorSequence,
 	useEditorSession,
 } from "#/lib/queries/editor.ts";
+import { isStandalone } from "#/lib/standalone.ts";
 import type { Annotation } from "#shared/annotations.ts";
 import { EditorAccess } from "./editor-access.tsx";
 import { EditorConnections } from "./editor-connections.tsx";
@@ -189,6 +191,7 @@ function EditorWorkspace({
 											options={projectList.map((project) => ({ value: project.id, label: project.name }))}
 											onChange={setProjectId}
 										/>
+										{isStandalone() && <DriveDialog projectId={selectedProject} />}
 										<EditorSources
 											key={selectedProject}
 											session={session}

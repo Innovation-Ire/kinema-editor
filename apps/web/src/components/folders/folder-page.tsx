@@ -3,6 +3,7 @@
 // and one grid of subfolders then videos. Files dropped anywhere upload
 // here (or into the folder under the pointer); cards and tiles drag onto
 // folders to move.
+
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type ChangeEvent, type ReactNode, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -12,6 +13,7 @@ import {
 	CreateCollectionDialog,
 	folderViewDraft,
 } from "#/components/collections/collection-dialogs.tsx";
+import { DriveDialog } from "#/components/editor/project-drive.tsx";
 import { ConformDialog } from "#/components/folders/conform-dialog.tsx";
 import { isVideoFile, type MovePayload } from "#/components/folders/dnd.ts";
 import {
@@ -97,6 +99,7 @@ import { useTeam } from "#/lib/queries/team.ts";
 import { downloadVideo, useDeleteVideos, useUpdateVideos, useVariantCounts } from "#/lib/queries/videos.ts";
 import { useCanEdit } from "#/lib/queries/whoami.ts";
 import { formatShortcut, useShortcuts } from "#/lib/shortcuts.ts";
+import { isStandalone } from "#/lib/standalone.ts";
 import { useUploadQueue } from "#/lib/upload/queue-store.ts";
 import { useDocumentTitle } from "#/lib/use-document-title.ts";
 import { useMobileViewport } from "#/lib/use-mobile-viewport.ts";
@@ -742,18 +745,21 @@ function ProjectView({
 				}
 				actions={
 					canEdit ? (
-						<KeyTooltip label="Upload" shortcut={formatShortcut("U")} side="bottom">
-							{isPhone ? (
-								<Button variant="ghost" size="icon-lg" aria-label="Upload" onClick={upload}>
-									<UploadIcon />
-								</Button>
-							) : (
-								<Button variant="primary" size="sm" onClick={upload}>
-									<UploadIcon />
-									Upload
-								</Button>
-							)}
-						</KeyTooltip>
+						<>
+							{isStandalone() && <DriveDialog projectId={project.id} />}
+							<KeyTooltip label="Upload" shortcut={formatShortcut("U")} side="bottom">
+								{isPhone ? (
+									<Button variant="ghost" size="icon-lg" aria-label="Upload" onClick={upload}>
+										<UploadIcon />
+									</Button>
+								) : (
+									<Button variant="primary" size="sm" onClick={upload}>
+										<UploadIcon />
+										Upload
+									</Button>
+								)}
+							</KeyTooltip>
+						</>
 					) : null
 				}
 				menuLabel="More for this folder"

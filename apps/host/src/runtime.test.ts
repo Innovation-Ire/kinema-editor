@@ -109,6 +109,26 @@ test("integrated host: real PostgreSQL, verified upload, native render, edits, r
 		const userId = String((session.user as { id: string }).id);
 		const project = await json("/projects", "POST", { name: "Native runtime fixture" }, 201);
 		const projectId = String(project.id);
+		const drivePath = `/projects/${projectId}/drive`;
+		assert.equal((await call(drivePath, "GET", undefined, false)).status, 401);
+		const drive = await json(drivePath);
+		assert.equal(drive.status, "disconnected");
+		assert.equal(drive.scope, "https://www.googleapis.com/auth/drive.readonly");
+		assert.equal(drive.configured, false);
+		await json(
+			`${drivePath}/connect`,
+			"POST",
+			{
+				folderId: "empty-project",
+				includeDescendants: false,
+				autonomousSourcing: false,
+				maxDownloadBytes: 1024,
+				maxCacheBytes: 2048,
+				scopeConsent: true,
+			},
+			409,
+		);
+		assert.deepEqual(await json(drivePath), drive);
 		assert.equal((await call(`/projects/${projectId}/uploads`, "POST", {}, false)).status, 401);
 		const source = join(directory, "fixture.mp4");
 		await run(ffmpeg, [

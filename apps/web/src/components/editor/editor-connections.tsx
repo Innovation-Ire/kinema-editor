@@ -4,10 +4,10 @@ import {
 	type EditorAuthorization,
 	type EditorSequence,
 	type EditorSession,
-	editorPath,
 	useEditorCommand,
 } from "#/lib/queries/editor.ts";
-import { EditorCheck, EditorError, EditorField, editorBytes } from "./editor-controls.tsx";
+import { EditorCheck, EditorError } from "./editor-controls.tsx";
+import { ProjectDrive } from "./project-drive.tsx";
 
 export function EditorConnections({
 	session,
@@ -16,18 +16,11 @@ export function EditorConnections({
 	session: EditorSession;
 	sequence: EditorSequence;
 }) {
-	const { drive, model } = sequence;
+	const { model } = sequence;
 	const owner = session.user?.role === "owner";
-	const [folder, setFolder] = useState(drive.folderId ?? "");
-	const [descendants, setDescendants] = useState(drive.includeDescendants);
-	const [sourcing, setSourcing] = useState(drive.autonomousSourcing);
-	const [download, setDownload] = useState(String(drive.maxDownloadBytes));
-	const [cache, setCache] = useState(String(drive.maxCacheBytes));
 	const [background, setBackground] = useState(model.backgroundAuthorized);
-	const [scopeConsent, setScopeConsent] = useState(false);
 	const command = useEditorCommand<EditorAuthorization>(session);
 	const [instructions, setInstructions] = useState<string>();
-	const base = editorPath("projects", sequence.projectId);
 	const run = (path: string, body: unknown = {}) =>
 		command.mutate(
 			{ path, body },
@@ -92,106 +85,12 @@ export function EditorConnections({
 					</div>
 				)}
 			</section>
-			<section className="space-y-3 border-t border-border pt-5">
-				<h2 className="text-regular font-semibold">Google Drive footage</h2>
-				<p className="text-small">
-					{drive.status}
-					{drive.folderName ? ` · ${drive.folderName}` : ""}
-				</p>
-				<p className="text-small text-muted-foreground">
-					Last scan: {drive.lastScanAt ? new Date(drive.lastScanAt).toLocaleString() : "Not scanned"} · Cache:{" "}
-					{editorBytes(drive.cacheBytes)}
-				</p>
-				<p className="text-small text-muted-foreground">
-					Read-only access. Disconnect pauses external reads and incomplete transfers; verified originals used
-					in saved revisions remain on this host. Drive originals are never modified.
-				</p>
-				<form
-					className="space-y-3"
-					onSubmit={(event) => {
-						event.preventDefault();
-						run(`${base}/drive/connect`, {
-							folderId: folder.trim(),
-							includeDescendants: descendants,
-							autonomousSourcing: sourcing,
-							maxDownloadBytes: Number(download),
-							maxCacheBytes: Number(cache),
-							scopeConsent,
-						});
-					}}
-				>
-					<EditorField
-						label="Approved Drive folder ID"
-						value={folder}
-						onChange={(event) => setFolder(event.target.value)}
-						required
-						disabled={!owner}
-					/>
-					<EditorCheck checked={descendants} onChange={setDescendants} disabled={!owner}>
-						Include subfolders
-					</EditorCheck>
-					<EditorCheck checked={sourcing} onChange={setSourcing} disabled={!owner}>
-						Allow autonomous footage sourcing during Request edit. Ask remains read-only.
-					</EditorCheck>
-					<EditorField
-						label="Maximum download bytes per job"
-						type="number"
-						max={Number.MAX_SAFE_INTEGER}
-						min={1}
-						step={1}
-						required
-						value={download}
-						onChange={(event) => setDownload(event.target.value)}
-						disabled={!owner}
-					/>
-					<EditorField
-						label="Maximum cache bytes"
-						type="number"
-						max={Number.MAX_SAFE_INTEGER}
-						min={1}
-						step={1}
-						required
-						value={cache}
-						onChange={(event) => setCache(event.target.value)}
-						disabled={!owner}
-					/>
-					<p className="text-small text-muted-foreground">
-						Requested Google scope: {drive.scope || "Not configured by host"}. Folder selection alone does not
-						limit account-wide read access. Prefer a dedicated Google identity with viewer access only to
-						approved folders.
-					</p>
-					<EditorCheck checked={scopeConsent} onChange={setScopeConsent} disabled={!owner}>
-						I understand this scope and authorize offline read access to the selected folder under these
-						limits.
-					</EditorCheck>
-					{owner && (
-						<Button type="submit" disabled={command.isPending || !scopeConsent || !drive.scope}>
-							{drive.status === "disconnected" ? "Link folder" : "Save folder policy"}
-						</Button>
-					)}
-				</form>
-				{owner && drive.status !== "disconnected" && (
-					<div className="flex flex-wrap gap-2">
-						<Button type="button" disabled={command.isPending} onClick={() => run(`${base}/drive/refresh`)}>
-							Refresh catalogue
-						</Button>
-						<Button
-							type="button"
-							disabled={command.isPending}
-							onClick={() => run(`${base}/drive/${drive.status === "paused" ? "resume" : "pause"}`)}
-						>
-							{drive.status === "paused" ? "Resume" : "Pause"}
-						</Button>
-						<Button
-							type="button"
-							disabled={command.isPending}
-							onClick={() => run(`${base}/drive/disconnect`)}
-						>
-							Disconnect Drive
-						</Button>
-					</div>
-				)}
-			</section>
+			{owner && (
+				<section className="space-y-3 border-t border-border pt-4">
+					<h2 className="text-regular font-semibold">Google Drive footage</h2>
+					<ProjectDrive session={session} projectId={sequence.projectId} />
+				</section>
+			)}
 			<EditorError error={command.error} />
 		</div>
 	);

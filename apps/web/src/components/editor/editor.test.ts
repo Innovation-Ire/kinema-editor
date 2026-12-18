@@ -5,6 +5,7 @@ import {
 	acceptEditorSession,
 	canCreateEditorExport,
 	clearEditorIdentity,
+	driveFolderId,
 	EDITOR_HASH_CHUNK_BYTES,
 	type EditorMedia,
 	type EditorPreflight,
@@ -21,6 +22,18 @@ import {
 } from "../../lib/queries/editor.ts";
 
 describe("editor request boundaries", () => {
+	it("extracts a Drive folder ID without forwarding sharing parameters or accepting other sites", () => {
+		expect(driveFolderId(" id-_123 ")).toBe("id-_123");
+		expect(driveFolderId("https://drive.google.com/drive/folders/abc?usp=sharing")).toBe("abc");
+		expect(driveFolderId("https://drive.google.com/drive/u/1/folders/abc/")).toBe("abc");
+		for (const input of [
+			"",
+			"a".repeat(257),
+			"https://example.com/drive/folders/abc",
+			"https://drive.google.com/file/d/abc/view",
+		])
+			expect(driveFolderId(input)).toBeUndefined();
+	});
 	it("keeps integer frame ranges exclusive and rejects malformed ranges", () => {
 		expect(parseEditorRange("", "", 100)).toBeUndefined();
 		expect(parseEditorRange("0", "100", 100)).toEqual({ startFrame: 0, endFrame: 100 });

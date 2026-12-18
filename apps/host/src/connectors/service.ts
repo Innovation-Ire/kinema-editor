@@ -122,6 +122,7 @@ export class ConnectionService {
 			maxDownloadBytes: grant?.limits.maxDownloadBytes ?? 1024 ** 3,
 			maxCacheBytes: grant?.limits.maxCacheBytes ?? 10 * 1024 ** 3,
 			scope: DRIVE_SCOPE,
+			configured: Boolean(this.options.google),
 		};
 	}
 	async scan(userId: string, grant: DriveConnection, signal: AbortSignal) {
@@ -216,6 +217,8 @@ export function createConnectionRoutes(service: ConnectionService) {
 	routes.get("/projects/:id/drive", async (c) => c.json(await service.driveStatus(c.req.param("id"))));
 	routes.post("/projects/:id/drive/connect", async (c) => {
 		const input = folderSchema.parse(await c.req.json());
+		if (!service.options.google)
+			throw new HostError("drive_unconfigured", "Configure a Google OAuth client on the host first.", 409);
 		const projectId = c.req.param("id");
 		const owner = c.get("session").userId;
 		const prior = await repo.getDrive(projectId);
@@ -264,7 +267,11 @@ export function createConnectionRoutes(service: ConnectionService) {
 			instructions:
 				DRIVE_DISCLOSURE +
 				" Autonomous sourcing stays blocked until an existing child and a newly uploaded child pass the live access check. " +
-				(connected ? "Refresh the catalogue." : HEADLESS_DISCLOSURE),
+				(connected
+					? "Refresh the catalogue."
+					: service.options.startSignIn
+						? "Complete Google sign-in in the host browser."
+						: "Complete Drive sign-in on the host and then resume the connection."),
 		});
 	});
 	for (const action of ["refresh", "pause", "resume", "disconnect"] as const)

@@ -77,9 +77,17 @@ export async function runSignInCommand(
 			raw += Buffer.from(chunk).toString();
 			if (Buffer.byteLength(raw) > 16_000) throw new Error("Client configuration exceeds limit");
 		}
+		const field = z.string().min(1).max(2048);
 		const client = z
-			.object({ clientId: z.string().min(1), clientSecret: z.string().min(1) })
-			.strict()
+			.union([
+				z.object({ clientId: field, clientSecret: field }).strict(),
+				z
+					.object({ installed: z.object({ client_id: field, client_secret: field }) })
+					.transform(({ installed }) => ({
+						clientId: installed.client_id,
+						clientSecret: installed.client_secret,
+					})),
+			])
 			.parse(JSON.parse(raw));
 		await defaultCredentialStore(dataDir).write("google-client", JSON.stringify(client));
 		return "Registered Google client saved in protected host storage. Restart the host to load it.";
