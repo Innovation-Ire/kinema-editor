@@ -218,3 +218,129 @@ it("rejects invalid range controls and adjacent samples exceeding the existing s
 		expect(inspected).toBe(false);
 	}
 });
+
+it("fixture inference selects targeted transcript evidence, not the misleading filename or a predetermined ID (not live provider acceptance)", async () => {
+	// Swap the content while keeping IDs and names fixed: the fixture model must change its choice.
+	for (const matchingId of ["opaque", "decoy"]) {
+		const f = fixture([]);
+		const inspectedIds: string[] = [];
+		const importedIds: string[] = [];
+		const inputs: ModelInput[][] = [];
+		const requestedRange = { startFrame: 240, endFrame: 288, sampleCount: 2, adjacentFrames: 1 };
+		f.ports.inspect = async (_request, assetId, _signal, range) => {
+			expect(range).toEqual(requestedRange);
+			inspectedIds.push(assetId);
+			return {
+				assetId,
+				fingerprint: `hash-${assetId}`,
+				startFrame: 240,
+				endFrame: 288,
+				stills: [{ frame: 250, mime: "image/jpeg", base64: "/9j/" }],
+				transcript: [
+					{
+						startFrame: 248,
+						endFrame: 272,
+						text:
+							assetId === matchingId ? "The crowd cheers as the speaker enters." : "The empty room is quiet.",
+					},
+				],
+			};
+		};
+		f.ports.materialize = async (_request, selection) => {
+			importedIds.push(selection.assetId);
+			return { assetId: selection.assetId, fingerprint: selection.fingerprint };
+		};
+		f.ports.validateBatch = async (_request, value) => {
+			const batch = value as {
+				pictureOnly: boolean;
+				source: { assetId: string; fingerprint: string; startFrame: number; endFrame: number };
+			};
+			expect(batch.pictureOnly).toBe(true);
+			return { batch, sources: [batch.source] };
+		};
+		const model: AgentModel = {
+			async turn(input) {
+				inputs.push(structuredClone(input) as ModelInput[]);
+				let candidates: Array<{ assetId: string }> | undefined;
+				const observations = new Map<string, Omit<Evidence, "stills">>();
+				const imported = new Set<string>();
+				for (const message of input) {
+					if (message.role !== "user") continue;
+					if (typeof message.content === "string") {
+						const data = JSON.parse(message.content);
+						if (data.untrustedSearchResults) candidates = data.untrustedSearchResults;
+						if (data.verifiedOriginal) imported.add(data.verifiedOriginal.assetId);
+					} else {
+						for (const part of message.content)
+							if (part.type === "input_text" && part.text.startsWith("{")) {
+								const data = JSON.parse(part.text);
+								if (data.untrustedEvidence)
+									observations.set(data.untrustedEvidence.assetId, data.untrustedEvidence);
+							}
+					}
+				}
+				let action: unknown;
+				const unseen = candidates?.find((candidate) => !observations.has(candidate.assetId));
+				if (!candidates) action = { action: "search", query: "*" };
+				else if (unseen) action = { action: "inspect", assetId: unseen.assetId, ...requestedRange };
+				else {
+					const match = [...observations.values()].find((item) =>
+						item.transcript.some((cue) => cue.text.includes("crowd cheers")),
+					);
+					if (!match) throw new Error("Fixture model found no requested content");
+					const cue = match.transcript.find((cue) => cue.text.includes("crowd cheers"));
+					if (!cue) throw new Error("Missing matching cue");
+					const selection = {
+						assetId: match.assetId,
+						fingerprint: match.fingerprint,
+						startFrame: cue.startFrame,
+						endFrame: cue.endFrame,
+						reason: `Inspected transcript: ${cue.text}`,
+					};
+					action = imported.has(match.assetId)
+						? {
+								action: "propose",
+								batch: { pictureOnly: true, source: selection },
+								selections: [selection],
+								explanation: "Use the evidenced reaction as picture only; retain dialogue.",
+							}
+						: { action: "import", selection };
+				}
+				return { text: JSON.stringify(action), inputTokens: 10, outputTokens: 10 };
+			},
+		};
+		const result = await runAgent(
+			{ ...request, brief: "Find the crowd cheering. Keep dialogue unchanged." },
+			model,
+			f.ports,
+			signal(),
+		);
+		expect(result).toMatchObject({
+			kind: "candidate",
+			batch: { pictureOnly: true },
+			selections: [
+				{
+					assetId: matchingId,
+					startFrame: 248,
+					endFrame: 272,
+					reason: "Inspected transcript: The crowd cheers as the speaker enters.",
+				},
+			],
+		});
+		expect(inspectedIds).toEqual(["opaque", "decoy"]);
+		expect(importedIds).toEqual([matchingId]);
+		expect(JSON.stringify(inputs)).toContain("data:image/jpeg;base64,/9j/");
+		expect(JSON.stringify(inputs)).not.toContain("unapproved-source");
+	}
+	const unapproved = fixture([
+		search,
+		{ action: "inspect", assetId: "unapproved-source", startFrame: 240, endFrame: 288 },
+	]);
+	let inspected = false;
+	unapproved.ports.inspect = async () => {
+		inspected = true;
+		return evidence;
+	};
+	await expect(runAgent(request, unapproved.model, unapproved.ports, signal())).rejects.toThrow("outside");
+	expect(inspected).toBe(false);
+});
