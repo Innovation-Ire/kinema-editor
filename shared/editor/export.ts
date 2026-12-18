@@ -271,6 +271,7 @@ export function writeOtio(
 					sampleRate: doc.sampleRate,
 					width: doc.width,
 					height: doc.height,
+					...(doc.graphics?.length ? { graphics: doc.graphics } : {}),
 				},
 			},
 			global_start_time: time(timecodeFrames(doc.startTimecode, doc.frameRate, doc.dropFrame), doc.frameRate),

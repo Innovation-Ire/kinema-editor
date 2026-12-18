@@ -30,6 +30,7 @@ export type PlayerSnapshot = {
 	captions: "none" | "off" | "on";
 	/* The stream's metadata is in. */
 	ready: boolean;
+	buffering: boolean;
 	/* Played at least once (the poster's play glyph goes for good). */
 	started: boolean;
 	/* The signed storyboard VTT, once the stream's metadata is in. */
@@ -46,6 +47,7 @@ export const INITIAL_PLAYER_SNAPSHOT: PlayerSnapshot = {
 	buffered: [],
 	captions: "none",
 	ready: false,
+	buffering: false,
 	started: false,
 	storyboard: null,
 };
@@ -145,6 +147,16 @@ export function readPlayer(player: PlayerElement): Partial<PlayerSnapshot> {
 
 export const SEEK_STEP_SECONDS = 10;
 export const PLAYBACK_RATES = [0.25, 0.5, 1, 1.5, 2] as const;
+
+export function retryLocalPlayback(player: HTMLVideoElement, store: PlayerStore) {
+	const { currentTime, paused, rate } = store.get();
+	store.set({ buffering: true });
+	player.load();
+	// Before metadata arrives, currentTime sets the native element's default playback start.
+	player.currentTime = currentTime;
+	player.playbackRate = rate;
+	if (!paused) void player.play().catch(() => {});
+}
 
 export function seekPlayer(player: PlayerElement, seconds: number) {
 	const end = Number.isFinite(player.duration) ? player.duration : Number.POSITIVE_INFINITY;

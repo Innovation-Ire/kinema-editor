@@ -17,6 +17,7 @@ import type { Annotation } from "#shared/annotations.ts";
 import type { Comment } from "#shared/contract.ts";
 import { EditorCommentActionsContext } from "./editor-comment-actions.tsx";
 import { EditorError, EditorField } from "./editor-controls.tsx";
+import { activeJob, JobActivity } from "./job-activity.tsx";
 
 export function EditorConversation({
 	onConnections,
@@ -246,6 +247,9 @@ export function EditorConversation({
 					}
 				}}
 			>
+				{sequence.jobs.filter(activeJob).map((job) => (
+					<JobActivity key={job.id} session={session} job={job} />
+				))}
 				<SegmentedControl<EditorAction>
 					aria-label="Message intent"
 					disabled={command.isPending}

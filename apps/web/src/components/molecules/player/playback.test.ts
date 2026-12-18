@@ -51,8 +51,11 @@ describe("local and cloud review playback", () => {
 		);
 		expect(() => localThumbnailUrl("https://other.example/api/media", 0)).toThrow();
 	});
-	it("changes local player identity on refreshed expiry and preserves Mux token identity", () => {
-		expect(playbackSessionIdentity(local)).not.toBe(playbackSessionIdentity({ ...local, expiresAt: 2000 }));
+	it("keeps the local video mounted on refreshed expiry and preserves Mux token identity", () => {
+		expect(playbackSessionIdentity(local)).toBe(playbackSessionIdentity({ ...local, expiresAt: 2000 }));
+		expect(playbackSessionIdentity(local)).not.toBe(
+			playbackSessionIdentity({ ...local, src: "/api/videos/new/playback?media=1" }),
+		);
 		expect(playbackSessionIdentity(mux)).toBe("play");
 	});
 	it("preserves cloud storyboard tile parsing", () => {

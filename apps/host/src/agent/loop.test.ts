@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AgentModel, ModelInput } from "../connectors/model.ts";
-import { type AgentPorts, type AgentRequest, DEFAULT_AGENT_LIMITS, type Evidence, runAgent } from "./loop.ts";
+import { SceneError } from "../render/scene.ts";
+import { type AgentPorts, type AgentRequest, type Evidence, runAgent } from "./loop.ts";
 
 const request: AgentRequest = {
 	id: "request",
@@ -29,7 +30,7 @@ const evidence: Evidence = {
 function fixture(actions: unknown[]) {
 	const operations: string[] = [];
 	const inputs: ModelInput[][] = [];
-	const usage: Array<number | null> = [];
+	const usage: number[] = [];
 	let authorized = true;
 	const model: AgentModel = {
 		async turn(input) {
@@ -42,12 +43,8 @@ function fixture(actions: unknown[]) {
 			if (!authorized) throw new Error("revoked");
 			operations.push(operation);
 		},
-		async reserveUsage() {
-			return {
-				async settle(tokens) {
-					usage.push(tokens);
-				},
-			};
+		async recordUsage(_request, tokens) {
+			usage.push(tokens);
 		},
 		async status() {},
 		async search() {
@@ -89,7 +86,7 @@ const propose = {
 	explanation: "Use the crowd shot as picture only",
 };
 const signal = () => new AbortController().signal;
-describe("bounded host agent", () => {
+describe("host agent", () => {
 	it("inspects actual stills and materializes before returning a validated candidate", async () => {
 		const f = fixture([search, inspect, materialize, propose]);
 		const result = await runAgent(request, f.model, f.ports, signal());
@@ -119,6 +116,110 @@ describe("bounded host agent", () => {
 			text: "Please select the interview range.",
 		});
 		expect(f.operations.every((op) => op === "model")).toBe(true);
+	});
+	it("allows reading timeline frames but rejects new graphics in Ask", async () => {
+		const f = fixture([
+			{ action: "frame", frame: 23 },
+			{ action: "frame", frame: 12, layers: [] },
+		]);
+		const calls: number[] = [];
+		f.ports.frame = async (frame) => {
+			calls.push(frame);
+			return { clipId: "shown", image: "/9j/" };
+		};
+		await expect(runAgent({ ...request, action: "ask" }, f.model, f.ports, signal())).rejects.toThrow(
+			"Invalid frame request",
+		);
+		expect(calls).toEqual([23]);
+	});
+	it("proposes multiple timed previews in one turn and reuses their exact design", async () => {
+		const layers = [
+			{
+				startFrame: 0,
+				endFrame: 48,
+				motion: "fade",
+				elements: [{ kind: "rect", x: 0, y: 0, width: 1, height: 1, color: "#eeeeee" }],
+			},
+		];
+		const f = fixture([
+			{ action: "frame", frames: [12, 24], layers },
+			{
+				action: "propose",
+				batch: [{ type: "graphics", usePreview: true }],
+				selections: [],
+				explanation: "Titles",
+			},
+		]);
+		const frames: number[] = [];
+		f.ports.frame = async (frame) => {
+			frames.push(frame);
+			return { clipId: "shown", image: "/9j/" };
+		};
+		f.ports.validateBatch = async (_request, batch) => {
+			expect(batch).toEqual([{ type: "graphics", layers }]);
+			return { batch: { pictureOnly: true }, sources: [] };
+		};
+		const result = await runAgent(request, f.model, f.ports, signal());
+		expect(frames).toEqual([12, 24]);
+		expect(result.kind).toBe("candidate");
+	});
+	it("repairs an animation and commits the revised preview", async () => {
+		const layer = { startFrame: 0, endFrame: 48, motion: "still", elements: [], program: "return []" };
+		const edited = { ...layer, program: "return [['circle',t*200,300,50,'#ffffff']]" };
+		const f = fixture([
+			{ action: "frame", frame: 0, layers: [layer] },
+			{ action: "frame", frame: 12, replace: [{ index: 0, layer: { ...layer, program: "oops" } }] },
+			{ action: "frame", frame: 16, replace: [{ index: 0, layer: edited }] },
+			{
+				action: "propose",
+				batch: [{ type: "graphics", usePreview: true }],
+				selections: [],
+				explanation: "Revised animation",
+			},
+		]);
+		f.ports.frame = async (frame, layers) => {
+			if (frame === 12) throw new SceneError("Invalid program");
+			expect(layers).toEqual([frame === 0 ? layer : edited]);
+			return { clipId: "shown", image: "/9j/" };
+		};
+		f.ports.validateBatch = async (_request, batch) => {
+			expect(batch).toEqual([{ type: "graphics", layers: [edited] }]);
+			return { batch: { pictureOnly: true }, sources: [] };
+		};
+		expect((await runAgent(request, f.model, f.ports, signal())).kind).toBe("candidate");
+		expect(JSON.stringify(f.inputs[2])).toContain("Invalid program");
+	});
+	it("meters long edits without stopping for tokens, tool calls or turns", async () => {
+		const f = fixture([
+			...Array.from({ length: 25 }, (_, frame) => ({ action: "frame", frame })),
+			{ action: "reply", text: "Done" },
+		]);
+		const turn = f.model.turn;
+		f.model.turn = async (...args) => ({ ...(await turn(...args)), inputTokens: 50000 });
+		f.ports.frame = async (frame) => ({ frame, image: "/9j/", clipId: "shown" });
+		expect(await runAgent(request, f.model, f.ports, signal())).toEqual({ kind: "answer", text: "Done" });
+		expect(f.usage).toEqual(Array(26).fill(50010));
+		expect(JSON.stringify(f.inputs.at(-1)).match(/input_image/g)).toHaveLength(3);
+	});
+	it("retains both the overview and original frames while preventing repeated inspection cycles", async () => {
+		const overview = { action: "overview" };
+		const original = { action: "frame", frame: 5, layers: [] };
+		const f = fixture([overview, original, overview, { action: "reply", text: "Done" }]);
+		const reads: number[] = [];
+		f.ports.frame = async (frame) => {
+			reads.push(frame);
+			return { clipId: "shown", image: "/9j/", frame };
+		};
+		expect((await runAgent({ ...request, shotFrames: [10, 24] }, f.model, f.ports, signal())).kind).toBe(
+			"answer",
+		);
+		expect(reads).toEqual([10, 24, 5]);
+		expect(JSON.stringify(f.inputs.at(-1)).match(/input_image/g)).toHaveLength(3);
+	});
+	it("stops a stalled action while allowing the model to recover", async () => {
+		const f = fixture([search, search, search]);
+		expect(await runAgent(request, f.model, f.ports, signal())).toMatchObject({ kind: "clarification" });
+		expect(f.operations.filter((action) => action === "search")).toHaveLength(1);
 	});
 	it("enforces locked choices even when the model guesses a filename", async () => {
 		const f = fixture([search, { action: "inspect", assetId: "decoy" }]);
@@ -158,11 +259,8 @@ describe("bounded host agent", () => {
 		await expect(runAgent(request, f.model, f.ports, signal())).rejects.toThrow("revoked");
 		expect(f.operations).not.toContain("search");
 	});
-	it("honors cancellation and bounded turns without touching the cut", async () => {
-		const f = fixture([search, search]);
-		expect(
-			await runAgent(request, f.model, f.ports, signal(), { ...DEFAULT_AGENT_LIMITS, turns: 1 }),
-		).toMatchObject({ kind: "clarification" });
+	it("honors cancellation without touching the cut", async () => {
+		const f = fixture([search]);
 		const controller = new AbortController();
 		controller.abort();
 		await expect(runAgent(request, f.model, f.ports, controller.signal)).rejects.toThrow();

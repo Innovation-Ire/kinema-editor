@@ -213,10 +213,20 @@ export class SessionService {
 		const verified = await verifyPassword(password, String(owner?.password_hash ?? dummy));
 		if (!owner || !verified)
 			throw new HostError("invalid_credentials", "Email or password is incorrect", 401);
+		return this.issueDevice(owner, deviceName, this.config.sessionDays ?? 30);
+	}
+
+	async localControl() {
+		const owner = (await this.pool.query("SELECT user_id FROM host_owner")).rows[0];
+		if (!owner) throw new Error("Complete owner setup before starting local control");
+		return this.issueDevice(owner, "Local agent API", 1);
+	}
+
+	private async issueDevice(owner: Row, deviceName: string, days: number): Promise<SessionGrant> {
 		const token = randomBytes(32).toString("base64url");
 		const id = randomUUID();
 		const csrfToken = this.csrf({ id, userId: String(owner.user_id) });
-		const expiresAt = new Date(Date.now() + (this.config.sessionDays ?? 30) * 86400000);
+		const expiresAt = new Date(Date.now() + days * 86400000);
 		await transaction(this.pool, async (db) => {
 			const active = (
 				await db.query("SELECT id FROM users WHERE id=$1 AND removed_at IS NULL FOR SHARE", [owner.user_id])

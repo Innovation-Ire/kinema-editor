@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import type { MediaRecord } from "../media/contracts.ts";
 import { createToolRunner, FFMPEG_BASE } from "../media/process.ts";
 import { MediaService } from "../media/service.ts";
 import type { SequenceDocument } from "./compiler.ts";
+import { previewGraphics } from "./graphics.ts";
 import { RenderService } from "./service.ts";
 
 const ffmpeg = process.env.KINEMA_TEST_FFMPEG;
@@ -166,6 +167,162 @@ test("native software render: mixed-rate A–B–gap–A with independent audio 
 		assert.ok(first > second + 20);
 		assert.ok(gap < 20);
 		assert.ok(Math.abs(first - repeated) < 2);
+		const graphic = await renderer.render(
+			{},
+			{
+				projectId: "project",
+				revisionId: "layered",
+				document: {
+					...document,
+					graphics: [
+						{
+							startFrame: 0,
+							endFrame: 24,
+							motion: "drift",
+							elements: [{ kind: "rect", x: 0.25, y: 0.25, width: 0.5, height: 0.5, color: "#ffffff" }],
+						},
+						{
+							startFrame: 24,
+							endFrame: 48,
+							motion: "reveal",
+							elements: [{ kind: "rect", x: 0, y: 0, width: 1, height: 1, color: "#ffffff" }],
+						},
+						{
+							startFrame: 52,
+							endFrame: 68,
+							motion: "still",
+							elements: [{ kind: "rect", x: 0, y: 0, width: 0.5, height: 1, color: "#ffffff" }],
+						},
+						{
+							startFrame: 55,
+							endFrame: 65,
+							motion: "slide",
+							elements: [
+								{ kind: "ellipse", x: 0.65, y: 0.4, width: 0.1, height: 0.2, stroke: 0.02, color: "#ff9900" },
+								{ kind: "line", x: 0.5, y: 0.1, x2: 0.9, y2: 0.9, stroke: 0.01, color: "#66ff11" },
+							],
+						},
+						{
+							startFrame: 72,
+							endFrame: 96,
+							motion: "orbit",
+							elements: [{ kind: "rect", x: 0.8, y: 0.4, width: 0.1, height: 0.2, color: "#ffffff" }],
+						},
+					],
+				},
+			},
+		);
+		assert.equal(graphic.validation.frames, 96);
+		assert.equal(graphic.validation.audio, true);
+		const layeredStats = await run("ffmpeg", [
+			"-v",
+			"error",
+			"-i",
+			graphic.path,
+			"-vf",
+			"select='eq(n,0)+eq(n,23)+eq(n,24)+eq(n,30)+eq(n,47)+eq(n,51)+eq(n,52)+eq(n,60)+eq(n,67)+eq(n,68)+eq(n,72)+eq(n,95)',signalstats,metadata=print:file=-",
+			"-an",
+			"-f",
+			"null",
+			"-",
+		]);
+		const brightness = [...layeredStats.matchAll(/lavfi.signalstats.YAVG=([\d.]+)/g)].map((match) =>
+			Number(match[1]),
+		);
+		assert.equal(brightness.length, 12);
+		assert.ok((brightness[1] ?? 0) > (brightness[0] ?? 0) + 4, JSON.stringify(brightness));
+		assert.ok(
+			(brightness[2] ?? 0) < 50 &&
+				(brightness[3] ?? 0) > 160 &&
+				(brightness[3] ?? 0) < 200 &&
+				(brightness[4] ?? 0) > 230,
+			JSON.stringify(brightness),
+		);
+		assert.ok((brightness[10] ?? 0) > (brightness[11] ?? 0) + 2, JSON.stringify(brightness));
+		assert.deepEqual(
+			brightness.slice(5, 10).map((y) => y > 115 && y < 140),
+			[false, true, true, true, false],
+			JSON.stringify(brightness),
+		);
+		const graphics: SequenceDocument["graphics"] = [
+			{
+				startFrame: 49,
+				endFrame: 55,
+				motion: "still",
+				elements: [],
+				program: 'return [["rect", t*300,0,500,500,"#ff0000"]]',
+			},
+		];
+		const stages: string[] = [];
+		const animation = await renderer.render(
+			{},
+			{
+				projectId: "project",
+				revisionId: "animation",
+				document: { ...document, graphics },
+			},
+			{
+				async onStage(stage) {
+					stages.push(stage);
+				},
+			},
+		);
+		assert.ok(stages.includes("Animating frame 1 of 6"));
+		assert.deepEqual((await readdir(dirname(animation.path))).sort(), ["artifact.json", "cut.mp4"]);
+		const motionStats = await run("ffmpeg", [
+			"-v",
+			"error",
+			"-i",
+			animation.path,
+			"-vf",
+			"select='between(n,48,55)',crop=50:48:0:0,signalstats,metadata=print:file=-",
+			"-an",
+			"-f",
+			"null",
+			"-",
+		]);
+		const exposure = [...motionStats.matchAll(/lavfi.signalstats.YAVG=([\d.]+)/g)].map((match) =>
+			Number(match[1]),
+		);
+		const sharp = (await import("sharp")).default;
+		const black = await sharp({ create: { width: 320, height: 180, channels: 3, background: "#000000" } })
+			.png()
+			.toBuffer();
+		assert.equal(exposure.length, 8);
+		for (const [offset, luminance] of exposure.entries()) {
+			const preview = await previewGraphics(black, document, 48 + offset, graphics);
+			const red = await sharp(preview)
+				.resize(320, 180)
+				.extract({ left: 0, top: 0, width: 50, height: 48 })
+				.extractChannel(0)
+				.raw()
+				.toBuffer();
+			const coverage = offset > 0 && offset < 7 ? 1 - (offset - 1) / 5 : 0;
+			assert.ok(
+				Math.abs(red.reduce((sum, value) => sum + value, 0) / red.length / 255 - coverage) < 0.05,
+				`preview frame ${offset + 48}`,
+			);
+			assert.ok(Math.abs((luminance - 16) / 65 - coverage) < 0.05, JSON.stringify(exposure));
+		}
+		const cancelled = new AbortController();
+		await assert.rejects(
+			renderer.render(
+				{},
+				{
+					projectId: "project",
+					revisionId: "cancelled",
+					document: { ...document, graphics },
+				},
+				{
+					signal: cancelled.signal,
+					async onStage(stage) {
+						if (stage.startsWith("Animating frame")) cancelled.abort();
+					},
+				},
+			),
+			{ name: "AbortError" },
+		);
+		assert.deepEqual(await readdir(join(root, "renders", "project", "cancelled")), []);
 		const playback = await media.playback(
 			{},
 			"project",

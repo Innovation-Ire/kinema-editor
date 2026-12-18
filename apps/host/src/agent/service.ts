@@ -4,7 +4,7 @@ import {
 	EditOperationSchema,
 	type SequenceDocument,
 } from "../../../../shared/editor/schema.ts";
-import { applyEdits } from "../../../../shared/editor/sequence.ts";
+import { applyEdits, SequenceValidationError } from "../../../../shared/editor/sequence.ts";
 import { PostgresDownloadSink } from "../connectors/download.ts";
 import type { AgentModel } from "../connectors/model.ts";
 import type { ConnectionService } from "../connectors/service.ts";
@@ -12,7 +12,19 @@ import type { Row } from "../db/pool.ts";
 import { appendEvent, HostError, type HostRepository, type Lease } from "../db/repository.ts";
 import type { MediaRecord } from "../media/contracts.ts";
 import type { MediaService } from "../media/service.ts";
+import { previewGraphics } from "../render/graphics.ts";
+import { SceneError, sceneSvg } from "../render/scene.ts";
+import { firstCut } from "./first-cut.ts";
 import { type AgentOutcome, type AgentPorts, type AgentRequest, type Evidence, runAgent } from "./loop.ts";
+
+const editBatch = z.array(EditOperationSchema).min(1).max(100);
+const editBatchSchema = z.toJSONSchema(
+	z
+		.array(z.union(EditOperationSchema.options.filter((op) => op.shape.type.value !== "restore")))
+		.min(1)
+		.max(100),
+	{ reused: "ref" },
+);
 
 export type AgentContext = { userId: string; lease?: Lease };
 export type AgentServiceOptions = {
@@ -23,7 +35,6 @@ export type AgentServiceOptions = {
 	connections: ConnectionService;
 	/** Private directory included in the importer's approved import roots; never a user-supplied path. */
 	driveStagingDirectory: string;
-	dailyModelTokens?: number;
 };
 /** Attach .run to the durable runner; it never publishes or writes agent replies itself. */
 export function createAgentService(options: AgentServiceOptions) {
@@ -46,7 +57,7 @@ export function createAgentService(options: AgentServiceOptions) {
 				context: JSON.stringify({
 					document,
 					selectedRange: row.selected_range ?? null,
-					editOperationSchema: z.toJSONSchema(EditOperationSchema),
+					editBatchSchema,
 				}),
 			};
 			const context: AgentContext = { userId: request.requesterId, lease };
@@ -65,6 +76,14 @@ export function createAgentService(options: AgentServiceOptions) {
 					throw new HostError("request_changed", "Request identity changed", 403);
 				await options.connections.assertBackground();
 				signal.throwIfAborted();
+			};
+			const report = async (status: string, tool?: string) => {
+				await authorize(false);
+				await appendEvent(options.repository.pool, request.projectId, "request.progress", {
+					requestId: request.id,
+					status,
+					tool,
+				});
 			};
 			const resolve = async (assetId: string): Promise<MediaRecord> => {
 				await authorize(false);
@@ -128,6 +147,7 @@ export function createAgentService(options: AgentServiceOptions) {
 							},
 						});
 						try {
+							await report("Downloading original", "drive.download");
 							const imported = await connector.download(
 								remote.entry.fileId,
 								remote.entry.version,
@@ -148,26 +168,63 @@ export function createAgentService(options: AgentServiceOptions) {
 					options.connections.release(remote.grant, connector);
 				}
 			};
+			const picture = document.clips
+				.filter((c) => document.tracks.some((t) => t.id === c.trackId && t.kind === "video"))
+				.sort((a, b) => a.timelineStart - b.timelineStart);
+			request.shotFrames = picture.map((c) => c.timelineStart + Math.floor(c.duration / 2));
+			const getFrame = async (frame: number, layers?: unknown) => {
+				const target = picture.find((c) => c.timelineStart <= frame && frame < c.timelineStart + c.duration);
+				if (!target) return;
+				await report(`Reading frame ${frame}`, "timeline.frame");
+				const media = await options.media.resolve(
+					context,
+					request.projectId,
+					target.mediaId,
+					target.fingerprint,
+				);
+				const rate = media.descriptor.frameRate.numerator / media.descriptor.frameRate.denominator;
+				const seconds = Math.min(
+					(target.sourceOut - 1) / rate,
+					target.sourceIn / rate +
+						((frame - target.timelineStart) * document.frameRate.denominator) / document.frameRate.numerator,
+				);
+				const res = await options.media.thumbnail(
+					context,
+					request.projectId,
+					target.mediaId,
+					seconds,
+					640,
+					signal,
+				);
+				if (
+					!res.ok ||
+					res.headers.get("content-type") !== "image/jpeg" ||
+					Number(res.headers.get("content-length")) > 1500000
+				) {
+					await res.body?.cancel();
+					throw new HostError("invalid_frame", "Unable to inspect the requested frame.");
+				}
+				const image = Buffer.from(await res.arrayBuffer());
+				const graphics = layers ?? document.graphics;
+				if (graphics !== undefined) {
+					await report(`Previewing graphics at frame ${frame}`, "graphics.preview");
+					return {
+						clipId: target.id,
+						frame,
+						image: (await previewGraphics(image, document, frame, graphics)).toString("base64"),
+					};
+				}
+				return { clipId: target.id, frame, image: image.toString("base64") };
+			};
+			const point = z.object({ startFrame: z.number().int().nonnegative() }).safeParse(row.selected_range);
+			if (point.success) request.preview = await getFrame(point.data.startFrame);
 			const ports: AgentPorts<EditOperation[]> = {
+				frame: getFrame,
 				authorize: async (_request, operation) =>
 					authorize(operation === "import" || operation === "propose"),
-				reserveUsage: async (_request, maximum) => {
-					await authorize(false);
-					return options.connections.repository.reserveUsage(
-						request.id,
-						request.requesterId,
-						request.projectId,
-						maximum,
-						options.dailyModelTokens ?? 1_000_000,
-					);
-				},
-				status: async (_request, status) => {
-					await authorize(false);
-					await appendEvent(options.repository.pool, request.projectId, "request.progress", {
-						requestId: request.id,
-						status,
-					});
-				},
+				recordUsage: (_request, tokens) =>
+					options.connections.repository.recordUsage(request.requesterId, request.projectId, tokens),
+				status: (_request, status, _signal, tool) => report(status, tool),
 				search: async (_request, query, _signal, cursor) => {
 					await authorize(false);
 					if (request.action === "edit" && !cursor) {
@@ -201,6 +258,8 @@ export function createAgentService(options: AgentServiceOptions) {
 					await authorize(false);
 					const evidence: Evidence = {
 						assetId,
+						frameRate: record.descriptor.frameRate,
+						streams: record.probe.streams.map(({ index, kind }) => ({ index, kind })),
 						fingerprint: inspected.fingerprint,
 						startFrame: inspected.startFrame,
 						endFrame: inspected.endFrame,
@@ -225,7 +284,14 @@ export function createAgentService(options: AgentServiceOptions) {
 				},
 				validateBatch: async (_request, value) => {
 					await authorize(true);
-					const proposed = z.array(EditOperationSchema).min(1).max(100).parse(value);
+					const parsed = editBatch.safeParse(value);
+					if (!parsed.success)
+						throw new HostError(
+							"invalid_batch",
+							`Invalid edit field at batch.${parsed.error.issues[0]?.path.join(".")}. Check the operation schema and propose a corrected batch.`,
+							400,
+						);
+					const proposed = parsed.data;
 					if (proposed.some((operation) => operation.type === "restore"))
 						throw new HostError("invalid_operation", "Use the owner's explicit restore control", 400);
 					const batch = proposed.map((operation) =>
@@ -254,11 +320,42 @@ export function createAgentService(options: AgentServiceOptions) {
 										clip.mediaId,
 										await options.media.resolve(context, request.projectId, clip.mediaId, clip.fingerprint),
 									);
-					applyEdits(
-						document,
-						batch,
-						[...descriptors.values()].map((record) => record.descriptor),
-					);
+					try {
+						applyEdits(
+							document,
+							batch,
+							[...descriptors.values()].map((record) => record.descriptor),
+						);
+					} catch (error) {
+						if (error instanceof SequenceValidationError)
+							throw new HostError(
+								"invalid_batch",
+								"Check graphic bounds, source ranges, timing and linked clips. Return a corrected batch.",
+								400,
+							);
+						throw error;
+					}
+					for (const operation of batch) {
+						if (operation.type !== "graphics") continue;
+						for (const [index, layer] of operation.layers.entries()) {
+							if (!layer.program) continue;
+							const duration = layer.endFrame - layer.startFrame;
+							const rate = document.frameRate;
+							for (const frame of new Set([0, Math.floor(duration / 2), duration - 1])) {
+								signal.throwIfAborted();
+								try {
+									await sceneSvg(layer.program, frame, duration, rate.numerator / rate.denominator);
+								} catch (error) {
+									if (!(error instanceof SceneError)) throw error;
+									throw new HostError(
+										"invalid_batch",
+										`Correct graphics layer ${index} at local frame ${frame}. ${error.message}`,
+										400,
+									);
+								}
+							}
+						}
+					}
 					const sources = proposed.flatMap((operation) =>
 						operation.type === "insert"
 							? operation.clips.map((clip) => ({
@@ -272,6 +369,11 @@ export function createAgentService(options: AgentServiceOptions) {
 					return { batch, sources };
 				},
 			};
+			if (row.firstCutMedia !== undefined) {
+				if (document.clips.length)
+					throw new HostError("invalid_action", "First cut requires an empty sequence.");
+				return firstCut(request, row.firstCutMedia, options, context, ports, signal);
+			}
 			return runAgent(request, options.model, ports, signal);
 		},
 	};

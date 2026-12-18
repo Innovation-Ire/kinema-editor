@@ -16,6 +16,7 @@ function setup(action: "ask" | "edit", actions: unknown[], importer?: MediaServi
 		action,
 	};
 	const mutations: boolean[] = [];
+	const usage: number[] = [];
 	const inputs: readonly ModelInput[][] = [];
 	const seen = inputs as ModelInput[][];
 	let thumbnails = 0;
@@ -36,7 +37,24 @@ function setup(action: "ask" | "edit", actions: unknown[], importer?: MediaServi
 		async resolve(_context: unknown, _projectId: string, id: string) {
 			const descriptor = descriptors.find((item) => item.id === id);
 			if (!descriptor) throw new Error("Missing media");
-			return { id, projectId: "project", fingerprint: descriptor.fingerprint, descriptor };
+			return {
+				id,
+				projectId: "project",
+				fingerprint: descriptor.fingerprint,
+				descriptor,
+				filename: descriptor.filename,
+				probe: {
+					duration:
+						(descriptor.durationFrames * descriptor.frameRate.denominator) / descriptor.frameRate.numerator,
+					streams: [{ kind: descriptor.hasVideo ? "video" : "audio", index: 0 }],
+				},
+			};
+		},
+		async thumbnail() {
+			return new Response(new Uint8Array([255, 216, 255]), { headers: { "content-type": "image/jpeg" } });
+		},
+		async waveform() {
+			return new Response(new Uint8Array([255, 216, 255]), { headers: { "content-type": "image/jpeg" } });
 		},
 		async inspect(
 			_context: unknown,
@@ -71,8 +89,9 @@ function setup(action: "ask" | "edit", actions: unknown[], importer?: MediaServi
 				remoteSearch = remote;
 				return { items: [{ assetId: "A", description: "Opaque camera clip" }] };
 			},
-			async reserveUsage() {
-				return { async settle() {} };
+			async recordUsage(requester: string, project: string, tokens: number) {
+				expect([requester, project]).toEqual(["owner", "project"]);
+				usage.push(tokens);
 			},
 		},
 	} as unknown as ConnectionService;
@@ -85,11 +104,19 @@ function setup(action: "ask" | "edit", actions: unknown[], importer?: MediaServi
 		model: {
 			async turn(input) {
 				seen.push(structuredClone(input) as ModelInput[]);
-				return { text: JSON.stringify(actions.shift()), inputTokens: 10, outputTokens: 10 };
+				return { text: JSON.stringify(actions.shift()), inputTokens: 120000, outputTokens: 10 };
 			},
 		},
 	});
-	return { agent, request, mutations, seen, thumbnails: () => thumbnails, remoteSearch: () => remoteSearch };
+	return {
+		agent,
+		request,
+		mutations,
+		seen,
+		usage,
+		thumbnails: () => thumbnails,
+		remoteSearch: () => remoteSearch,
+	};
 }
 it("concrete Ask ports read local thumbnails/transcripts without import or external catalogue", async () => {
 	const f = setup("ask", [
@@ -120,7 +147,25 @@ it("concrete edit ports validate the real shared batch schema without publishing
 		new AbortController().signal,
 	);
 	expect(result).toMatchObject({ kind: "candidate", batch });
+	const prompt = JSON.parse(String(f.seen[0]?.[0]?.content));
+	expect(JSON.parse(prompt.context).editBatchSchema).toMatchObject({
+		type: "array",
+		minItems: 1,
+		maxItems: 100,
+	});
 	expect(f.mutations).toContain(true);
+});
+it("reads all picture shots in one overview turn and omits the owner-only restore schema", async () => {
+	const f = setup("edit", [{ action: "overview" }, { action: "reply", text: "Inspected the cut." }]);
+	await f.agent.run(
+		f.request,
+		fixture(),
+		{ id: "job", workerId: "worker", fence: "1" },
+		new AbortController().signal,
+	);
+	expect(f.seen).toHaveLength(2);
+	expect(JSON.stringify(f.seen[1]).match(/data:image\/jpeg;base64/g)).toHaveLength(3);
+	expect(JSON.stringify(f.seen[0])).not.toContain("restore");
 });
 it("concrete ports reject forbidden restore payloads", async () => {
 	const f = setup("edit", [
@@ -195,4 +240,113 @@ it("retains indexed source resolution, targeted inspection and validation when a
 		batch: [{ type: "gain", clipId: "music", gainDb: -12 }],
 	});
 	expect(f.thumbnails()).toBe(2);
+});
+
+it("lets the agent choose a first cut, correct an unseen range and mix verified local sources", async () => {
+	const graphics = [
+		{
+			startFrame: 0,
+			endFrame: 32,
+			motion: "rise",
+			elements: [{ kind: "line", x: 0.2, y: 0.75, x2: 0.8, y2: 0.75, color: "#eeff00", stroke: 0.005 }],
+		},
+	];
+	const audio = [{ source: 3, track: "music", at: 0, gainDb: -6, end: 4, reason: "Score under picture" }];
+	const f = setup("edit", [
+		{ picture: [{ source: 1, start: 1, end: 5, reason: "Unseen" }], audio, explanation: "First draft" },
+		{
+			picture: [
+				{ source: 2, start: 49, end: 51, reason: "Wide" },
+				{ source: 1, start: 48, end: 50.5, reason: "Close" },
+			],
+			audio,
+			graphics,
+			explanation: "Wide to close",
+		},
+	]);
+	const result = await f.agent.run(
+		{ ...f.request, original_revision_id: null, firstCutMedia: ["A", "B", "music"] },
+		{
+			...fixture(),
+			clips: [],
+			tracks: [
+				{ id: "picture", kind: "video", role: "picture" },
+				{ id: "music", kind: "audio", role: "independent" },
+			],
+		},
+		{ id: "job", workerId: "worker", fence: "1" },
+		new AbortController().signal,
+	);
+	expect(f.seen).toHaveLength(2);
+	expect(JSON.stringify(f.seen[1])).toContain("included still timestamp");
+	expect(result).toMatchObject({
+		kind: "candidate",
+		batch: [
+			{
+				type: "insert",
+				clips: [
+					{ mediaId: "B", timelineStart: 0, duration: 48, sourceIn: 1470 },
+					{ mediaId: "A", timelineStart: 48, duration: 60, sourceIn: 1152 },
+					{ mediaId: "music", timelineStart: 0, duration: 96, sourceOut: 192000, gainDb: -6 },
+				],
+			},
+			{ type: "graphics", layers: graphics },
+		],
+		explanation: "Wide to close",
+	});
+});
+it("refuses a first cut from Ask or a populated sequence before inspecting media", async () => {
+	for (const action of ["ask", "edit"] as const) {
+		const f = setup(action, []);
+		await expect(
+			f.agent.run(
+				{ ...f.request, original_revision_id: null, firstCutMedia: ["A"] },
+				action === "ask" ? { ...fixture(), clips: [] } : fixture(),
+				{ id: "job", workerId: "worker", fence: "1" },
+				new AbortController().signal,
+			),
+		).rejects.toThrow("empty sequence");
+		expect(f.seen).toHaveLength(0);
+	}
+});
+
+it("checks authored scenes and meters each first-cut correction without a turn or token quota", async () => {
+	const draft = { picture: [{ source: 1, reason: "Launch" }], audio: [], explanation: "Follow the arc" };
+	const program = 'return [["circle", 100 + t * 300, 240, 40, "#ff9900"]]';
+	const layer = { startFrame: 0, endFrame: 31, motion: "still", elements: [], program };
+	const f = setup("edit", [
+		...[0, 0.5, 1].map((at) => ({
+			...draft,
+			graphics: [{ ...layer, program: `if (t === ${at}) throw Error("Bad orbit"); ${program}` }],
+		})),
+		{ ...draft, graphics: [layer] },
+	]);
+	const result = await f.agent.run(
+		{ ...f.request, original_revision_id: null, firstCutMedia: ["A"] },
+		{ ...fixture(), clips: [], tracks: [{ id: "picture", kind: "video", role: "picture" }] },
+		{ id: "job", workerId: "worker", fence: "1" },
+		new AbortController().signal,
+	);
+	expect(result).toMatchObject({
+		kind: "candidate",
+		batch: [{ type: "insert" }, { type: "graphics", layers: [layer] }],
+	});
+	expect(f.usage).toEqual([120010, 120010, 120010, 120010]);
+	for (const [index, frame] of [0, 15, 30].entries()) {
+		const history = f.seen[index + 1];
+		expect(history).toHaveLength(3);
+		expect(history?.at(-1)?.content).toContain(`local frame ${frame}`);
+	}
+});
+it("stops a first cut repeating the same invalid plan", async () => {
+	const f = setup("edit", [{}, {}]);
+	await expect(
+		f.agent.run(
+			{ ...f.request, original_revision_id: null, firstCutMedia: ["A"] },
+			{ ...fixture(), clips: [] },
+			{ id: "job", workerId: "worker", fence: "1" },
+			new AbortController().signal,
+		),
+	).rejects.toMatchObject({ code: "invalid_cut" });
+	expect(f.seen).toHaveLength(2);
 });

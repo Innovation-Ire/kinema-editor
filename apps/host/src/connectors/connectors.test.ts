@@ -509,6 +509,34 @@ describe("plan model capability", () => {
 			),
 		).rejects.toThrow("audio and video");
 	});
+	it("streams long animations while guarding individual events", async () => {
+		let oversized = false;
+		const model = new PlanModel(
+			async () => "token",
+			async (url) => {
+				if (String(url).endsWith("/models"))
+					return json({ models: [{ display_name: "GPT-6.3 Astra", slug: "actual", visibility: "list" }] });
+				const deltas = 'data: {"type":"response.output_text.delta","delta":"x"}\n\n'.repeat(100);
+				const writing = ['{"pro', 'gram":"']
+					.map((delta) => `data: ${JSON.stringify({ type: "response.output_text.delta", delta })}\n\n`)
+					.join("");
+				return new Response(deltas + writing + (await completed(oversized ? "x".repeat(513) : "OK").text()));
+			},
+			512,
+		);
+		await model.verifyCapability(signal());
+		let writing = 0;
+		expect(
+			(
+				await model.turn([], "", signal(), async () => {
+					writing++;
+				})
+			).text,
+		).toBe("OK");
+		expect(writing).toBe(1);
+		oversized = true;
+		await expect(model.turn([], "", signal())).rejects.toThrow("Oversized model event");
+	});
 	it("reports usage limits without exposing provider messages", async () => {
 		const model = new PlanModel(
 			async () => "token",

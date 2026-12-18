@@ -13,7 +13,7 @@ import {
 	rm,
 	writeFile,
 } from "node:fs/promises";
-import { isAbsolute, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import pg, { type Client } from "pg";
 
@@ -23,11 +23,12 @@ export type PostgresPaths = { postgres: string; initdb: string; pgCtl: string };
 export async function standalonePostgresPaths(
 	env: Record<string, string | undefined> = process.env,
 ): Promise<PostgresPaths> {
-	const tool = async (name: string, key: string) => {
+	const tool = async (name: string, key: string, bin?: string) => {
 		const explicit = env[key];
 		const candidates = explicit
 			? [explicit]
 			: [
+					...(bin ? [join(bin, name)] : []),
 					resolve("dist/tools/postgres/bin", name),
 					resolve(".hoplite/native/bin", name),
 					...(env.PATH ?? "")
@@ -48,10 +49,12 @@ export async function standalonePostgresPaths(
 			`Missing PostgreSQL tool ${name}. Install PostgreSQL or configure ${key}; no database setup is needed.`,
 		);
 	};
+	const postgres = await tool("postgres", "KINEMA_POSTGRES");
+	const bin = dirname(await realpath(postgres));
 	return {
-		postgres: await tool("postgres", "KINEMA_POSTGRES"),
-		initdb: await tool("initdb", "KINEMA_INITDB"),
-		pgCtl: await tool("pg_ctl", "KINEMA_PG_CTL"),
+		postgres,
+		initdb: await tool("initdb", "KINEMA_INITDB", bin),
+		pgCtl: await tool("pg_ctl", "KINEMA_PG_CTL", bin),
 	};
 }
 

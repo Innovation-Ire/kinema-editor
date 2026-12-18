@@ -200,56 +200,15 @@ export class ConnectorRepository {
 		});
 	}
 
-	async reserveUsage(
-		requestId: string,
-		requesterId: string,
-		projectId: string,
-		maximum: number,
-		dailyLimit: number,
-	) {
-		if (!Number.isSafeInteger(maximum) || maximum <= 0 || maximum > dailyLimit)
-			throw new HostError("usage_limit", "Model allowance exhausted", 429);
-		const id = randomUUID();
-		const buckets = [`project:${projectId}`, `requester:${requesterId}`].sort();
+	async recordUsage(requesterId: string, projectId: string, tokens: number) {
+		if (!Number.isSafeInteger(tokens) || tokens < 0) throw new Error("Invalid model usage");
 		await transaction(this.pool, async (db) => {
 			await assertProjectAccess(db, requesterId, projectId, "ask");
-			for (const bucket of buckets) {
-				await db.query(
-					"INSERT INTO host_agent_usage(bucket,day,tokens) VALUES($1,CURRENT_DATE,0) ON CONFLICT DO NOTHING",
-					[bucket],
-				);
-				const updated = await db.query(
-					"UPDATE host_agent_usage SET tokens=tokens+$2 WHERE bucket=$1 AND day=CURRENT_DATE AND tokens+$2<=$3 RETURNING bucket",
-					[bucket, maximum, dailyLimit],
-				);
-				if (!updated.rowCount)
-					throw new HostError("usage_limit", "Daily requester or project model allowance exhausted", 429);
-			}
 			await db.query(
-				"INSERT INTO host_agent_reservations(id,request_id,requester_id,project_id,day,reserved) VALUES($1,$2,$3,$4,CURRENT_DATE,$5)",
-				[id, requestId, requesterId, projectId, maximum],
+				`INSERT INTO host_agent_usage(bucket,day,tokens) VALUES($1,CURRENT_DATE,$3),($2,CURRENT_DATE,$3)
+				 ON CONFLICT(bucket,day) DO UPDATE SET tokens=host_agent_usage.tokens+EXCLUDED.tokens`,
+				[`project:${projectId}`, `requester:${requesterId}`, tokens],
 			);
 		});
-		return {
-			settle: async (actual: number | null) => {
-				if (actual !== null && (!Number.isSafeInteger(actual) || actual < 0))
-					throw new Error("Invalid model usage");
-				await transaction(this.pool, async (db) => {
-					const reservation = (
-						await db.query("SELECT * FROM host_agent_reservations WHERE id=$1 FOR UPDATE", [id])
-					).rows[0];
-					if (!reservation || reservation.settled) return;
-					// Unknown usage keeps its full reservation after interrupted turns or crashes.
-					const adjustment = (actual ?? maximum) - maximum;
-					for (const bucket of buckets)
-						await db.query("UPDATE host_agent_usage SET tokens=tokens+$3 WHERE bucket=$1 AND day=$2", [
-							bucket,
-							reservation.day,
-							adjustment,
-						]);
-					await db.query("UPDATE host_agent_reservations SET settled=true WHERE id=$1", [id]);
-				});
-			},
-		};
 	}
 }

@@ -26,6 +26,7 @@ import { EditorConversation } from "./editor-conversation.tsx";
 import { EditorExport } from "./editor-export.tsx";
 import { EditorPlayer } from "./editor-player.tsx";
 import { EditorSources } from "./editor-sources.tsx";
+import { JobActivity } from "./job-activity.tsx";
 
 export function EditorPage({
 	teamSlug,
@@ -204,8 +205,24 @@ function EditorSequenceView({
 	const [comparison, setComparison] = useState<EditorCompare | null>(null);
 	const command = useEditorCommand<EditorCompare>(session);
 	const restoreKey = useRef<{ target: string; key: string } | null>(null);
-	const revision = sequence.revisions.find((value) => value.id === (revisionId ?? initialRevisionId));
+	const revision = sequence.revisions.find(
+		(value) => value.id === (revisionId ?? (initialRevisionId || sequence.currentRevisionId)),
+	);
 	const other = sequence.revisions.find((value) => value.id === compare);
+	if (!revision && !sequence.revisions.length && sequence.jobs.length)
+		return (
+			<section className="mx-auto w-full max-w-xl space-y-4 p-page-gutter">
+				{sequence.messages.map((message) => (
+					<p key={message.id}>{message.text}</p>
+				))}
+				{sequence.jobs.slice(-1).map((job) => (
+					<JobActivity key={job.id} job={job} session={session} />
+				))}
+				<EditorError error={error} />
+			</section>
+		);
+	if (!initialRevisionId && !revisionId && revision?.videoId)
+		return <Navigate to="/t/$teamSlug/v/$videoId" params={{ teamSlug, videoId: revision.videoId }} replace />;
 	if (!revision)
 		return (
 			<p role="alert" className="p-page-gutter">
@@ -235,6 +252,15 @@ function EditorSequenceView({
 						}))}
 					/>
 				</div>
+				{revision.videoId && (
+					<Button
+						size="sm"
+						variant="secondary"
+						render={<Link to="/t/$teamSlug/v/$videoId" params={{ teamSlug, videoId: revision.videoId }} />}
+					>
+						Open video
+					</Button>
+				)}
 				<span className="pb-2 text-mini text-muted-foreground">
 					{sequence.jobs.filter((job) => job.canCancel).length} active jobs
 				</span>
@@ -382,10 +408,7 @@ function EditorJobs({
 			{sequence.jobs.length === 0 && <p className="text-small text-muted-foreground">No jobs yet.</p>}
 			{sequence.jobs.map((job) => (
 				<article key={job.id} className="space-y-2 rounded-lg bg-inset p-3">
-					<p className="text-small font-medium">
-						{job.state.replaceAll("_", " ")}
-						{job.progress !== null ? ` · ${Math.round(job.progress * 100)}%` : ""}
-					</p>
+					<JobActivity session={session} job={job} />
 					{job.message && <p className="text-small text-muted-foreground">{job.message}</p>}
 					<div className="flex flex-wrap gap-2">
 						<Button
@@ -396,16 +419,6 @@ function EditorJobs({
 						>
 							View revision
 						</Button>
-						{session.user?.role === "owner" && job.canCancel && (
-							<Button
-								type="button"
-								size="xs"
-								disabled={command.isPending}
-								onClick={() => command.mutate({ path: `${editorPath("jobs", job.id)}/cancel`, body: {} })}
-							>
-								Cancel job
-							</Button>
-						)}
 						{session.user?.role === "owner" && job.canRetry && (
 							<Button
 								type="button"

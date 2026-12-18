@@ -1,9 +1,12 @@
+import { dirname, join } from "node:path";
+import type { SequenceDocument as Timeline } from "../../../../shared/editor/schema.ts";
 import { MediaError, type MediaRecord, type Rate } from "../media/contracts.ts";
 import { FFMPEG_BASE, INPUT_SECURITY } from "../media/process.ts";
 
 /** Structural contract shared with shared/editor; callers validate with the core validator first. */
 export type SequenceDocument = {
 	version: number;
+	graphics?: Timeline["graphics"];
 	width: number;
 	height: number;
 	frameRate: Rate;
@@ -178,6 +181,48 @@ export function compileRender(
 	filters.push(
 		`${videoParts.join("")}concat=n=${videoParts.length}:v=1:a=0,fps=${rate},trim=end_frame=${frames}[video]`,
 	);
+	let outputVideo = "[video]";
+	for (const [index, layer] of (document.graphics ?? []).entries()) {
+		const { startFrame, endFrame, motion } = layer;
+		if (!integer(startFrame, 0, frames - 1) || !integer(endFrame, startFrame + 1, frames))
+			throw new MediaError("invalid_graphic", "Invalid graphic timing.");
+		const duration = endFrame - startFrame;
+		const fade = Math.min(Math.round(fps * 0.25), Math.floor(duration / 3));
+		const animate = (motion === "fade" || motion === "rise" || motion === "slide") && fade > 0;
+		let transition = animate
+			? `,fade=t=in:s=0:n=${fade}:alpha=1,fade=t=out:s=${duration - fade}:n=${fade}:alpha=1`
+			: "";
+		if (motion === "drift" && duration > 1) {
+			const inset = `0.04*in/${duration - 1}`;
+			const left = `W*${inset}`,
+				right = `W-${left}`,
+				top = `H*${inset}`,
+				bottom = `H-${top}`;
+			transition = `,perspective=${left}:${top}:${right}:${top}:${left}:${bottom}:${right}:${bottom}:eval=frame`;
+		}
+		if (motion === "orbit" && duration > 1) transition = `,rotate=PI/2*n/${duration - 1}:fillcolor=black@0`;
+		if (motion === "reveal" && duration > 1) {
+			const wipe = Math.min(Math.ceil(fps * 0.8), Math.floor(duration / 2));
+			transition = `,split[art${index}][mask${index}];[mask${index}]alphaextract,geq=lum='lum(X,Y)*clip((W*1.005*(1-(1-N/${wipe})^2)-X)/(0.005*W),0,1)':enable='lt(n,${wipe})'[wipe${index}];[art${index}][wipe${index}]alphamerge`;
+		}
+		const offset = animate ? `max(0,1-(n-1-${startFrame})/${fade})^2` : "0";
+		args.push(
+			...INPUT_SECURITY,
+			...(layer.program ? ["-start_number", "0"] : ["-loop", "1"]),
+			"-framerate",
+			rate,
+			"-i",
+			join(dirname(output), "graphics", `${index}-${layer.program ? "%d" : "0"}.png`),
+		);
+		filters.push(
+			`[${inputs.size + index}:v]trim=end_frame=${duration},format=rgba${transition},setpts=PTS-STARTPTS+${startFrame}[layer${index}]`,
+		);
+		const next = `[composite${index}]`;
+		filters.push(
+			`${outputVideo}[layer${index}]overlay=x='${motion === "slide" ? `-W*0.05*${offset}` : "0"}':y='${motion === "rise" ? `H*0.05*${offset}` : "0"}':eof_action=pass:enable='between(n,${startFrame},${endFrame - 1})'${next}`,
+		);
+		outputVideo = next;
+	}
 	const sampleCount = convertBoundary(frames, document.frameRate, {
 		numerator: document.sampleRate,
 		denominator: 1,
@@ -209,7 +254,7 @@ export function compileRender(
 		filters.push(
 			`${audioParts.join("")}amix=inputs=${audioParts.length}:duration=longest:normalize=0,apad,atrim=end_sample=${sampleCount}[audio]`,
 		);
-	args.push("-filter_complex", filters.join(";"), "-map", "[video]");
+	args.push("-filter_complex", filters.join(";"), "-map", outputVideo);
 	if (audioParts.length)
 		args.push(
 			"-map",

@@ -47,6 +47,19 @@ export function validateSequence(document: unknown, media: MediaCollection): Seq
 	} catch (error) {
 		fail(String(error));
 	}
+	if (doc.graphics?.length) {
+		const end = Math.max(0, ...doc.clips.map((c) => c.timelineStart + c.duration));
+		for (const layer of doc.graphics) {
+			if (layer.endFrame <= layer.startFrame || layer.endFrame > end)
+				fail("Graphics must fit within the timeline");
+			for (const element of layer.elements)
+				if (
+					(element.kind === "rect" || element.kind === "ellipse") &&
+					(element.x + element.width > 1.000001 || element.y + element.height > 1.000001)
+				)
+					fail("Graphic exceeds the frame");
+		}
+	}
 	const ids = new Set<string>();
 	const groups = new Map<string, ClipPlacement[]>();
 	for (const clip of doc.clips) {
@@ -168,7 +181,8 @@ export function applyEdits(
 			continue;
 		}
 		const doc = structuredClone(snapshot);
-		if (operation.type === "insert") {
+		if (operation.type === "graphics") doc.graphics = operation.layers;
+		else if (operation.type === "insert") {
 			const clips = operation.clips.map((c) => ClipPlacementSchema.parse(c));
 			for (const clip of clips) {
 				if (usedIds.has(clip.id))

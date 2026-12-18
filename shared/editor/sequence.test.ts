@@ -11,6 +11,29 @@ const find = (doc: SequenceDocument, id: string) => {
 };
 
 describe("immutable sequence", () => {
+	it("edits timed overlays independently of picture and rejects invalid graphics", () => {
+		const original = fixture();
+		const layer = {
+			startFrame: 12,
+			endFrame: 24,
+			motion: "fade" as const,
+			elements: [{ kind: "rect" as const, x: 0.1, y: 0.5, width: 0.3, height: 0.1, color: "#441122" }],
+		};
+		const changed = applyEdits(original, [{ type: "graphics", layers: [layer] }], media);
+		expect(changed.clips).toEqual(original.clips);
+		expect(changed.graphics).toEqual([layer]);
+		expect(original.graphics).toBeUndefined();
+		expect(applyEdits(changed, [{ type: "graphics", layers: [] }], media).graphics).toEqual([]);
+		for (const invalid of [
+			{ endFrame: 12 },
+			{ endFrame: 99999 },
+			{ elements: [{ ...layer.elements[0], x: 0.9 }] },
+			{ elements: [{ ...layer.elements[0], color: "url(file:///test)" }] },
+			{ elements: [{ ...layer.elements[0], script: "external" }] },
+		]) {
+			expect(() => validateSequence({ ...original, graphics: [{ ...layer, ...invalid }] }, media)).toThrow();
+		}
+	});
 	it("reopens A–B–A, preserves gap/music, shortens only second A and restores as a fresh snapshot", () => {
 		const original = fixture();
 		const saved = validateSequence(JSON.parse(JSON.stringify(original)), media);

@@ -531,6 +531,40 @@ export class MediaService<Context> {
 		await this.options.authorize(context, projectId, "read");
 		return serveFile(new Request("http://host/thumbnail"), path, "image/jpeg", [join(this.root, "derived")]);
 	}
+	async waveform(context: Context, projectId: string, id: string, signal: AbortSignal) {
+		const record = await this.resolve(context, projectId, id);
+		if (!record.descriptor.hasAudio || record.descriptor.hasVideo || record.probe.duration > 600)
+			throw new MediaError("invalid_range", "Waveform inspection requires at most ten minutes of audio.");
+		const path = await this.derive(
+			createHash("sha256")
+				.update(record.fingerprint + ":waveform")
+				.digest("hex"),
+			async (temporary) => {
+				await this.options.run(
+					"ffmpeg",
+					[
+						...FFMPEG_BASE,
+						...INPUT_SECURITY,
+						"-t",
+						"600",
+						"-i",
+						record.path,
+						"-filter_complex",
+						"[0:a:0]aresample=8000,aformat=channel_layouts=mono,showwavespic=s=640x120:colors=white",
+						"-frames:v",
+						"1",
+						"-threads",
+						"2",
+						temporary,
+					],
+					{ signal },
+				);
+			},
+			"jpg",
+		);
+		await this.options.authorize(context, projectId, "read");
+		return serveFile(new Request("http://host/waveform"), path, "image/jpeg", [join(this.root, "derived")]);
+	}
 	async contactSheet(
 		context: Context,
 		projectId: string,

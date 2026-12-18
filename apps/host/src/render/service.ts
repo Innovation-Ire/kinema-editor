@@ -6,6 +6,7 @@ import { copyHandle, fingerprint, openContained, privateDirectory, safeId } from
 import { FFMPEG_BASE, INPUT_SECURITY, ProcessPool, probeMedia } from "../media/process.ts";
 import type { MediaService } from "../media/service.ts";
 import { compileRender, type RenderPlan, rateValue, type SequenceDocument } from "./compiler.ts";
+import { renderGraphics } from "./graphics.ts";
 
 export type RevisionInput = { projectId: string; revisionId: string; document: SequenceDocument };
 export type Artifact = {
@@ -117,7 +118,11 @@ export class RenderService<Context> {
 	async render(
 		context: Context,
 		revision: RevisionInput,
-		options: { signal?: AbortSignal; onProgress?: (fraction: number) => void } = {},
+		options: {
+			signal?: AbortSignal;
+			onStage?: (stage: string, tool: string) => Promise<void>;
+			onProgress?: (fraction: number) => void;
+		} = {},
 	): Promise<Artifact> {
 		// Capture the requested revision before any asynchronous work; newer edits cannot mutate it.
 		const input = structuredClone(revision);
@@ -134,11 +139,18 @@ export class RenderService<Context> {
 			try {
 				const output = join(temporary, "cut.mp4");
 				const plan = compileRender(input.document, media, output);
+				if (input.document.graphics?.length) {
+					await options.onStage?.("Compositing graphics", "graphics.render");
+					await renderGraphics(input.document, temporary, options.signal, options.onStage);
+				}
+				await options.onStage?.("Rendering video", "ffmpeg");
 				await this.options.media.options.run("ffmpeg", plan.args, {
 					signal: options.signal,
 					timeoutMs: Math.max(120_000, plan.seconds * 20_000),
 					onProgress: (seconds) => options.onProgress?.(Math.min(0.95, (seconds / plan.seconds) * 0.95)),
 				});
+				if (input.document.graphics?.length) await rm(join(temporary, "graphics"), { recursive: true });
+				await options.onStage?.("Checking playback", "ffmpeg");
 				await this.validateOutput(input.document, output, plan, options.signal);
 				options.signal?.throwIfAborted();
 				await this.authorize(context, input, "render");

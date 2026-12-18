@@ -202,9 +202,7 @@ export function useVariantCounts(folderId: string, heads: readonly Video[]) {
 }
 
 export function playbackSessionIdentity(session: PlaybackSession) {
-	return session.provider === "local"
-		? `${session.src}:${session.expiresAt}:${session.maxResolution}`
-		: session.playbackToken;
+	return session.provider === "local" ? `${session.src}:${session.maxResolution}` : session.playbackToken;
 }
 export function localThumbnailUrl(base: string, seconds: number, width = 320) {
 	const url = new URL(base, "https://local.invalid");

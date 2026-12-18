@@ -164,7 +164,7 @@ test("agent inspects and validates watched originals independently of staging im
 			t.mock.method(runtime.connections.repository, "candidates", async () => ({
 				items: [{ assetId: record.id, description: "Watched shot" }],
 			}));
-			t.mock.method(runtime.connections.repository, "reserveUsage", async () => ({ settle: async () => {} }));
+			t.mock.method(runtime.connections.repository, "recordUsage", async () => {});
 			const modelMock = t.mock.method(PlanModel.prototype, "turn", async (input: readonly ModelInput[]) => {
 				seen.push(structuredClone(input) as ModelInput[]);
 				assert.ok(actions.length);

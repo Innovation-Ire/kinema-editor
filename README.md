@@ -38,6 +38,8 @@ The [product plan](docs/standalone-editor.md) and [implementation specification]
 
 ## Develop and integrate
 
+[Local agent API](docs/editor-control.md) covers starting Kinema, importing footage, reading timelines, requesting edits and exporting finished cuts.
+
 See [CONTRIBUTING.md](CONTRIBUTING.md) for checks and [ARCHITECTURE.md](ARCHITECTURE.md) for the local host and retained legacy surfaces. The [CLI](apps/cli/README.md), [generated review API](docs/api.md) and [agent reference](docs/agents.md) describe the shared review interface; some provider-specific operations remain legacy-only and are not prerequisites for local editing. Open `/kitchen` to inspect UI components.
 
 The former Cloudflare/Mux deployment remains a separate, explicitly opt-in legacy path. Its credentials, remote provisioning and charges do not apply to the normal local commands. See [legacy deployment](docs/deploy.md) and [video providers](docs/video-providers.md).

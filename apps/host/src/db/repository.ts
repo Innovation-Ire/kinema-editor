@@ -22,6 +22,7 @@ export type Submission = {
 	expectedRevisionId: string | null;
 	targetRevisionId?: string;
 	originalVideoId?: string;
+	reviewAnchor?: { seconds: number; end: number | null };
 	parentCommentId?: string;
 	originCommentId?: string;
 	originRevisionId?: string | null;
@@ -261,6 +262,33 @@ export class HostRepository {
 						"Origin revision must be published in this sequence and match its video",
 						400,
 					);
+			}
+			if (input.reviewAnchor) {
+				if (
+					!originalVideoId ||
+					!originRevisionId ||
+					originRevisionId !== expectedRevisionId ||
+					parentCommentId ||
+					originCommentId ||
+					!["edit", "ask"].includes(input.action)
+				)
+					throw new HostError("invalid_review", "Choose a published video for this request.", 400);
+				originCommentId = randomUUID();
+				parentCommentId = originCommentId;
+				const { seconds, end } = input.reviewAnchor;
+				await db.query(
+					"INSERT INTO comments(id,video_id,author_id,text,timestamp_seconds,resolved,created_at,updated_at,range_start,range_end) VALUES($1,$2,$3,$4,$5,false,$6,$6,$7,$8)",
+					[
+						originCommentId,
+						originalVideoId,
+						input.requesterId,
+						input.instructions,
+						seconds,
+						Date.now(),
+						end === null ? null : seconds,
+						end,
+					],
+				);
 			}
 			const id = randomUUID();
 			const row = requiredRow(

@@ -12,7 +12,9 @@ import { applyEdits, validateSequence } from "../../../shared/editor/sequence.ts
 import { rangeDuration } from "../../../shared/editor/time.ts";
 import {
 	authorizeEditorOperation,
+	EditorCreateSequenceSchema,
 	EditorRequestSchema,
+	EditorSourceChoiceSchema,
 	editorOperationById,
 } from "../../../shared/operations/editor.ts";
 import { type Queryable, type Row, transaction } from "./db/pool.ts";
@@ -50,15 +52,6 @@ export type EditorRouteServices = {
 	modelStatus(userId: string): Promise<ModelStatus>;
 };
 const id = z.string().min(1).max(200);
-const frame = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
-const sourceRanges = z
-	.array(
-		z
-			.object({ mediaId: id, sourceInFrame: frame, sourceOutFrame: frame })
-			.refine((v) => v.sourceOutFrame > v.sourceInFrame),
-	)
-	.min(1)
-	.max(1000);
 const format = z.enum(["mp4", "otio", "portable"]);
 const exportInput = z.object({ revisionId: id, format });
 // Keep annotation-only discussion and revision-required frontend behavior.
@@ -67,13 +60,6 @@ const requestInput = EditorRequestSchema.extend({
 	expectedRevisionId: id,
 	idempotencyKey: id,
 });
-const sourceChoice = z.object({
-	sourceRanges: sourceRanges.optional(),
-	selectIds: z.array(id).min(1).max(1000).optional(),
-	stringoutId: id.optional(),
-});
-const oneSource = (input: z.infer<typeof sourceChoice>) =>
-	[input.sourceRanges, input.selectIds, input.stringoutId].filter((v) => v !== undefined).length === 1;
 const object = (value: unknown): Row =>
 	value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Row) : {};
 const iso = (value: unknown) => (value instanceof Date ? value.toISOString() : String(value));
@@ -169,7 +155,7 @@ function checkedEdits(document: SequenceDocument, operations: EditOperation[], a
 
 export function sourceOperations(
 	doc: SequenceDocument,
-	ranges: z.infer<typeof sourceRanges>,
+	ranges: NonNullable<z.infer<typeof EditorSourceChoiceSchema>["sourceRanges"]>,
 	assets: MediaRecord[],
 ): EditOperation[] {
 	let cursor = durationFrames(doc);
@@ -221,7 +207,7 @@ export function registerEditorRoutes(app: Hono<Env>, services: EditorRouteServic
 	const jobFor = async (requestId: string) => {
 		const row = (
 			await repo.pool.query(
-				"SELECT j.*,r.state AS request_state,r.original_revision_id,r.target_revision_id FROM host_jobs j JOIN host_requests r ON r.id=j.request_id WHERE r.id=$1",
+				"SELECT j.*,r.state AS request_state,r.original_revision_id,r.target_revision_id,(SELECT a.id FROM host_artifacts a WHERE a.job_id=j.id ORDER BY a.created_at DESC LIMIT 1) AS artifact_id FROM host_jobs j JOIN host_requests r ON r.id=j.request_id WHERE r.id=$1",
 				[requestId],
 			)
 		).rows[0];
@@ -280,10 +266,44 @@ export function registerEditorRoutes(app: Hono<Env>, services: EditorRouteServic
 			compatibility:
 				input.format === "mp4"
 					? []
-					: ["One-way OTIO handoff. Relink originals when exporting without media."],
+					: [
+							"One-way OTIO handoff. Relink originals when exporting without media.",
+							...(doc.graphics?.length
+								? ["Graphics are stored as Kinema metadata. Use MP4 for visible overlays."]
+								: []),
+						],
 		};
 		return { id: hash({ userId, projectId: seq.project_id, ...payload, snapshot: doc }), ...payload };
 	};
+	app.get("/api/editor/projects/:id/review", async (c) => {
+		const userId = c.get("session").userId;
+		const projectId = id.parse(c.req.param("id"));
+		const videoId = id.parse(c.req.query("video"));
+		const row = await transaction(repo.pool, async (db) => {
+			await assertProjectAccess(db, userId, projectId, "read");
+			return (
+				await db.query(
+					`SELECT s.id AS sequence_id,r.id AS revision_id,r.snapshot,h.video_id AS current_video_id,
+ (SELECT q.id FROM host_requests q WHERE q.sequence_id=s.id AND (q.id=p.request_id OR q.original_video_id=p.video_id OR (q.original_revision_id=p.revision_id AND q.action IN ('edit','ask'))) AND q.requester_id=$3 ORDER BY q.created_at DESC LIMIT 1) AS request_id
+ FROM host_publications p JOIN host_revisions r ON r.id=p.revision_id JOIN host_sequences s ON s.id=r.sequence_id
+ JOIN host_publications h ON h.revision_id=s.head_revision_id
+ WHERE s.project_id=$1 AND p.video_id=$2`,
+					[projectId, videoId, userId],
+				)
+			).rows[0];
+		});
+		if (!row) return c.json(null);
+		const doc = SequenceDocumentSchema.parse(row.snapshot);
+		return c.json({
+			sequenceId: row.sequence_id,
+			revisionId: row.revision_id,
+			currentVideoId: row.current_video_id,
+			durationFrames: durationFrames(doc),
+			frameRate: doc.frameRate,
+			job: row.request_id ? await jobFor(String(row.request_id)) : null,
+			model: await services.modelStatus(userId),
+		});
+	});
 	app.get("/api/editor/sequences/:id", async (c) => {
 		const userId = c.get("session").userId;
 		const seq = await access(userId, c.req.param("id"));
@@ -435,12 +455,59 @@ export function registerEditorRoutes(app: Hono<Env>, services: EditorRouteServic
 			},
 		});
 	});
+	app.get("/api/editor/sequences/:id/timeline", async (c) => {
+		const seq = await access(c.get("session").userId, c.req.param("id"));
+		const revisionId = id.parse(c.req.query("revision") ?? seq.head_revision_id);
+		const saved = await revision(repo.pool, String(seq.id), revisionId);
+		return c.json({ revisionId, document: SequenceDocumentSchema.parse(saved.snapshot) });
+	});
 	app.get("/api/editor/sequences/:id/revisions", async (c) => {
 		const seq = await access(c.get("session").userId, c.req.param("id"));
 		return c.json({
 			revisions: (await repo.revisions(c.get("session").userId, String(seq.id))).map((r) =>
 				revisionDTO(r, seq, services.artifactUrl),
 			),
+		});
+	});
+	app.get("/api/editor/jobs/:id/activity", async (c) => {
+		const job = (
+			await repo.pool.query("SELECT request_id,sequence_id,created_at FROM host_jobs WHERE id=$1", [
+				id.parse(c.req.param("id")),
+			])
+		).rows[0];
+		if (!job) throw new HostError("not_found", "Job not found", 404);
+		const seq = await access(c.get("session").userId, String(job.sequence_id));
+		const stages: Record<string, string> = {
+			"request.queued": "Queued",
+			"request.working": "Loading timeline",
+			"request.rendering": "Preparing render",
+			"request.cancelled": "Stopped",
+			"request.failed": "Failed",
+			"request.awaiting_clarification": "Needs input",
+			"request.completed": "Complete",
+			"revision.published": "Published",
+		};
+		const rows = (
+			await repo.pool.query(
+				`SELECT id,created_at,type,data->>'status' AS status,data->>'tool' AS tool FROM host_events
+ WHERE project_id=$1 AND data->>'requestId'=$2 ORDER BY id DESC LIMIT 200`,
+				[seq.project_id, job.request_id],
+			)
+		).rows;
+		return c.json({
+			startedAt: iso(job.created_at),
+			events: rows.reverse().flatMap((row) => {
+				const label = row.type === "request.progress" ? row.status : stages[String(row.type)];
+				if (typeof label !== "string" || label.length > 120) return [];
+				return [
+					{
+						id: String(row.id),
+						at: iso(row.created_at),
+						label,
+						tool: typeof row.tool === "string" && /^[a-z.]{1,48}$/.test(row.tool) ? row.tool : null,
+					},
+				];
+			}),
 		});
 	});
 	app.get("/api/editor/jobs/:id", async (c) => {
@@ -479,6 +546,7 @@ export function registerEditorRoutes(app: Hono<Env>, services: EditorRouteServic
 			(await revision(repo.pool, String(seq.id), input.toRevisionId)).snapshot,
 		);
 		const changes: string[] = [];
+		if (hash(from.graphics ?? []) !== hash(to.graphics ?? [])) changes.push("Changed graphic layers.");
 		for (const clip of from.clips) {
 			const next = to.clips.find((c) => c.id === clip.id);
 			if (!next) changes.push(`Removed occurrence ${clip.id}`);
@@ -578,10 +646,7 @@ export function registerEditorRoutes(app: Hono<Env>, services: EditorRouteServic
 		return c.json(await jobFor(String(req.id)), 202);
 	});
 	app.post("/api/editor/projects/:id/sequences", async (c) => {
-		const input = sourceChoice
-			.extend({ name: z.string().trim().min(1).max(200), idempotencyKey: id })
-			.refine(oneSource, "Choose exactly one source: sourceRanges, selectIds or stringoutId")
-			.parse(await c.req.json());
+		const input = EditorCreateSequenceSchema.parse(await c.req.json());
 		const userId = c.get("session").userId;
 		const projectId = c.req.param("id");
 		const createOperation = editorOperationById("editor.create_sequence");
@@ -589,7 +654,7 @@ export function registerEditorRoutes(app: Hono<Env>, services: EditorRouteServic
 		await transaction(repo.pool, (db) =>
 			authorizeEditorOperation(
 				createOperation,
-				{ params: { id: projectId }, body: { name: input.name } },
+				{ params: { id: projectId }, body: input },
 				{
 					async assertOwner() {
 						if (
@@ -620,7 +685,16 @@ export function registerEditorRoutes(app: Hono<Env>, services: EditorRouteServic
 		let operations: EditOperation[];
 		let snapshot: SequenceDocument;
 		let selections: SequenceImportSnapshot["selections"] = [];
-		if (input.sourceRanges) {
+		if (input.brief) {
+			const status = await services.modelStatus(userId);
+			if (status.status !== "connected" || !status.verifiedAt || !status.backgroundAuthorized)
+				throw new HostError(
+					"model_unavailable",
+					"Connect and verify ChatGPT and enable background processing.",
+				);
+			operations = [];
+			snapshot = doc;
+		} else if (input.sourceRanges) {
 			assets = await Promise.all(
 				[...new Set(input.sourceRanges.map((s) => s.mediaId))].map((mediaId) =>
 					services.media.resolve({ userId }, projectId, mediaId),
@@ -681,7 +755,7 @@ export function registerEditorRoutes(app: Hono<Env>, services: EditorRouteServic
 			if (existing) {
 				if (existing.input_hash !== hash({ projectId, input }))
 					throw new HostError("idempotency_conflict", "Request key already used");
-				return { id: String(existing.sequence_id) };
+				return { id: String(existing.sequence_id), ...(input.brief && { requestId: String(existing.id) }) };
 			}
 			const seqId = randomUUID(),
 				requestId = randomUUID(),
@@ -702,6 +776,33 @@ export function registerEditorRoutes(app: Hono<Env>, services: EditorRouteServic
 					randomUUID(),
 				],
 			);
+			if (input.brief) {
+				const sources = await db.query(
+					"SELECT id FROM host_media WHERE project_id=$1 AND kind='original' AND status='ready' ORDER BY id LIMIT 81",
+					[projectId],
+				);
+				if (!sources.rows.length || sources.rows.length > 80)
+					throw new HostError("source_limit", "A first cut requires 1 to 80 ready local sources.", 400);
+				await db.query(
+					"INSERT INTO host_requests(id,project_id,sequence_id,requester_id,action,idempotency_key,input_hash,instructions) VALUES($1,$2,$3,$4,'edit',$5,$6,$7)",
+					[
+						requestId,
+						projectId,
+						seqId,
+						userId,
+						input.idempotencyKey,
+						hash({ projectId, input }),
+						input.brief,
+					],
+				);
+				await db.query(
+					"INSERT INTO host_jobs(id,request_id,sequence_id,kind,profile) VALUES($1,$2,$3,'edit',$4::jsonb)",
+					[jobId, requestId, seqId, JSON.stringify({ firstCutMedia: sources.rows.map((r) => String(r.id)) })],
+				);
+				await appendEvent(db, projectId, "sequence.created", { id: seqId, requestId });
+				await appendEvent(db, projectId, "request.queued", { requestId });
+				return { id: seqId, requestId };
+			}
 			await db.query(
 				"INSERT INTO host_requests(id,project_id,sequence_id,requester_id,action,idempotency_key,input_hash,instructions,state) VALUES($1,$2,$3,$4,'edit',$5,$6,'Initialize sequence from selected sources','rendering')",
 				[requestId, projectId, seqId, userId, input.idempotencyKey, hash({ projectId, input })],
@@ -733,6 +834,7 @@ export function registerEditorRoutes(app: Hono<Env>, services: EditorRouteServic
 			await appendEvent(db, projectId, "sequence.created", { id: seqId, revisionId, requestId });
 			return { id: seqId };
 		});
+		if (result.requestId) return c.json({ id: result.id, job: await jobFor(result.requestId) }, 201);
 		return c.json(result, 201);
 	});
 	const explicit = async (
@@ -742,7 +844,7 @@ export function registerEditorRoutes(app: Hono<Env>, services: EditorRouteServic
 			expectedRevisionId: string;
 			idempotencyKey: string;
 			operations?: EditOperation[];
-			sourceRanges?: z.infer<typeof sourceRanges>;
+			sourceRanges?: NonNullable<z.infer<typeof EditorSourceChoiceSchema>["sourceRanges"]>;
 			selectIds?: string[];
 			stringoutId?: string;
 		},
@@ -831,9 +933,11 @@ export function registerEditorRoutes(app: Hono<Env>, services: EditorRouteServic
 			await explicit(
 				c.get("session").userId,
 				c.req.param("id"),
-				sourceChoice
-					.extend({ expectedRevisionId: id, idempotencyKey: id })
-					.refine(oneSource, "Choose exactly one source")
+				EditorSourceChoiceSchema.extend({ expectedRevisionId: id, idempotencyKey: id })
+					.refine(
+						(v) => [v.sourceRanges, v.selectIds, v.stringoutId].filter(Boolean).length === 1,
+						"Choose exactly one source",
+					)
 					.parse(await c.req.json()),
 			),
 			202,
@@ -854,6 +958,20 @@ export function registerEditorRoutes(app: Hono<Env>, services: EditorRouteServic
 			throw new HostError("invalid_annotation", "Drawing frame is outside this revision.", 400);
 		if (input.range && input.range.endFrame > durationFrames(doc))
 			throw new HostError("invalid_range", "Selected range exceeds this revision", 400);
+		if (
+			input.reviewVideoId &&
+			(input.origin ||
+				input.followUpRequestId ||
+				input.action === "discussion" ||
+				!input.range ||
+				input.text.length > 10000)
+		) {
+			throw new HostError(
+				"invalid_review",
+				"Choose a time and write a review request of up to 10,000 characters.",
+				400,
+			);
+		}
 		if (input.origin) {
 			const originRevision = await revision(repo.pool, String(seq.id), input.origin.revisionId);
 			const origin = (
@@ -947,10 +1065,21 @@ export function registerEditorRoutes(app: Hono<Env>, services: EditorRouteServic
 			idempotencyKey: input.idempotencyKey,
 			selectedRange: input.range,
 			profile: { annotation: input.annotation, annotationFrame: input.annotationFrame, origin: input.origin },
-			originalVideoId: input.origin?.videoId,
+			originalVideoId: input.origin?.videoId ?? input.reviewVideoId,
+			reviewAnchor:
+				input.reviewVideoId && input.range
+					? {
+							seconds: (input.range.startFrame * doc.frameRate.denominator) / doc.frameRate.numerator,
+							end:
+								input.range.endFrame > input.range.startFrame + 1
+									? (input.range.endFrame * doc.frameRate.denominator) / doc.frameRate.numerator
+									: null,
+						}
+					: undefined,
 			parentCommentId: input.origin?.parentId,
 			originCommentId: input.origin?.commentId,
-			originRevisionId: input.origin?.revisionId,
+			originRevisionId:
+				input.origin?.revisionId ?? (input.reviewVideoId ? input.expectedRevisionId : undefined),
 			followUpRequestId: input.followUpRequestId,
 		});
 		return c.json(await jobFor(String(req.id)), 202);
