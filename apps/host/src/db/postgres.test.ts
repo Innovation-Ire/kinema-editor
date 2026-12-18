@@ -38,6 +38,10 @@ test("native PostgreSQL restart, concurrency, fencing, atomic publication and re
   await pool.query("INSERT INTO teams(id,name,slug,created_at) VALUES('team','Team','team',0)");
   await pool.query("INSERT INTO projects(id,team_id,name,created_at,updated_at) VALUES('project','team','Project',0,0)");
   const sequence=await repository.createSequence(owner,{projectId:"project",name:"Cut",width:1920,height:1080,rateNum:24000,rateDen:1001,startTimecode:"01:00:00:00",audioSampleRate:48000});
+  await pool.query("INSERT INTO host_discussion(id,sequence_id,author_id,revision_id,body,idempotency_key) VALUES('discussion',$1,$2,NULL,'An ordinary comment','discussion-key')",[sequence.id,owner]);
+  assert.equal((await pool.query("SELECT count(*) AS count FROM host_jobs")).rows[0].count,"0");
+  await assert.rejects(pool.query("INSERT INTO host_discussion(id,sequence_id,author_id,body,idempotency_key) VALUES('duplicate-discussion',$1,$2,'Retry','discussion-key')",[sequence.id,owner]),/unique constraint/);
+  await assert.rejects(pool.query("INSERT INTO host_discussion(id,sequence_id,author_id,body,idempotency_key) VALUES('empty-discussion',$1,$2,'   ','empty-key')",[sequence.id,owner]),/check constraint/);
   await pool.query("INSERT INTO videos(id,project_id,kind,title,status,resolution_tier,version_stack_id,version_number,uploaded_by_id,created_at,updated_at) VALUES('source-video','project','raw','Source','ready','1080p','source-stack',1,$1,0,0)",[owner]);
   await pool.query("INSERT INTO comments(id,video_id,author_id,text,timestamp_seconds,created_at,updated_at) VALUES('original-comment','source-video',$1,'Please edit',12,0,0)",[owner]);
   const base: Submission={projectId:"project",sequenceId:String(sequence.id),requesterId:owner,action:"edit",idempotencyKey:"one",instructions:"Make a cut",expectedRevisionId:null,originalVideoId:"source-video",parentCommentId:"original-comment"};
