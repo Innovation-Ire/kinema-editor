@@ -14,6 +14,18 @@ export default defineConfig({
 		"import.meta.env.KINEMA_EDITOR_STANDALONE": JSON.stringify("true"),
 	},
 	plugins: [
+		{
+			name: "kinema:no-cloud-media-runtime",
+			generateBundle(_options, bundle) {
+				for (const output of Object.values(bundle)) {
+					if (output.type !== "chunk") continue;
+					for (const id of Object.keys(output.modules)) {
+						if (/[\\/]node_modules[\\/](?:@mux[\\/]|mux-embed[\\/])/.test(id))
+							this.error(`Standalone client cannot bundle Mux playback or analytics: ${id}`);
+					}
+				}
+			},
+		},
 		tanstackRouter({
 			target: "react",
 			autoCodeSplitting: true,

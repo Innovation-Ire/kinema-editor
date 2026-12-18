@@ -1,5 +1,19 @@
 # Kinema Desktop for agents
 
+The default desktop entry is the standalone editor: Host starts private
+PostgreSQL plus the local service, and Connect uses an existing HTTPS host.
+Neither requires Mux or Cloudflare. Normal source-checkout launch is documented
+in the [root README](../../README.md); native package readiness is a separate
+gate in [hosting](../../docs/editor-hosting.md). Model/Drive features still need
+their online providers; no offline inference is implied.
+
+## Legacy-only agent bridge
+
+Everything below describes `KINEMA_DESKTOP_LEGACY=1`, not the standalone
+editor. In particular, `~/.kinema/local.json`, `--local` discovery and the local
+presentation bridge are legacy features, not standalone host credentials.
+Do not publish to a cloud server merely to review local footage.
+
 Kinema Desktop runs a full Kinema on this Mac for local renders. Use it to
 show your work to the human and to read their feedback without uploading
 anything. It is a review tool, not an editor:

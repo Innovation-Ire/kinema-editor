@@ -1,6 +1,15 @@
 # Standalone editor integration handoff
 
-Status: incomplete; draft PR 2, branch `hoplite/hermion-0a3af7ea`. No merge,
+> Historical integration evidence: checkpoints, PR state, runtime blockers and
+> test counts below describe the revisions/dates recorded, not current branch
+> or CI status. The normal local startup now uses automatic private PostgreSQL;
+> no manual database creation or cloud setup is required. Use the
+> [README](../README.md) and [hosting guide](editor-hosting.md) for current commands.
+> Fresh bootstrap/restart and browser proof for later changes must be recorded
+> separately; earlier passing checks do not certify them.
+
+
+Historical checkpoint status: incomplete; then-draft PR 2, branch `hoplite/hermion-0a3af7ea`. No merge,
 deployment, paid dispatch or Actions-setting changes are authorized.
 
 ## Published and verified checkpoint

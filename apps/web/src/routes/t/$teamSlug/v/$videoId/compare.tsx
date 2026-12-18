@@ -1,5 +1,4 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { preconnect } from "react-dom";
 import type { CompareMode } from "#/components/molecules/player/compare-stage.tsx";
 import { ComparePage, type CompareSearch } from "#/components/video/compare-page.tsx";
 import { videoQueryOptions } from "#/lib/queries/video.ts";
@@ -17,8 +16,6 @@ export const Route = createFileRoute("/t/$teamSlug/v/$videoId/compare")({
 		mode: MODES.includes(search.mode as CompareMode) ? (search.mode as CompareMode) : undefined,
 	}),
 	loader: ({ context, params }) => {
-		for (const host of ["https://stream.mux.com", "https://image.mux.com"])
-			preconnect(host, { crossOrigin: "anonymous" });
 		void context.queryClient.prefetchQuery(videoQueryOptions(params.videoId));
 	},
 	component: CompareRoute,

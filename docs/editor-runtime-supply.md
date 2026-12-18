@@ -1,5 +1,12 @@
 # Proposed Mac runtime supply (not delivered)
 
+> This is the native **packaging supply** contract, not a prerequisite to run
+> the source checkout. Normal local launch uses already installed PostgreSQL
+> and FFmpeg tools and automatically manages its persistent database. See the
+> [README](../README.md). No source acquisition, Mac build/signing or distribution
+> is authorized by these instructions; the acceptance gates below remain separate.
+
+
 Approval is pending for all source acquisition, compilation and execution below.
 The existing approval covers Debian PostgreSQL 15.18 binaries, not Mac source
 builds. This document authorizes nothing. The offline PostgreSQL recipe below can be

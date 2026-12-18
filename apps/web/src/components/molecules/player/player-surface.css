@@ -7,3 +7,7 @@
 mux-video.kinema-player {
 	--media-object-fit: contain;
 }
+
+video.kinema-player {
+	object-fit: contain;
+}

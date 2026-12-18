@@ -19,3 +19,6 @@ wrangler.deploy.jsonc
 
 # Agent-local worktrees and task metadata.
 .context/
+
+# Persistent standalone host state.
+.kinema/

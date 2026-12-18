@@ -24,10 +24,11 @@ export function SetupPage({ tokenConfigured }: { tokenConfigured: boolean }) {
 						pnpm exec wrangler secret put SETUP_TOKEN
 					</pre>
 					<p>
-						Running locally? Add <code className="font-mono text-small text-foreground">SETUP_TOKEN=…</code>{" "}
-						to <code className="font-mono text-small text-foreground">.env.local</code> and restart{" "}
-						<code className="font-mono text-small text-foreground">pnpm dev</code>. Then reload this page and
-						enter it to create the first admin account.
+						Running the legacy cloud app locally? Add{" "}
+						<code className="font-mono text-small text-foreground">SETUP_TOKEN=…</code> to{" "}
+						<code className="font-mono text-small text-foreground">.env.local</code> and restart{" "}
+						<code className="font-mono text-small text-foreground">pnpm cloud:dev</code>. Then reload this
+						page and enter it to create the first admin account.
 					</p>
 				</div>
 				<Button variant="secondary" size="lg" onClick={() => window.location.reload()}>

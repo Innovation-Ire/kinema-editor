@@ -1,5 +1,46 @@
 # Architecture
 
+## Default: standalone local host
+
+The normal setup/dev/build/start commands use `apps/host`, not a Cloudflare Worker.
+The React client is built with `vite.editor.config.ts` into `dist/editor-client`;
+the Node host is bundled into `dist/host/main.mjs` with PostgreSQL migrations.
+The host serves the client and authenticated APIs from one origin.
+
+```text
+Browser or Electron Host / Connect
+               | same-origin HTTP, authenticated media ranges and live events
+         Node host (apps/host)
+          |          |             |
+     PostgreSQL   local files   FFmpeg / ffprobe
+```
+
+With no `DATABASE_URL`, normal launch owns a private persistent PostgreSQL
+cluster under `KINEMA_DATA_DIR` (default `.kinema`), starts it and migrates it.
+An explicit external URL bypasses private server management, but still runs
+application migrations. PostgreSQL is reused across restarts; existing data is
+never reset. Installed native tools are prerequisites, not implicit downloads.
+
+`apps/host/src/legacy` adapts retained review handlers to local storage and
+authentication. Shared review contracts remain in `shared/`; editor contracts
+are in `shared/editor`, and PostgreSQL migrations in `apps/host/migrations`.
+Local media processing, playback, review and export do not use Mux or Cloudflare.
+Online model requests and optional Drive imports are separate connectors; their
+absence does not prevent the local core from starting. See
+[hosting](docs/editor-hosting.md) for setup, persistence and security boundaries.
+
+The default desktop shell hosts this same service or connects to an existing
+HTTPS host. Its older review shell is retained only through
+`KINEMA_DESKTOP_LEGACY=1`; its SQLite database and discovery token are not the
+standalone editor database or authentication mechanism. Native packaging remains
+a separate acceptance gate, not a consequence of a passing web build.
+
+## Retained legacy cloud architecture
+
+The following describes the opt-in Worker/review implementation, not the normal
+local launch. D1, R2, Mux, Workers AI and Vectorize references below belong to
+that legacy deployment; local host behavior is described above.
+
 Kinema is one Cloudflare Worker that serves a React app and an HTTP API, plus
 three clients that talk to that API: the browser, a CLI and a desktop app.
 This page is the map. Each directory's own comments and READMEs go deeper.

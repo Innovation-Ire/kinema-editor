@@ -1,5 +1,4 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { preconnect } from "react-dom";
 import { loadPlayerSurface } from "#/components/video/player-chunk.ts";
 import { VideoPage, type VideoSearch } from "#/components/video/video-page.tsx";
 import { commentsQueryOptions } from "#/lib/queries/comments.ts";
@@ -16,8 +15,6 @@ import { isPhoto } from "#shared/photos.ts";
    videos. Photos use their signed originals instead. The loader also runs
    on hover and never blocks the page. */
 
-const MUX_HOSTS = ["https://stream.mux.com", "https://image.mux.com"];
-
 export const Route = createFileRoute("/t/$teamSlug/v/$videoId/")({
 	validateSearch: (search: Record<string, unknown>): VideoSearch => {
 		const seconds = (value: unknown) => {
@@ -33,7 +30,6 @@ export const Route = createFileRoute("/t/$teamSlug/v/$videoId/")({
 		};
 	},
 	loader: ({ context, params }) => {
-		for (const host of MUX_HOSTS) preconnect(host, { crossOrigin: "anonymous" });
 		const options = videoQueryOptions(params.videoId);
 		void context.queryClient.prefetchQuery(options).then(() => {
 			const video = context.queryClient.getQueryData(options.queryKey)?.video;

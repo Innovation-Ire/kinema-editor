@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
 import { type CredentialStore, LinuxCredentialStore } from "./credentials.ts";
@@ -129,7 +129,11 @@ export async function runSignInCommand(
 		);
 	return `Credentials saved locally. Use the owner's Verify model access or Resume Drive control. ${HEADLESS_DISCLOSURE}`;
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (
+	process.argv[1] &&
+	["sign-in.ts", "sign-in.js", "sign-in.mjs"].includes(basename(process.argv[1])) &&
+	import.meta.url === pathToFileURL(process.argv[1]).href
+) {
 	runSignInCommand(process.argv.slice(2)).then(
 		(message) => process.stdout.write(`${message}\n`),
 		() => {
