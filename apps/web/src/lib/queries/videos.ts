@@ -31,11 +31,13 @@ const DELETE_CONCURRENCY = 4;
 const BULK_UPDATE_MAX = 100;
 
 export function muxThumbnailUrl(session: PlaybackSession) {
+	if (session.provider === "local") return session.thumbnailUrl;
 	return `https://image.mux.com/${session.playbackId}/thumbnail.webp?token=${encodeURIComponent(session.thumbnailToken)}`;
 }
 
 /** The player timeline's storyboard VTT (WebP tiles), as Mux Player built it. */
 export function muxStoryboardUrl(session: PlaybackSession) {
+	if (session.provider === "local") return session.thumbnailUrl;
 	return `https://image.mux.com/${session.playbackId}/storyboard.vtt?token=${encodeURIComponent(session.storyboardToken)}&format=webp`;
 }
 
@@ -197,4 +199,18 @@ export function useVariantCounts(folderId: string, heads: readonly Video[]) {
 		if (count > 1) result.set(head.id, count);
 	}
 	return result;
+}
+
+export function playbackSessionIdentity(session: PlaybackSession) {
+	return session.provider === "local"
+		? `${session.src}:${session.expiresAt}:${session.maxResolution}`
+		: session.playbackToken;
+}
+export function localThumbnailUrl(base: string, seconds: number, width = 320) {
+	const url = new URL(base, "https://local.invalid");
+	if (url.origin !== "https://local.invalid" || !url.pathname.startsWith("/api/"))
+		throw new Error("Local media must use authenticated host URLs");
+	url.searchParams.set("time", String(Math.max(0, Math.min(21600, Math.floor(seconds * 4) / 4))));
+	url.searchParams.set("width", String(Math.max(64, Math.min(1920, Math.round(width)))));
+	return `${url.pathname}${url.search}`;
 }
