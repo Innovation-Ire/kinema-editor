@@ -83,10 +83,11 @@ export async function createConnectorRuntime(options: ConnectorRuntimeOptions): 
 	});
 	const staging = await privateDirectory(join(options.config.dataDir, "drive-staging"));
 	// Only the internal connector receives this import root, never the browser's import service.
-	const media = new MediaService<JobContext>({ ...options.media.options, importRoots: [staging] });
+	const stagingMedia = new MediaService<JobContext>({ ...options.media.options, importRoots: [staging] });
 	const engine = createAgentService({
 		repository: options.repository,
-		media,
+		media: options.media,
+		importer: stagingMedia,
 		model,
 		connections,
 		driveStagingDirectory: staging,
