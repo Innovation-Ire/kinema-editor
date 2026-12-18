@@ -1,4 +1,4 @@
-// The operation registry: every API endpoint, once. It is the single source
+// The cloud operation registry: every cloud API endpoint, once. It is the single source
 // for routing checks, scope and constraint enforcement (apps/worker/api/enforce.ts),
 // the audit log's operation names, event types, the MCP tools (/mcp), the
 // OpenAPI document (/openapi.json) and the agent docs (/llms.txt, /docs.md).
@@ -146,3 +146,6 @@ export function acceptsIdempotencyKey(op: Operation): boolean {
 export function toolName(id: string): string {
 	return id.replaceAll(".", "_");
 }
+
+// Standalone editor contracts live in ./operations/editor.ts. Import that registry
+// directly on the host; it must not enter this cloud route/MCP operation set.
