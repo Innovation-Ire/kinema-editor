@@ -243,6 +243,22 @@ test("execution requires local Electron evidence before work or native actions",
 		});
 		assert.notEqual(execution.status, 0);
 		assert.match(execution.stderr, /--execute requires --electron-info/);
+		const info = join(temporary, "Info.plist");
+		for (const [xml, expected] of [
+			["<plist/>", /Supply XML Info.plist/],
+			[plist.replace("43.9.1", "44.0.0"), /Supply XML Info.plist/],
+			[plist.replace("12.0", "14.0"), /review shared configuration/],
+			[plist, /approval acknowledgement missing/],
+		] as const) {
+			await writeFile(info, xml);
+			const result = spawnSync(process.execPath, [...args, "--execute", "--electron-info", info], {
+				encoding: "utf8",
+				env: { ...process.env, KINEMA_POSTGRES_BUILD_APPROVAL: "" },
+			});
+			assert.notEqual(result.status, 0);
+			assert.match(result.stderr, expected);
+			await assert.rejects(lstat(work), { code: "ENOENT" });
+		}
 		await assert.rejects(lstat(work), { code: "ENOENT" });
 	} finally {
 		await rm(temporary, { recursive: true, force: true });

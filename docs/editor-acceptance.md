@@ -513,3 +513,9 @@ alone may use the configured floor. A regression verifies that missing evidence
 fails before work-directory creation or native actions; all eight fixtures pass
 under `node --test scripts/editor/postgres-runtime.test.ts`. Scoped strict
 TypeScript, Biome and diff checks pass. No native execution was performed.
+
+Execution-evidence fixtures after `c023f10` also exercise malformed XML,
+wrong Electron version, and an incompatible Electron minimum through `--execute`.
+Valid pinned evidence advances only to the deliberately unset approval gate;
+every case leaves the work directory absent. The same eight fixture tests,
+scoped strict TypeScript and Biome pass; no native command is authorized or run.
