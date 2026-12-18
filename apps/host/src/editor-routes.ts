@@ -1,7 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Hono } from "hono";
 import { z } from "zod";
-import { annotationSchema } from "../../../shared/annotations.ts";
 import { preflightExport } from "../../../shared/editor/export.ts";
 import {
 	type EditOperation,
@@ -11,6 +10,11 @@ import {
 } from "../../../shared/editor/schema.ts";
 import { applyEdits, validateSequence } from "../../../shared/editor/sequence.ts";
 import { rangeDuration } from "../../../shared/editor/time.ts";
+import {
+	authorizeEditorOperation,
+	EditorRequestSchema,
+	editorOperationById,
+} from "../../../shared/operations/editor.ts";
 import { type Queryable, type Row, transaction } from "./db/pool.ts";
 import {
 	appendEvent,
@@ -21,6 +25,7 @@ import {
 } from "./db/repository.ts";
 import type { MediaRecord } from "./media/contracts.ts";
 import type { AuthenticatedSession } from "./security/sessions.ts";
+import { type SequenceImportSnapshot, snapshotSequenceImport } from "./sequence-import.ts";
 
 type Env = { Variables: { session: AuthenticatedSession; peer: string } };
 type ModelStatus = {
@@ -46,9 +51,6 @@ export type EditorRouteServices = {
 };
 const id = z.string().min(1).max(200);
 const frame = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
-const range = z
-	.object({ startFrame: frame, endFrame: frame, occurrenceId: id.optional() })
-	.refine((v) => v.endFrame > v.startFrame);
 const sourceRanges = z
 	.array(
 		z
@@ -59,17 +61,19 @@ const sourceRanges = z
 	.max(1000);
 const format = z.enum(["mp4", "otio", "portable"]);
 const exportInput = z.object({ revisionId: id, format });
-const requestInput = z.object({
-	action: z.enum(["discussion", "ask", "edit"]),
+// Keep annotation-only discussion and revision-required frontend behavior.
+const requestInput = EditorRequestSchema.extend({
 	text: z.string().trim().max(32000),
-	annotation: annotationSchema.optional(),
-	annotationFrame: frame.optional(),
 	expectedRevisionId: id,
 	idempotencyKey: id,
-	range: range.optional(),
-	origin: z.object({ commentId: id, videoId: id, parentId: id, revisionId: id }).optional(),
-	followUpRequestId: id.optional(),
 });
+const sourceChoice = z.object({
+	sourceRanges: sourceRanges.optional(),
+	selectIds: z.array(id).min(1).max(1000).optional(),
+	stringoutId: id.optional(),
+});
+const oneSource = (input: z.infer<typeof sourceChoice>) =>
+	[input.sourceRanges, input.selectIds, input.stringoutId].filter((v) => v !== undefined).length === 1;
 const object = (value: unknown): Row =>
 	value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Row) : {};
 const iso = (value: unknown) => (value instanceof Date ? value.toISOString() : String(value));
@@ -574,33 +578,97 @@ export function registerEditorRoutes(app: Hono<Env>, services: EditorRouteServic
 		return c.json(await jobFor(String(req.id)), 202);
 	});
 	app.post("/api/editor/projects/:id/sequences", async (c) => {
-		const input = z
-			.object({ name: z.string().trim().min(1).max(200), sourceRanges, idempotencyKey: id })
+		const input = sourceChoice
+			.extend({ name: z.string().trim().min(1).max(200), idempotencyKey: id })
+			.refine(oneSource, "Choose exactly one source: sourceRanges, selectIds or stringoutId")
 			.parse(await c.req.json());
 		const userId = c.get("session").userId;
 		const projectId = c.req.param("id");
-		await transaction(repo.pool, (db) => assertProjectAccess(db, userId, projectId, "edit"));
-		const assets = await Promise.all(
-			[...new Set(input.sourceRanges.map((s) => s.mediaId))].map((mediaId) =>
-				services.media.resolve({ userId }, projectId, mediaId),
+		const createOperation = editorOperationById("editor.create_sequence");
+		if (!createOperation) throw new Error("Missing editor creation contract");
+		await transaction(repo.pool, (db) =>
+			authorizeEditorOperation(
+				createOperation,
+				{ params: { id: projectId }, body: { name: input.name } },
+				{
+					async assertOwner() {
+						if (
+							!(await db.query("SELECT user_id FROM host_owner WHERE user_id=$1 FOR SHARE", [userId])).rows
+								.length
+						)
+							throw new HostError("forbidden", "Only the host owner can create a sequence", 403);
+					},
+					async resolveProject() {
+						return projectId;
+					},
+					async assertProjectAccess(project, permission) {
+						await assertProjectAccess(db, userId, project, permission);
+					},
+				},
 			),
 		);
-		const first = assets[0];
-		if (!first) throw new HostError("invalid_source", "No source selected", 400);
-		const video = first.probe.streams.find((s) => s.kind === "video");
-		const doc = blank({
-			width: video?.width ?? 1920,
-			height: video?.height ?? 1080,
-			rate_num: first.descriptor.frameRate.numerator,
-			rate_den: first.descriptor.frameRate.denominator,
+		let assets: MediaRecord[] = [];
+		let doc = blank({
+			width: 1920,
+			height: 1080,
+			rate_num: 24,
+			rate_den: 1,
 			audio_sample_rate: 48000,
 			start_timecode: "00:00:00:00",
 			drop_frame: false,
 		});
-		const operations = sourceOperations(doc, input.sourceRanges, assets);
-		const snapshot = checkedEdits(doc, operations, assets);
+		let operations: EditOperation[];
+		let snapshot: SequenceDocument;
+		let selections: SequenceImportSnapshot["selections"] = [];
+		if (input.sourceRanges) {
+			assets = await Promise.all(
+				[...new Set(input.sourceRanges.map((s) => s.mediaId))].map((mediaId) =>
+					services.media.resolve({ userId }, projectId, mediaId),
+				),
+			);
+			const first = assets[0];
+			if (!first) throw new HostError("invalid_source", "No source selected", 400);
+			const video = first.probe.streams.find((s) => s.kind === "video");
+			doc = blank({
+				width: video?.width ?? 1920,
+				height: video?.height ?? 1080,
+				rate_num: first.descriptor.frameRate.numerator,
+				rate_den: first.descriptor.frameRate.denominator,
+				audio_sample_rate: 48000,
+				start_timecode: "00:00:00:00",
+				drop_frame: false,
+			});
+			operations = sourceOperations(doc, input.sourceRanges, assets);
+			snapshot = checkedEdits(doc, operations, assets);
+		} else {
+			const imported = await snapshotSequenceImport(
+				repo.pool,
+				async (user, project, mediaId) => {
+					const asset = await services.media.resolve({ userId: user }, project, mediaId);
+					assets.push(asset);
+					return asset;
+				},
+				{
+					userId,
+					projectId,
+					document: doc,
+					idPrefix: hash([userId, input.idempotencyKey]),
+					source: input.selectIds
+						? { selectIds: input.selectIds }
+						: { stringoutId: input.stringoutId as string },
+					mode: "preserve",
+				},
+			);
+			operations = imported.operations;
+			snapshot = imported.document;
+			selections = imported.selections;
+		}
 		const result = await transaction(repo.pool, async (db) => {
 			await assertProjectAccess(db, userId, projectId, "edit");
+			if (
+				!(await db.query("SELECT user_id FROM host_owner WHERE user_id=$1 FOR SHARE", [userId])).rows.length
+			)
+				throw new HostError("forbidden", "Only the host owner can create a sequence", 403);
 			await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [
 				`submission:${userId}:${input.idempotencyKey}`,
 			]);
@@ -660,7 +728,7 @@ export function registerEditorRoutes(app: Hono<Env>, services: EditorRouteServic
 			await db.query("UPDATE host_requests SET target_revision_id=$2 WHERE id=$1", [requestId, revisionId]);
 			await db.query(
 				"INSERT INTO host_jobs(id,request_id,sequence_id,kind,profile,revision_id) VALUES($1,$2,$3,'edit',$4::jsonb,$5)",
-				[jobId, requestId, seqId, JSON.stringify({ operations }), revisionId],
+				[jobId, requestId, seqId, JSON.stringify({ operations, selections }), revisionId],
 			);
 			await appendEvent(db, projectId, "sequence.created", { id: seqId, revisionId, requestId });
 			return { id: seqId };
@@ -675,12 +743,15 @@ export function registerEditorRoutes(app: Hono<Env>, services: EditorRouteServic
 			idempotencyKey: string;
 			operations?: EditOperation[];
 			sourceRanges?: z.infer<typeof sourceRanges>;
+			selectIds?: string[];
+			stringoutId?: string;
 		},
 	) => {
 		const seq = await access(userId, seqId, "edit");
 		const saved = await revision(repo.pool, seqId, input.expectedRevisionId);
 		const doc = SequenceDocumentSchema.parse(saved.snapshot);
 		let operations = input.operations;
+		let selections: SequenceImportSnapshot["selections"] = [];
 		const assets = await assetsFor(userId, String(seq.project_id), doc);
 		if (input.sourceRanges) {
 			const added = await Promise.all(
@@ -698,6 +769,24 @@ export function registerEditorRoutes(app: Hono<Env>, services: EditorRouteServic
 						if (clip.linkedGroupId)
 							clip.linkedGroupId = hash([input.idempotencyKey, clip.timelineStart, clip.mediaId]);
 					});
+		}
+		if (input.selectIds || input.stringoutId) {
+			const imported = await snapshotSequenceImport(
+				repo.pool,
+				(user, project, mediaId) => services.media.resolve({ userId: user }, project, mediaId),
+				{
+					userId,
+					projectId: String(seq.project_id),
+					document: doc,
+					idPrefix: hash([userId, input.idempotencyKey]),
+					source: input.selectIds
+						? { selectIds: input.selectIds }
+						: { stringoutId: input.stringoutId as string },
+					mode: "preserve",
+				},
+			);
+			operations = imported.operations;
+			selections = imported.selections;
 		}
 		if (!operations) throw new HostError("invalid_request", "No operations supplied", 400);
 		for (const op of operations) {
@@ -717,7 +806,7 @@ export function registerEditorRoutes(app: Hono<Env>, services: EditorRouteServic
 			instructions: input.sourceRanges ? "Append selected source ranges" : "Apply explicit edit operations",
 			expectedRevisionId: input.expectedRevisionId,
 			idempotencyKey: input.idempotencyKey,
-			profile: { operations },
+			profile: { operations, ...(selections.length ? { selections } : {}) },
 		});
 		return jobFor(String(req.id));
 	};
@@ -742,7 +831,10 @@ export function registerEditorRoutes(app: Hono<Env>, services: EditorRouteServic
 			await explicit(
 				c.get("session").userId,
 				c.req.param("id"),
-				z.object({ expectedRevisionId: id, idempotencyKey: id, sourceRanges }).parse(await c.req.json()),
+				sourceChoice
+					.extend({ expectedRevisionId: id, idempotencyKey: id })
+					.refine(oneSource, "Choose exactly one source")
+					.parse(await c.req.json()),
 			),
 			202,
 		),
