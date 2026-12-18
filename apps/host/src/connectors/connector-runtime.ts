@@ -3,7 +3,7 @@ import type { Hono } from "hono";
 import { createAgentService } from "../agent/service.ts";
 import type { HostEnv } from "../app.ts";
 import type { HostConfig } from "../config.ts";
-import type { HostRepository } from "../db/repository.ts";
+import { HostError, type HostRepository } from "../db/repository.ts";
 import type { JobContext, RunnerOptions } from "../jobs/runner.ts";
 import { privateDirectory } from "../media/files.ts";
 import { MediaService } from "../media/service.ts";
@@ -72,7 +72,11 @@ export async function createConnectorRuntime(options: ConnectorRuntimeOptions): 
 		}
 	}
 	const oauth = new HostOAuth(credentials, google);
-	const model = new PlanModel(() => oauth.accessToken("openai"));
+	const model = new PlanModel(() =>
+		oauth.accessToken("openai").catch(() => {
+			throw new HostError("model_sign_in", "Reconnect ChatGPT and try again.");
+		}),
+	);
 	const connections = new ConnectionService({
 		repository: new ConnectorRepository(options.repository.pool),
 		credentials,

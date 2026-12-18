@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
 import { fullDateTime } from "#/components/developer/format.ts";
@@ -11,6 +12,7 @@ import { Button } from "#/components/ui/button.tsx";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "#/components/ui/select.tsx";
 import { Skeleton } from "#/components/ui/skeleton.tsx";
 import { toastApiError } from "#/lib/api-errors.ts";
+import { editorApi } from "#/lib/queries/editor.ts";
 import {
 	type StoragePolicyResult,
 	useSaveStoragePolicy,
@@ -18,6 +20,8 @@ import {
 	useStoragePolicyDryRun,
 } from "#/lib/queries/storage-policy.ts";
 import { useWhoAmI } from "#/lib/queries/whoami.ts";
+import { isStandalone } from "#/lib/standalone.ts";
+import { formatBytes } from "#/lib/upload/format.ts";
 import type { VideoKind } from "#shared/contract.ts";
 import type { LifecycleRule, StoragePolicy } from "#shared/schemas/storage.ts";
 import { AdminOnlyPanel, SettingsPage } from "./settings-page.tsx";
@@ -60,17 +64,59 @@ function policyOf(draft: Draft, base: StoragePolicy): StoragePolicy {
 const sameDraft = (a: Draft, b: Draft) => a.raw === b.raw && a.cut === b.cut;
 const dayLabel = (days: number) => (days === 365 ? "1 year" : days === 1 ? "1 day" : `${days} days`);
 
+const categories = { media: "Media", renders: "Renders and exports", attachments: "Attachments" };
+type Usage = { kind: keyof typeof categories; files: number; bytes: number };
+
+function LocalStorageUsage() {
+	const report = useQuery({
+		queryKey: ["editor", "storage"],
+		queryFn: ({ signal }) => editorApi<{ usage: Usage[] }>("/storage", { signal }),
+	});
+	if (report.isPending) return <Skeleton className="h-32 w-full" />;
+	if (report.isError)
+		return (
+			<PageError error={report.error} retrying={report.isFetching} onRetry={() => void report.refetch()} />
+		);
+	const { usage } = report.data;
+	return (
+		<Section title="Local files" action={formatBytes(usage.reduce((total, row) => total + row.bytes, 0))}>
+			<CardList>
+				{Object.entries(categories).map(([kind, label]) => {
+					const row = usage.find((item) => item.kind === kind);
+					const count = row?.files ?? 0;
+					return (
+						<CardRow
+							key={kind}
+							label={label}
+							hint={count === 1 ? "1 file" : `${count.toLocaleString()} files`}
+						>
+							{formatBytes(row?.bytes ?? 0)}
+						</CardRow>
+					);
+				})}
+			</CardList>
+		</Section>
+	);
+}
+
 export function StoragePage({ teamSlug }: { teamSlug: string }) {
 	const isAdmin = useWhoAmI().data?.user.role === "admin";
-	const policy = useStoragePolicy({ enabled: isAdmin });
+	const local = isStandalone();
+	const policy = useStoragePolicy({ enabled: isAdmin && !local });
 	return (
 		<SettingsPage
 			section="storage"
 			teamSlug={teamSlug}
-			description="Footage nobody has opened for a while can move to Infrequent Access, which costs less to keep and a little to read back. It bills 30 days at least."
+			description={
+				local
+					? undefined
+					: "Infrequent Access costs less to store, charges for reads and has a 30-day minimum."
+			}
 		>
 			{!isAdmin ? (
 				<AdminOnlyPanel what="where the team’s footage is stored" />
+			) : local ? (
+				<LocalStorageUsage />
 			) : (
 				<>
 					{/* Usage above the policy, where the bytes are below it

@@ -19,6 +19,7 @@ import { EditorCommentActionsContext } from "./editor-comment-actions.tsx";
 import { EditorError, EditorField } from "./editor-controls.tsx";
 
 export function EditorConversation({
+	onConnections,
 	session,
 	sequence,
 	revision,
@@ -29,6 +30,7 @@ export function EditorConversation({
 	onSeek,
 	commentId,
 }: {
+	onConnections: () => void;
 	session: EditorSession;
 	sequence: EditorSequence;
 	revision: EditorRevision;
@@ -59,7 +61,10 @@ export function EditorConversation({
 	const textarea = useRef<HTMLTextAreaElement>(null);
 	const command = useEditorCommand(session);
 	const owner = session.user?.role === "owner";
-	const modelReady = sequence.model.status === "connected" && !!sequence.model.verifiedAt;
+	const modelReady =
+		sequence.model.status === "connected" &&
+		!!sequence.model.verifiedAt &&
+		sequence.model.backgroundAuthorized;
 	const rate = revision.frameRate.numerator / revision.frameRate.denominator;
 	const begin = (action: EditorAction, comment: Comment) => {
 		onSeek(comment.timestampSeconds);
@@ -128,12 +133,6 @@ export function EditorConversation({
 		<section className="flex h-full min-h-0 flex-col gap-4" aria-label="Project conversation">
 			<div className="min-h-0 flex-1 space-y-4 overflow-y-auto">
 				<div className="space-y-4" role="log" aria-label="Conversation history">
-					{sequence.messages.length === 0 && (
-						<p className="text-small text-muted-foreground">
-							Discuss the cut, ask a read-only question, or request an edit. The host keeps working when you
-							close this device.
-						</p>
-					)}
 					{sequence.messages.map((message) => (
 						<article key={message.id} className="space-y-2 rounded-lg bg-inset p-3">
 							<div className="flex flex-wrap justify-between gap-2 text-mini text-muted-foreground">
@@ -259,19 +258,14 @@ export function EditorConversation({
 						{ value: "edit", label: "Request edit", disabled: !owner },
 					]}
 				/>
-				<p className="text-mini text-muted-foreground">
-					{mode === "discussion"
-						? "Discussion never starts inference or changes the cut."
-						: mode === "ask"
-							? "Ask is read-only: no importing footage or publishing edits."
-							: "Request edit authorizes the host to validate and publish a new cut without another approval."}
-				</p>
-				<p className="text-mini text-muted-foreground">
-					Target: {revision.name}
-					{revision.id !== sequence.currentRevisionId
-						? " · Older revision; the host will check for conflicts."
-						: " · Current cut"}
-				</p>
+				{mode === "edit" && (
+					<p className="text-mini text-muted-foreground">
+						Publishes a new cut automatically after validation.
+					</p>
+				)}
+				{revision.id !== sequence.currentRevisionId && (
+					<p className="text-mini text-muted-foreground">Older revision · {revision.name}</p>
+				)}
 				{(origin || followUp) && (
 					<div className="flex items-center justify-between gap-2 text-mini">
 						<span>{origin ? "Reply in the original video thread" : "Follow-up request"}</span>
@@ -344,7 +338,11 @@ export function EditorConversation({
 					aria-label="Message"
 					disabled={command.isPending}
 					placeholder={
-						mode === "edit" ? "Describe the change or let the agent choose the shots…" : "Write a message…"
+						mode === "edit"
+							? "Describe your edit…"
+							: mode === "ask"
+								? "Ask about the cut…"
+								: "Write a comment…"
 					}
 					value={text}
 					onChange={(event) => setText(event.target.value)}
@@ -352,14 +350,18 @@ export function EditorConversation({
 					required={mode !== "discussion" || !annotation}
 				/>
 				{mode !== "discussion" && !modelReady && (
-					<output className="text-small text-muted-foreground">
-						Connect and verify the host model in Connections before invoking the agent.
-					</output>
+					<Button type="button" variant="secondary" onClick={onConnections}>
+						{sequence.model.status !== "connected"
+							? "Connect ChatGPT"
+							: sequence.model.verifiedAt
+								? "Enable background work"
+								: "Test ChatGPT"}
+					</Button>
 				)}
 				<EditorError error={error || command.error} />
 				{sent && (
 					<output className="text-small text-muted-foreground">
-						{mode === "discussion" ? "Discussion saved." : "Request accepted. Follow its progress in Jobs."}
+						{mode === "discussion" ? "Discussion saved." : "Request sent."}
 					</output>
 				)}
 				<Button
@@ -377,8 +379,8 @@ export function EditorConversation({
 						: mode === "edit"
 							? "Request edit"
 							: mode === "ask"
-								? "Ask the agent"
-								: "Send discussion"}
+								? "Ask"
+								: "Send"}
 				</Button>
 			</form>
 		</section>

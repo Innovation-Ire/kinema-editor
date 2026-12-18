@@ -54,14 +54,8 @@ export function EditorExport({
 					key.current = crypto.randomUUID();
 				}}
 			/>
-			<p className="text-small text-muted-foreground">
-				Exports use this saved revision even if a new cut publishes. Timeline handoff is one-way; edits in
-				another app do not change Kinema.
-			</p>
 			{format === "otio" && (
-				<p className="text-small text-muted-foreground">
-					Timeline only. The receiving editor must already have the originals and relink them.
-				</p>
+				<p className="text-small text-muted-foreground">Relink the original files in your editor.</p>
 			)}
 			{format === "portable" && (
 				<EditorCheck checked={consent} onChange={setConsent}>

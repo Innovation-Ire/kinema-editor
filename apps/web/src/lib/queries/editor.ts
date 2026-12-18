@@ -117,7 +117,7 @@ export type EditorPreflight = {
 	warnings: { id: string; message: string; requiresAcceptance: boolean }[];
 	compatibility: string[];
 };
-export type EditorAuthorization = { authorizationUrl?: string; instructions?: string };
+export type EditorAuthorization = { instructions?: string };
 
 export type EditorCompare = { fromRevisionId: string; toRevisionId: string; changes: string[] };
 
@@ -224,7 +224,9 @@ export function useEditorCommand<T = unknown>(session: EditorSession) {
 			void client.invalidateQueries({ queryKey: editorKey(session) });
 			void client.invalidateQueries({ queryKey: ["editor-session"] });
 		},
-		onError: (error) => {
+		onError: (error, { path }) => {
+			if (path === "/model/verify")
+				void client.invalidateQueries({ queryKey: [...editorKey(session), "model"] });
 			if (error instanceof ApiRequestError && (error.status === 401 || error.status === 403)) {
 				client.removeQueries({ queryKey: editorKey(session) });
 				void client.invalidateQueries({ queryKey: ["editor-session"] });

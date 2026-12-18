@@ -21,10 +21,7 @@ export function EditorAccess({ session }: { session: EditorSession }) {
 				<h1 className="text-title2 font-semibold">
 					{session.setupRequired ? "Set up Kinema Editor" : "Sign in to Kinema Editor"}
 				</h1>
-				<p className="text-small text-muted-foreground">
-					This device connects to {globalThis.location?.host}. A project link grants no access. Your model
-					account stays on the host.
-				</p>
+				<p className="text-small text-muted-foreground">{globalThis.location?.host}</p>
 			</div>
 			<form
 				className="flex flex-col gap-4"
@@ -93,12 +90,8 @@ export function EditorAccess({ session }: { session: EditorSession }) {
 					{command.isPending ? "Connecting…" : session.setupRequired ? "Create owner" : "Sign in"}
 				</Button>
 			</form>
-			<section className="space-y-4 border-t border-border pt-6">
-				<h2 className="text-regular font-semibold">Connect to server</h2>
-				<p className="text-small text-muted-foreground">
-					Open your trusted HTTPS host and sign in there. Connecting starts no local database and shares no
-					credentials between hosts.
-				</p>
+			<details className="space-y-4 border-t border-border pt-4">
+				<summary className="cursor-pointer text-small">Use another server</summary>
 				<form
 					className="flex flex-col gap-3"
 					onSubmit={(event) => {
@@ -127,11 +120,7 @@ export function EditorAccess({ session }: { session: EditorSession }) {
 					<EditorError error={serverError} />
 					<Button type="submit">Connect to server</Button>
 				</form>
-				<p className="text-small text-muted-foreground">
-					To host on this Mac, launch the Kinema desktop host. Keep the host awake while background jobs run;
-					closing a browser does not stop them.
-				</p>
-			</section>
+			</details>
 		</main>
 	);
 }

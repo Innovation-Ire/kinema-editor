@@ -1,3 +1,4 @@
+import { HostError } from "../db/repository.ts";
 export interface ModelInput {
 	role: "user" | "assistant";
 	content:
@@ -12,8 +13,18 @@ export interface ModelTurn {
 export interface AgentModel {
 	turn(input: readonly ModelInput[], instructions: string, signal: AbortSignal): Promise<ModelTurn>;
 }
+function modelError(status: number) {
+	if (status === 401) return new HostError("model_sign_in", "Reconnect ChatGPT and try again.");
+	if (status === 403) return new HostError("model_denied", "This account can’t use GPT-6.3 Astra High.");
+	if (status === 429)
+		return new HostError("model_limited", "ChatGPT usage limit reached. Try again later.", 429);
+	return new HostError("model_request_failed", `ChatGPT request failed (${status}). Try again.`, 502);
+}
 export class PlanModel implements AgentModel {
 	private model: string | null = null;
+	get verified() {
+		return this.model !== null;
+	}
 	private generation = 0;
 	private disconnected = new AbortController();
 	constructor(
@@ -24,21 +35,22 @@ export class PlanModel implements AgentModel {
 	/** A successful actual High turn is required; no slug guess, API-key or alternate-model fallback. */
 	async verifyCapability(signal: AbortSignal): Promise<{ displayName: string; slug: string }> {
 		this.model = null;
-		const generation = this.generation;
+		const generation = ++this.generation;
 		const response = await this.fetcher("https://api.openai.com/v1/models", {
 			headers: { Authorization: `Bearer ${await this.accessToken()}` },
 			signal,
 			redirect: "error",
 		});
-		if (!response.ok) throw new Error(`Model access needs attention (${response.status})`);
+		if (!response.ok) throw modelError(response.status);
 		const catalog = (await response.json()) as {
 			models?: Array<{ display_name: string; slug: string; visibility: string }>;
 		};
 		const matches = catalog.models?.filter(
-			(model) => model.display_name === "GPT-6.3 Astra" && model.visibility === "list",
+			(model) =>
+				["GPT-6.3 Astra", "GPT-6.3-Astra"].includes(model.display_name) && model.visibility === "list",
 		);
 		if (matches?.length !== 1 || !matches[0]?.slug)
-			throw new Error("GPT-6.3 Astra is not available to this account");
+			throw new HostError("model_unavailable", "GPT-6.3 Astra is not available to this account.");
 		const model = matches[0];
 		await this.request(
 			model.slug,
@@ -97,7 +109,7 @@ export class PlanModel implements AgentModel {
 				input,
 			}),
 		});
-		if (!response.ok || !response.body) throw new Error(`Model request needs attention (${response.status})`);
+		if (!response.ok || !response.body) throw modelError(response.status);
 		const reader = response.body.getReader();
 		const decoder = new TextDecoder();
 		let buffer = "";

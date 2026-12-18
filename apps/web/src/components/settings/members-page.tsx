@@ -18,6 +18,7 @@ import { toastApiError } from "#/lib/api-errors.ts";
 import { useCreateInvite, useInvites, useRemoveMember, useRevokeInvite } from "#/lib/queries/auth.ts";
 import { useMembers, useUpdateMemberRole } from "#/lib/queries/team.ts";
 import { useWhoAmI } from "#/lib/queries/whoami.ts";
+import { isStandalone } from "#/lib/standalone.ts";
 import type { CreatedInvite, Invite } from "#shared/auth.ts";
 import { ROLES, type Role, type User } from "#shared/contract.ts";
 import { SettingsPage } from "./settings-page.tsx";
@@ -35,7 +36,7 @@ export function MembersPage({ teamSlug }: { teamSlug: string }) {
 	const members = useMembers();
 	const updateRole = useUpdateMemberRole();
 	const builtin = whoami?.via === "session";
-	const isAdmin = me?.role === "admin";
+	const isAdmin = !isStandalone() && me?.role === "admin";
 	const invites = useInvites({ enabled: builtin && isAdmin });
 	const [inviting, setInviting] = useState(false);
 	const [removing, setRemoving] = useState<User | null>(null);
@@ -59,21 +60,11 @@ export function MembersPage({ teamSlug }: { teamSlug: string }) {
 			section="members"
 			teamSlug={teamSlug}
 			description={
-				builtin ? (
-					<>
-						People join with an invite link.{" "}
-						{isAdmin
-							? "You invite people and change roles here. "
-							: "Admins invite people and change roles. "}
-						Members upload, organise folders and review; viewers watch and comment.
-					</>
-				) : (
-					<>
-						Anyone on the company Google Workspace joins when they first sign in.{" "}
-						{isAdmin ? "You change roles here. " : "Admins change roles. "}
-						Members upload, organise folders and review; viewers watch and comment.
-					</>
-				)
+				isStandalone()
+					? undefined
+					: builtin
+						? "Members can upload and review. Viewers can watch and comment."
+						: "People in your Google Workspace join when they sign in."
 			}
 			actions={
 				builtin && isAdmin ? (

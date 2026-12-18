@@ -69,7 +69,7 @@ const GROUPS: readonly { heading: string; sections: readonly SettingsSection[] }
 				label: "Storage",
 				icon: <HardDrivesIcon />,
 				adminOnly: true,
-				keywords: ["lifecycle", "infrequent access"],
+				keywords: isStandalone() ? ["files", "usage"] : ["lifecycle", "infrequent access"],
 			},
 			{
 				id: "qc",
@@ -91,6 +91,13 @@ const GROUPS: readonly { heading: string; sections: readonly SettingsSection[] }
 	},
 ];
 
+const available = GROUPS.map((group) => ({
+	...group,
+	sections: group.sections.filter(
+		(section) =>
+			!isStandalone() || !["qc", "api-keys", "webhooks", "audit", "developers"].includes(section.id),
+	),
+})).filter((group) => group.sections.length);
 const ALL = GROUPS.flatMap((group) => group.sections);
 
 export function settingsSectionLabel(id: SettingsSectionId) {
@@ -103,7 +110,7 @@ export function settingsSectionPath(teamSlug: string, id: SettingsSectionId) {
 
 /* The page a pathname shows: /settings and /settings/general are General. */
 export function settingsRailGroups(teamSlug: string, isAdmin: boolean): SettingsRailGroup[] {
-	return GROUPS.map((group) => ({
+	return available.map((group) => ({
 		heading: group.heading,
 		items: group.sections
 			.filter((section) => isAdmin || !section.adminOnly)
@@ -121,14 +128,17 @@ export function useSettingsCommands(teamSlug: string, isAdmin: boolean) {
 	const navigate = useNavigate();
 	useRegisterCommands(
 		"Settings",
-		ALL.filter((section) => isAdmin || !section.adminOnly).map((section) => ({
-			id: `settings.${section.id}`,
-			label: section.label,
-			icon: <span className="text-muted-foreground [&_svg]:size-4">{section.icon}</span>,
-			hint: "Settings",
-			keywords: ["settings", ...(section.keywords ?? [])],
-			run: () => void navigate({ to: settingsSectionPath(teamSlug, section.id) }),
-		})),
+		available
+			.flatMap((group) => group.sections)
+			.filter((section) => isAdmin || !section.adminOnly)
+			.map((section) => ({
+				id: `settings.${section.id}`,
+				label: section.label,
+				icon: <span className="text-muted-foreground [&_svg]:size-4">{section.icon}</span>,
+				hint: "Settings",
+				keywords: ["settings", ...(section.keywords ?? [])],
+				run: () => void navigate({ to: settingsSectionPath(teamSlug, section.id) }),
+			})),
 		{ scope: "global" },
 	);
 }

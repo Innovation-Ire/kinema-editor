@@ -135,7 +135,7 @@ export async function runSignInCommand(
 			true,
 			new AbortController().signal,
 		);
-	return `Credentials saved locally. Use the owner's Verify model access or Resume Drive control. ${HEADLESS_DISCLOSURE}`;
+	return `Credentials saved locally. Open Connections and select Test model or Resume. ${HEADLESS_DISCLOSURE}`;
 }
 if (
 	process.argv[1] &&

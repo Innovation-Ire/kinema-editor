@@ -8,6 +8,7 @@ import {
 	useNotificationSettings,
 	useUpdateNotificationSettings,
 } from "#/lib/queries/notification-settings.ts";
+import { isStandalone } from "#/lib/standalone.ts";
 import { NOTIFICATION_TYPES, type NotificationType } from "#shared/operations/social.ts";
 import { SettingsPage } from "./settings-page.tsx";
 import { Section } from "./settings-section.tsx";
@@ -16,13 +17,13 @@ import { Section } from "./settings-section.tsx";
    inbox and whether it also shows as a desktop notification, under one
    desktop switch. Changes save as you make them. */
 
-const TYPE_COPY: Record<NotificationType, { label: string; hint: string }> = {
-	mention: { label: "Mentions", hint: "Someone @mentions you in a comment" },
-	reply: { label: "Replies", hint: "Someone replies to your comment" },
-	comment_on_upload: { label: "Comments on your uploads", hint: "A new comment on a video you uploaded" },
-	new_version: { label: "New versions", hint: "A new version of a video you commented on is ready" },
-	comment_resolved: { label: "Resolved comments", hint: "Someone resolves your comment" },
-	qc_failed: { label: "Failed quality checks", hint: "QC fails on a video you uploaded" },
+const labels: Record<NotificationType, string> = {
+	mention: "Mentions",
+	reply: "Replies",
+	comment_on_upload: "Comments on your uploads",
+	new_version: "New versions of videos you commented on",
+	comment_resolved: "Resolved comments",
+	qc_failed: "Failed quality checks",
 };
 
 /* Lanes wide enough for a 44px touch target round each switch. */
@@ -36,22 +37,14 @@ export function NotificationsPage({ teamSlug }: { teamSlug: string }) {
 		update.mutate(patch, { onError: (error) => toastApiError("Couldn’t save the setting", error) });
 
 	return (
-		<SettingsPage
-			section="notifications"
-			teamSlug={teamSlug}
-			description="What Kinema tells you about, and where. Changes apply to new notifications."
-		>
+		<SettingsPage section="notifications" teamSlug={teamSlug}>
 			{query.isError ? (
 				<PageError error={query.error} retrying={query.isFetching} onRetry={() => void query.refetch()} />
 			) : (
 				<>
 					<Section title="Desktop">
 						<CardList>
-							<CardRow
-								label="Desktop notifications"
-								hint="In the Kinema desktop app and this browser, for the events below with Desktop on."
-								className="max-md:flex-row max-md:flex-nowrap"
-							>
+							<CardRow label="Desktop notifications" className="max-md:flex-row max-md:flex-nowrap">
 								{settings ? (
 									<Switch
 										checked={settings.desktop}
@@ -64,7 +57,7 @@ export function NotificationsPage({ teamSlug }: { teamSlug: string }) {
 							</CardRow>
 						</CardList>
 					</Section>
-					<Section title="Events" description="Turning off Inbox drops the event entirely, desktop included.">
+					<Section title="Events" description="Desktop requires Inbox.">
 						<CardList aria-label="Events">
 							<CardListHeader>
 								<CardLane grow>Event</CardLane>
@@ -76,21 +69,20 @@ export function NotificationsPage({ teamSlug }: { teamSlug: string }) {
 								</CardLane>
 							</CardListHeader>
 							{NOTIFICATION_TYPES.map((type) => {
-								const copy = TYPE_COPY[type];
+								if (type === "qc_failed" && isStandalone()) return null;
 								const value = settings?.types[type];
 								return (
 									<CardRow
 										key={type}
 										layout="table"
-										label={copy.label}
-										hint={copy.hint}
+										label={labels[type]}
 										className="h-auto min-h-14 py-2.5 max-md:pl-3.5"
 									>
 										<CardLane width={LANE} align="center">
 											{value ? (
 												<Switch
 													checked={value.inbox}
-													aria-label={`${copy.label} in the inbox`}
+													aria-label={`${labels[type]} in the inbox`}
 													onCheckedChange={(inbox) => save({ types: { [type]: { inbox } } })}
 												/>
 											) : (
@@ -102,7 +94,7 @@ export function NotificationsPage({ teamSlug }: { teamSlug: string }) {
 												<Switch
 													checked={value.inbox && settings.desktop && value.desktop}
 													disabled={!value.inbox || !settings.desktop}
-													aria-label={`${copy.label} as a desktop notification`}
+													aria-label={`${labels[type]} as a desktop notification`}
 													onCheckedChange={(desktop) => save({ types: { [type]: { desktop } } })}
 												/>
 											) : (

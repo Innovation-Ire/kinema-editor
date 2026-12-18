@@ -1,6 +1,7 @@
 import { keepPreviousData, queryOptions, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api, queryString } from "#/lib/api.ts";
+import { isStandalone } from "#/lib/standalone.ts";
 import { type ListResponse, QUERY_KEYS, type SearchHit, type VideoKind } from "#shared/contract.ts";
 
 /* The search page (GET /api/search, shared/operations/folders.ts). Two
@@ -40,7 +41,7 @@ function searchOptions(filters: SearchFilters, part: "names" | "moments") {
 				})}`,
 				{ signal },
 			),
-		enabled: q.length > 0,
+		enabled: q.length > 0 && (part === "names" || !isStandalone()),
 		staleTime: 15_000,
 		placeholderData: keepPreviousData,
 	});

@@ -51,6 +51,7 @@ import { useFolder } from "#/lib/queries/folders.ts";
 import { useSearchResults } from "#/lib/queries/search.ts";
 import { useCanEdit } from "#/lib/queries/whoami.ts";
 import { useShortcuts } from "#/lib/shortcuts.ts";
+import { isStandalone } from "#/lib/standalone.ts";
 import { useDocumentTitle } from "#/lib/use-document-title.ts";
 import { cn } from "#/lib/utils.ts";
 import type { SearchHit, VideoKind } from "#shared/contract.ts";
@@ -183,7 +184,11 @@ export function SearchPage({
 			<EmptyPanel
 				icon={<MagnifyingGlassIcon />}
 				title="Search everything"
-				description="Folders, videos, comments, spoken words and moments in the picture."
+				description={
+					isStandalone()
+						? "Folders, videos and comments."
+						: "Folders, videos, comments, spoken words and moments in the picture."
+				}
 			/>
 		);
 	} else if (names.isError) {
@@ -192,7 +197,7 @@ export function SearchPage({
 		);
 	} else if (pending) {
 		content = <ResultsSkeleton rows={4} />;
-	} else if (settled && total === 0 && !moments.isPending) {
+	} else if (settled && total === 0 && !moments.isLoading) {
 		content = (
 			<EmptyPanel
 				icon={<MagnifyingGlassIcon />}
@@ -211,7 +216,7 @@ export function SearchPage({
 				}
 			/>
 		);
-	} else if (shown.folders.length + shown.videos.length === 0 && !moments.isPending) {
+	} else if (shown.folders.length + shown.videos.length === 0 && !moments.isLoading) {
 		content = (
 			<EmptyPanel
 				icon={<MagnifyingGlassIcon />}
@@ -231,7 +236,7 @@ export function SearchPage({
 				folders={list.folders}
 				videos={list.videos}
 				teamSlug={teamSlug}
-				loadingMore={moments.isPending && tab !== "comments" && tab !== "names"}
+				loadingMore={moments.isLoading && tab !== "comments" && tab !== "names"}
 				stale={list.stale}
 			/>
 		);
@@ -252,12 +257,16 @@ export function SearchPage({
 					/>
 				}
 				menu={[
-					{
-						label: "Save as smart collection…",
-						icon: <StackIcon />,
-						disabled: !q || !canEdit,
-						onSelect: saveAsCollection,
-					},
+					...(isStandalone()
+						? []
+						: [
+								{
+									label: "Save as smart collection…",
+									icon: <StackIcon />,
+									disabled: !q || !canEdit,
+									onSelect: saveAsCollection,
+								},
+							]),
 					{ label: "Copy link", icon: <LinkIcon />, onSelect: copyLink },
 				]}
 			/>
@@ -271,19 +280,21 @@ export function SearchPage({
 								size="sm"
 								value={tab}
 								onValueChange={(next) => onSearchChange({ tab: next === "all" ? undefined : next })}
-								options={SEARCH_TABS.map((value) => ({
-									value,
-									label: (
-										<>
-											{SEARCH_TAB_LABELS[value]}
-											{settled ? (
-												<span className="font-normal text-muted-foreground tabular-nums">
-													{tabCount(rows, value)}
-												</span>
-											) : null}
-										</>
-									),
-								}))}
+								options={SEARCH_TABS.filter((value) => !isStandalone() || value !== "visual").map(
+									(value) => ({
+										value,
+										label: (
+											<>
+												{SEARCH_TAB_LABELS[value]}
+												{settled ? (
+													<span className="font-normal text-muted-foreground tabular-nums">
+														{tabCount(rows, value)}
+													</span>
+												) : null}
+											</>
+										),
+									}),
+								)}
 							/>
 							<FilterBar
 								fields={fields}

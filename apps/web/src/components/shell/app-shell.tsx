@@ -24,6 +24,7 @@ import { KeyTooltip } from "#/components/ui/tooltip.tsx";
 import { afterLoad } from "#/lib/after-load.ts";
 import { useRegisterCommands } from "#/lib/commands.ts";
 import { formatShortcut, shortcutKeycaps, useShortcuts } from "#/lib/shortcuts.ts";
+import { isStandalone } from "#/lib/standalone.ts";
 import { cn } from "#/lib/utils.ts";
 import type { Team, User } from "#shared/contract.ts";
 import { FolderTree } from "./folder-tree.tsx";
@@ -392,7 +393,7 @@ function SidebarContent({
 			{collapsed ? null : (
 				<FolderTree teamSlug={team.slug} canEdit={user.role !== "viewer"} onNavigate={onNavigate} />
 			)}
-			<CollectionsSection collapsed={collapsed} onNavigate={onNavigate} />
+			{!isStandalone() && <CollectionsSection collapsed={collapsed} onNavigate={onNavigate} />}
 			<LocalSection collapsed={collapsed} onNavigate={onNavigate} />
 
 			<div

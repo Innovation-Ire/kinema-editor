@@ -107,6 +107,8 @@ test("integrated host: real PostgreSQL, verified upload, native render, edits, r
 		assert.ok(csrf);
 		assert.equal((await json("/session")).csrfToken, csrf);
 		const userId = String((session.user as { id: string }).id);
+		assert.equal((await call("/storage", "GET", undefined, false)).status, 401);
+		assert.deepEqual(await json("/storage"), { usage: [] });
 		const project = await json("/projects", "POST", { name: "Native runtime fixture" }, 201);
 		const projectId = String(project.id);
 		const drivePath = `/projects/${projectId}/drive`;
@@ -173,6 +175,7 @@ test("integrated host: real PostgreSQL, verified upload, native render, edits, r
 		assert.equal(sent.headers.get("upload-offset"), String(bytes.length));
 		const media = await json(`${uploadPath}/complete`, "POST");
 		assert.equal(media.fingerprint, fingerprint);
+		assert.deepEqual(await json("/storage"), { usage: [{ kind: "media", files: 1, bytes: bytes.length }] });
 		assert.equal("path" in media, false);
 		const original = await call(`/projects/${projectId}/media/${String(media.id)}/original`);
 		assert.equal(original.status, 200);
@@ -320,7 +323,9 @@ test("integrated host: real PostgreSQL, verified upload, native render, edits, r
 					202,
 				);
 			await queueExport("duplicate-export");
+			const storage = await json("/storage");
 			const duplicate = await execute("completed");
+			assert.deepEqual(await json("/storage"), storage);
 			const duplicateId = (duplicate.request.result as { artifactId: string }).artifactId;
 			const duplicateArtifact = requiredRow(
 				await host.repository.pool.query("SELECT * FROM host_artifacts WHERE id=$1", [duplicateId]),
