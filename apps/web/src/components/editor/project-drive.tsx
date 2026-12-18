@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CloudIcon, OpenExternalIcon } from "#/components/icons/icons.tsx";
 import { SheetDialogBody, SheetDialogContent, SheetDialogHeader } from "#/components/kit/sheet-dialog.tsx";
 import { MediaGrid } from "#/components/molecules/media/media-grid.tsx";
@@ -114,7 +114,49 @@ export function DriveFiles({
 	const sync = useEditorCommand(session);
 	const [limit, setLimit] = useState(60);
 	const base = editorPath("projects", projectId);
-	const rows = files.slice(0, limit).map((file) => (
+	const gallery = useRef<HTMLElement>(null);
+	const visibleFiles = useMemo(() => files.slice(0, limit), [files, limit]);
+	useEffect(() => {
+		if (!gallery.current || !visibleFiles.length) return;
+		const pending = new Set<HTMLImageElement>();
+		const loading = new Set<HTMLImageElement>();
+		const load = () => {
+			for (const image of pending) {
+				if (loading.size >= 2) break;
+				pending.delete(image);
+				observer.unobserve(image);
+				loading.add(image);
+				image.onload = image.onerror = () => {
+					image.hidden = !image.naturalWidth;
+					loading.delete(image);
+					load();
+				};
+				image.src = `/api/editor${base}/drive/files/${encodeURIComponent(image.dataset.asset ?? "")}/thumbnail`;
+			}
+		};
+		const observer = new IntersectionObserver(
+			(entries) => {
+				for (const entry of entries) {
+					const image = entry.target as HTMLImageElement;
+					if (entry.isIntersecting) pending.add(image);
+					else pending.delete(image);
+				}
+				load();
+			},
+			{ rootMargin: view === "grid" ? "300px" : "120px" },
+		);
+		for (const image of gallery.current.querySelectorAll<HTMLImageElement>("img[data-asset]:not([src])"))
+			observer.observe(image);
+		return () => {
+			observer.takeRecords();
+			observer.disconnect();
+			for (const image of loading) {
+				image.onload = image.onerror = null;
+				image.removeAttribute("src");
+			}
+		};
+	}, [base, visibleFiles, view]);
+	const rows = visibleFiles.map((file) => (
 		<li key={file.id} data-media-item data-media-id={file.id} className="min-w-0">
 			<a
 				href={file.url}
@@ -134,13 +176,10 @@ export function DriveFiles({
 				>
 					<CloudIcon className="size-5" />
 					<img
-						loading="lazy"
+						data-asset={file.id}
+						fetchPriority="low"
 						alt=""
 						className="absolute inset-0 size-full object-cover"
-						src={`/api/editor${base}/drive/files/${encodeURIComponent(file.id)}/thumbnail`}
-						onError={(event) => {
-							event.currentTarget.hidden = true;
-						}}
 					/>
 				</div>
 				<span className="flex min-w-0 flex-1 items-center gap-2 text-small">
@@ -152,7 +191,7 @@ export function DriveFiles({
 		</li>
 	));
 	return (
-		<section className="flex min-w-0 flex-col gap-3">
+		<section ref={gallery} className="flex min-w-0 flex-col gap-3">
 			<div className="flex items-center justify-between gap-3">
 				<h2 className="flex min-w-0 items-center gap-2 text-regular font-semibold">
 					<CloudIcon className="size-5 shrink-0" />

@@ -15,6 +15,8 @@ export async function legacyEvents(
 	pool: Pool,
 	sessions: SessionService,
 	request: Request,
+	streams: Map<string, number>,
+	deviceId: string,
 ): Promise<Response> {
 	const url = new URL(request.url);
 	const streaming = url.pathname.endsWith("/stream");
@@ -78,8 +80,24 @@ export async function legacyEvents(
 		}
 		return Response.json(result, { headers: sessions.securityHeaders() });
 	}
+	const headers = {
+		...sessions.securityHeaders(),
+		"Content-Type": "text/event-stream",
+		"X-Accel-Buffering": "no",
+	};
+	// Reserve HTTP/1.1 connections for navigation even with older tabs holding streams open.
+	const active = streams.get(deviceId) ?? 0;
+	if (active >= 3) return new Response("retry: 15000\n\n", { headers });
+	streams.set(deviceId, active + 1);
 	const encoder = new TextEncoder();
 	let cancelled = false;
+	const release = () => {
+		if (cancelled) return;
+		cancelled = true;
+		const count = streams.get(deviceId) ?? 0;
+		if (count <= 1) streams.delete(deviceId);
+		else streams.set(deviceId, count - 1);
+	};
 	const end = Date.now() + 600_000;
 	let heartbeat = 0;
 	const body = new ReadableStream<Uint8Array>({
@@ -107,16 +125,9 @@ export async function legacyEvents(
 			} catch {
 				if (!cancelled) controller.close();
 			}
+			release();
 		},
-		cancel() {
-			cancelled = true;
-		},
+		cancel: release,
 	});
-	return new Response(body, {
-		headers: {
-			...sessions.securityHeaders(),
-			"Content-Type": "text/event-stream",
-			"X-Accel-Buffering": "no",
-		},
-	});
+	return new Response(body, { headers });
 }
