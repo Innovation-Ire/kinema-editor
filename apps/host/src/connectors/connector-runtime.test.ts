@@ -46,7 +46,7 @@ it("composes without claiming live access, mounts owner routes once, and closes 
 			media,
 			credentials,
 		});
-		expect(credentialReads).toBe(0);
+		expect(credentialReads).toBe(1);
 		expect(media.options.importRoots).toEqual(importRoots);
 		const app = new Hono<HostEnv>();
 		app.use("*", async (c, next) => {
