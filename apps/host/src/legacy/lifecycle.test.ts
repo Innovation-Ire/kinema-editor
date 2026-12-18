@@ -24,6 +24,10 @@ test("PostgreSQL watcher indexes approved roots in place and survives changes, m
 		dburl.searchParams.set("options", `-c search_path=${schema}`);
 		pool = createPool(dburl.toString(), 4);
 		await migrate(pool);
+		await pool.query(
+			"INSERT INTO users(id,email,name,role,created_at) VALUES('owner','owner@example.test','Owner','admin',0)",
+		);
+		await pool.query("INSERT INTO host_owner(user_id,password_hash) VALUES('owner','unused-test-hash')");
 		await pool.query("INSERT INTO teams(id,name,slug,created_at) VALUES('team','Team','team',0)");
 		await pool.query(
 			"INSERT INTO projects(id,team_id,name,created_at,updated_at) VALUES('project','team','Project',0,0)",
@@ -90,7 +94,16 @@ test("PostgreSQL watcher indexes approved roots in place and survives changes, m
 		const index = new PostgresWatcherIndex(pool);
 		const scan = watcher.scan();
 		assert.equal(watcher.scan(), scan);
-		assert.equal((await scan).indexed, 1);
+		const initial = await scan;
+		assert.equal(
+			initial.errors,
+			0,
+			(await index.listFiles("root"))
+				.map((file) => file.error)
+				.filter(Boolean)
+				.join("; "),
+		);
+		assert.equal(initial.indexed, 1);
 		assert.equal(probes, 1);
 		const first = (await index.getFile("root", "take.mp4"))!;
 		assert.ok(first.videoId);

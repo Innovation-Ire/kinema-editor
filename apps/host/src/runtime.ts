@@ -58,6 +58,7 @@ export async function createRuntime(
 			);
 		},
 	});
+	await media.initialize();
 	const renderer = createRenderService({ root: join(config.dataDir, "artifacts"), media });
 	const services = { config, repository, sessions, media, renderer, mediaRepository };
 	const connectors = await createConnectorRuntime({ config, repository, media, ...connectorOptions });
