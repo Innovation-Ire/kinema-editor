@@ -227,6 +227,49 @@ export function createConnectionRoutes(service: ConnectionService) {
 		});
 	});
 	routes.get("/projects/:id/drive", async (c) => c.json(await service.driveStatus(c.req.param("id"))));
+	routes.get("/projects/:id/drive/files", async (c) => {
+		const grant = await repo.getDrive(c.req.param("id"));
+		if (grant?.state !== "active") return c.json({ linked: false, files: [] });
+		const { rows } = await repo.pool.query(
+			`SELECT c.file_id,c.original_name,c.size_bytes,c.discovery->>'assetId' AS asset_id,
+				c.discovery->>'folderName' AS folder_name,c.discovery->>'mimeType' AS mime_type,c.discovery->>'createdTime' AS created_time
+			FROM host_drive_catalog c JOIN host_drive_connections d ON d.id=c.connection_id
+			WHERE d.id=$1 AND d.project_id=$2 AND d.state='active' AND d.last_complete_scan_at IS NOT NULL
+				AND c.can_download AND c.discovery->>'assetId' IS NOT NULL
+			ORDER BY lower(c.original_name), c.file_id`,
+			[grant.connectionId, grant.projectId],
+		);
+		return c.json({
+			linked: true,
+			folderName: rows[0]?.folder_name ?? null,
+			scanned: !!grant.lastScanAt,
+			files: rows.map((row) => ({
+				id: row.asset_id,
+				name: row.original_name,
+				bytes: Number(row.size_bytes),
+				mimeType: row.mime_type,
+				createdAt: Date.parse(String(row.created_time)) || 0,
+				url: `https://drive.google.com/file/d/${encodeURIComponent(String(row.file_id))}/view`,
+			})),
+		});
+	});
+	routes.get("/projects/:id/drive/files/:asset/thumbnail", async (c) => {
+		const asset = z
+			.string()
+			.regex(/^drive:[a-f0-9-]{36}$/)
+			.parse(c.req.param("asset"));
+		const remote = await repo.remoteAsset(c.req.param("id"), asset);
+		if (!remote || remote.grant.state !== "active" || !remote.grant.lastScanAt) return c.body(null, 404);
+		const connector = service.connector(c.get("session").userId, remote.grant);
+		try {
+			const image = await connector.thumbnail(remote.entry.fileId, remote.entry.version, c.req.raw.signal);
+			if (!image) return c.body(null, 404);
+			c.header("Content-Type", image.type);
+			return c.body(image.bytes);
+		} finally {
+			service.release(remote.grant, connector);
+		}
+	});
 	routes.post("/projects/:id/drive/authorize", async (c) => {
 		z.object({ scopeConsent: z.literal(true) })
 			.strict()
@@ -296,19 +339,32 @@ export function createConnectionRoutes(service: ConnectionService) {
 		} catch {
 			/* Sign-in is required before external reads. */
 		}
-		if (connected)
-			await repo.pool.query("UPDATE host_drive_connections SET state='active' WHERE id=$1", [id]);
-		else if (service.options.startSignIn)
-			await service.options.startSignIn(oauth, "drive", async () => {
-				await assertOwner(repo.pool, owner, projectId);
-				await repo.pool.query(
-					"UPDATE host_drive_connections SET state='active' WHERE id=$1 AND state='paused'",
-					[id],
-				);
+		const activate = async (signal: AbortSignal) => {
+			await assertOwner(repo.pool, owner, projectId);
+			const result = await repo.pool.query(
+				"UPDATE host_drive_connections SET state='active' WHERE id=$1 AND state='paused' AND root_folder_id=$2 AND include_descendants=$3",
+				[id, input.folderId, input.includeDescendants],
+			);
+			if (!result.rowCount) throw new HostError("drive_changed", "Drive folder changed. Try again.");
+			const grant = await repo.getDrive(projectId);
+			if (!grant || grant.connectionId !== id)
+				throw new HostError("drive_changed", "Drive folder changed. Try again.");
+			return service.scan(owner, grant, signal).catch(() => null);
+		};
+		if (connected) {
+			const count = await activate(c.req.raw.signal);
+			return c.json({
+				instructions:
+					count === null
+						? "Folder linked. Sync failed. Try Sync folder again."
+						: `Folder linked. ${count} ${count === 1 ? "file" : "files"}.`,
 			});
-		return c.json({
-			instructions: connected ? "Folder linked." : "Finish Google sign-in on the host.",
-		});
+		}
+		if (service.options.startSignIn)
+			await service.options.startSignIn(oauth, "drive", async () => {
+				await activate(AbortSignal.timeout(240000));
+			});
+		return c.json({ instructions: "Finish Google sign-in on the host." });
 	});
 	for (const action of ["refresh", "pause", "resume", "disconnect"] as const)
 		routes.post(`/projects/:id/drive/${action}`, async (c) => {
@@ -323,8 +379,15 @@ export function createConnectionRoutes(service: ConnectionService) {
 			}
 			if (!grant) throw new HostError("not_found", "No linked Drive folder", 404);
 			if (action === "refresh") {
-				const count = await service.scan(c.get("session").userId, grant, c.req.raw.signal);
-				return c.json({ instructions: `Catalogue refreshed: ${count} candidates.` });
+				const count = await service.scan(c.get("session").userId, grant, c.req.raw.signal).catch((error) => {
+					if (error instanceof HostError) throw error;
+					throw new HostError(
+						"drive_sync_failed",
+						"Couldn’t sync this folder. Check Google Drive access.",
+						502,
+					);
+				});
+				return c.json({ instructions: `${count} ${count === 1 ? "file" : "files"} synced.` });
 			}
 			service.stop(grant.connectionId);
 			if (action === "resume") await service.driveOAuth(grant.credentialRef).accessToken("drive");

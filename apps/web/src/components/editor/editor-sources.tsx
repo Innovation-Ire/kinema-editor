@@ -127,8 +127,8 @@ export function EditorSources({
 		}
 	};
 	return (
-		<section className="space-y-5 rounded-lg bg-inset p-4" aria-label="Source media and sequence creation">
-			<h2 className="text-regular font-semibold">Source media</h2>
+		<section className="space-y-4" aria-label="Source media and sequence creation">
+			<h2 className="text-regular font-semibold">New edit</h2>
 			<EditorError error={catalogue.error} />
 			{roots.length > 0 && (
 				<form
@@ -174,9 +174,9 @@ export function EditorSources({
 					</Button>
 				</form>
 			)}
-			<div className="space-y-3 border-t border-border pt-4">
+			<div className="space-y-3">
 				<EditorField
-					label="Upload from this device"
+					label="Video or audio file"
 					type="file"
 					accept="video/*,audio/*"
 					disabled={busy || !!upload}
@@ -196,54 +196,54 @@ export function EditorSources({
 				{busy && (
 					<p className="text-mini text-muted-foreground">Keep this tab open until the upload finishes.</p>
 				)}
-				<div className="flex flex-wrap gap-2">
-					<Button
-						type="button"
-						disabled={!file || busy || (upload !== null && upload.state !== "uploading")}
-						onClick={() => void transfer()}
-					>
-						{hashing
-							? `Preparing… ${Math.floor(hashProgress * 100)}%`
-							: upload
-								? "Resume transfer"
-								: "Upload file"}
-					</Button>
-					{busy && (
-						<Button type="button" onClick={() => controller.current?.abort()}>
-							{hashing ? "Cancel" : "Pause transfer"}
-						</Button>
-					)}
-					{upload && !busy && (
+				{file && (
+					<div className="flex flex-wrap gap-2">
 						<Button
 							type="button"
-							disabled={command.isPending}
-							onClick={() => {
-								const clear = () => {
-									setUpload(null);
-									setFile(null);
-								};
-								if (upload.state === "uploading") {
-									setBusy(true);
-									void editorApi(`${base}/uploads/${encodeURIComponent(upload.id)}`, {
-										session,
-										method: "DELETE",
-									})
-										.then(clear)
-										.catch(setError)
-										.finally(() => setBusy(false));
-								} else clear();
-							}}
+							variant="primary"
+							disabled={busy || (upload !== null && upload.state !== "uploading")}
+							onClick={() => void transfer()}
 						>
-							{upload.state === "uploading" ? "Cancel transfer" : "Choose another file"}
+							{hashing
+								? `Preparing… ${Math.floor(hashProgress * 100)}%`
+								: upload
+									? "Resume transfer"
+									: "Upload file"}
 						</Button>
-					)}
-				</div>
-			</div>
-			<div className="space-y-2 border-t border-border pt-4">
-				{catalogue.isPending && <output>Loading media…</output>}
-				{!catalogue.isPending && media.length === 0 && (
-					<p className="text-small text-muted-foreground">No media yet.</p>
+						{busy && (
+							<Button type="button" onClick={() => controller.current?.abort()}>
+								{hashing ? "Cancel" : "Pause transfer"}
+							</Button>
+						)}
+						{upload && !busy && (
+							<Button
+								type="button"
+								disabled={command.isPending}
+								onClick={() => {
+									const clear = () => {
+										setUpload(null);
+										setFile(null);
+									};
+									if (upload.state === "uploading") {
+										setBusy(true);
+										void editorApi(`${base}/uploads/${encodeURIComponent(upload.id)}`, {
+											session,
+											method: "DELETE",
+										})
+											.then(clear)
+											.catch(setError)
+											.finally(() => setBusy(false));
+									} else clear();
+								}}
+							>
+								{upload.state === "uploading" ? "Cancel transfer" : "Choose another file"}
+							</Button>
+						)}
+					</div>
 				)}
+			</div>
+			<div className="space-y-2">
+				{catalogue.isPending && <output>Loading media…</output>}
 				{media.map((asset) => (
 					<div key={asset.id} className="flex items-center justify-between gap-3">
 						<div className="min-w-0">
@@ -294,7 +294,7 @@ export function EditorSources({
 						}
 					}}
 				>
-					<h3 className="text-small font-semibold">New sequence</h3>
+					<h3 className="text-small font-semibold">Clips</h3>
 					{selections.map((selection, index) => (
 						<div key={selection.id} className="space-y-2 rounded-lg bg-card p-3">
 							<p className="text-small">
@@ -370,7 +370,7 @@ export function EditorSources({
 						value={name}
 						onChange={(event) => setName(event.target.value)}
 					/>
-					<Button type="submit" disabled={command.isPending || !name.trim()}>
+					<Button type="submit" variant="primary" disabled={command.isPending || !name.trim()}>
 						Create sequence
 					</Button>
 				</form>

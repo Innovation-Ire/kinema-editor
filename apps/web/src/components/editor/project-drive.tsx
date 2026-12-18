@@ -1,6 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { CloudIcon, OpenExternalIcon } from "#/components/icons/icons.tsx";
 import { SheetDialogBody, SheetDialogContent, SheetDialogHeader } from "#/components/kit/sheet-dialog.tsx";
+import { MediaGrid } from "#/components/molecules/media/media-grid.tsx";
+import type { ViewMode } from "#/components/molecules/view-controls.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Dialog, DialogClose, DialogTrigger } from "#/components/ui/dialog.tsx";
 import {
@@ -15,12 +18,27 @@ import {
 	useEditorProjects,
 	useEditorSession,
 } from "#/lib/queries/editor.ts";
+import { formatBytes } from "#/lib/upload/format.ts";
+import { cn } from "#/lib/utils.ts";
 import { EditorCheck, EditorError, EditorField, EditorSelect, editorBytes } from "./editor-controls.tsx";
 
-export function DriveDialog({ projectId }: { projectId?: string }) {
+export function DriveDialog({
+	projectId,
+	linked,
+	compact,
+}: {
+	projectId?: string;
+	linked?: boolean;
+	compact?: boolean;
+}) {
+	const label = linked ? "Manage Drive" : "Connect Google Drive";
 	return (
 		<Dialog>
-			<DialogTrigger render={<Button size="sm" variant="secondary" />}>Connect Google Drive</DialogTrigger>
+			<DialogTrigger
+				render={<Button size={compact ? "icon" : "sm"} variant="secondary" aria-label={label} />}
+			>
+				{compact ? <CloudIcon /> : label}
+			</DialogTrigger>
 			<SheetDialogContent className="rounded-xl shadow-none">
 				<SheetDialogHeader title="Google Drive" />
 				<SheetDialogBody>
@@ -37,12 +55,16 @@ function DriveDestination({ projectId }: { projectId?: string }) {
 	if (session.error) return <EditorError error={session.error} />;
 	if (!session.data) return <output>Loading session…</output>;
 	if (session.data.user?.role !== "owner") return <p>Only the host owner can link Google Drive.</p>;
-	return <DriveProjects session={session.data} initialId={projectId} />;
+	return projectId ? (
+		<ProjectDrive session={session.data} projectId={projectId} />
+	) : (
+		<DriveProjects session={session.data} />
+	);
 }
 
-export function DriveProjects({ session, initialId }: { session: EditorSession; initialId?: string }) {
+export function DriveProjects({ session }: { session: EditorSession }) {
 	const projects = useEditorProjects(session);
-	const [selected, setSelected] = useState(initialId);
+	const [selected, setSelected] = useState<string>();
 	if (projects.error) return <EditorError error={projects.error} />;
 	if (!projects.data) return <output>Loading folders…</output>;
 	const options = projects.data.projects;
@@ -58,6 +80,151 @@ export function DriveProjects({ session, initialId }: { session: EditorSession; 
 			/>
 			<ProjectDrive key={projectId} session={session} projectId={projectId} />
 		</>
+	);
+}
+
+type DriveFile = {
+	createdAt: number;
+	id: string;
+	name: string;
+	bytes: number;
+	mimeType: string | null;
+	url: string;
+};
+export type DriveListing = {
+	linked: boolean;
+	folderName?: string | null;
+	scanned?: boolean;
+	files: DriveFile[];
+};
+
+export function DriveFiles({
+	session,
+	projectId,
+	listing,
+	files,
+	view,
+}: {
+	session: EditorSession;
+	projectId: string;
+	listing: DriveListing;
+	files: DriveFile[];
+	view: ViewMode;
+}) {
+	const sync = useEditorCommand(session);
+	const [limit, setLimit] = useState(60);
+	const base = editorPath("projects", projectId);
+	const gallery = useRef<HTMLElement>(null);
+	const visibleFiles = useMemo(() => files.slice(0, limit), [files, limit]);
+	useEffect(() => {
+		if (!gallery.current || !visibleFiles.length) return;
+		const pending = new Set<HTMLImageElement>();
+		const loading = new Set<HTMLImageElement>();
+		const load = () => {
+			for (const image of pending) {
+				if (loading.size >= 2) break;
+				pending.delete(image);
+				observer.unobserve(image);
+				loading.add(image);
+				image.onload = image.onerror = () => {
+					image.hidden = !image.naturalWidth;
+					loading.delete(image);
+					load();
+				};
+				image.src = `/api/editor${base}/drive/files/${encodeURIComponent(image.dataset.asset ?? "")}/thumbnail`;
+			}
+		};
+		const observer = new IntersectionObserver(
+			(entries) => {
+				for (const entry of entries) {
+					const image = entry.target as HTMLImageElement;
+					if (entry.isIntersecting) pending.add(image);
+					else pending.delete(image);
+				}
+				load();
+			},
+			{ rootMargin: view === "grid" ? "300px" : "120px" },
+		);
+		for (const image of gallery.current.querySelectorAll<HTMLImageElement>("img[data-asset]:not([src])"))
+			observer.observe(image);
+		return () => {
+			observer.takeRecords();
+			observer.disconnect();
+			for (const image of loading) {
+				image.onload = image.onerror = null;
+				image.removeAttribute("src");
+			}
+		};
+	}, [base, visibleFiles, view]);
+	const rows = visibleFiles.map((file) => (
+		<li key={file.id} data-media-item data-media-id={file.id} className="min-w-0">
+			<a
+				href={file.url}
+				target="_blank"
+				rel="noreferrer"
+				data-media-focus
+				className={cn(
+					"flex gap-2 rounded-md hover:bg-state-hover",
+					view === "grid" ? "flex-col" : "items-center py-2",
+				)}
+			>
+				<div
+					className={cn(
+						"relative grid place-items-center overflow-hidden rounded-md bg-muted text-muted-foreground",
+						view === "grid" ? "aspect-video w-full" : "h-10 w-16 shrink-0",
+					)}
+				>
+					<CloudIcon className="size-5" />
+					<img
+						data-asset={file.id}
+						fetchPriority="low"
+						alt=""
+						className="absolute inset-0 size-full object-cover"
+					/>
+				</div>
+				<span className="flex min-w-0 flex-1 items-center gap-2 text-small">
+					<span className="truncate">{file.name}</span>
+					<OpenExternalIcon className="size-4 shrink-0 text-muted-foreground" />
+				</span>
+				<span className="text-mini text-muted-foreground">{formatBytes(file.bytes)}</span>
+			</a>
+		</li>
+	));
+	return (
+		<section ref={gallery} className="flex min-w-0 flex-col gap-3">
+			<div className="flex items-center justify-between gap-3">
+				<h2 className="flex min-w-0 items-center gap-2 text-regular font-semibold">
+					<CloudIcon className="size-5 shrink-0" />
+					<span className="truncate">{listing.folderName ?? "Google Drive"}</span>
+					<span className="text-small font-normal text-muted-foreground">{files.length}</span>
+				</h2>
+				<Button
+					size="sm"
+					variant="secondary"
+					disabled={sync.isPending}
+					onClick={() => sync.mutate({ path: `${base}/drive/refresh`, body: {} })}
+				>
+					{sync.isPending ? "Syncing…" : "Sync folder"}
+				</Button>
+			</div>
+			<EditorError error={sync.error} />
+			{!files.length ? (
+				<p className="text-small text-muted-foreground">
+					{listing.scanned ? "No files found in Drive." : "Sync to load Drive files."}
+				</p>
+			) : view === "grid" ? (
+				<MediaGrid label="Google Drive files">{rows}</MediaGrid>
+			) : (
+				<ul aria-label="Google Drive files" className="divide-y divide-border">
+					{rows}
+				</ul>
+			)}
+			{files.length > limit && (
+				<Button variant="secondary" onClick={() => setLimit(limit + 60)}>
+					Show more
+				</Button>
+			)}
+		</section>
 	);
 }
 
@@ -318,7 +485,11 @@ function DriveForm({
 									variant="primary"
 									disabled={command.isPending || !folderId || !scopeConsent || !drive.scope}
 								>
-									{drive.status === "disconnected" ? "Link folder" : "Save changes"}
+									{command.isPending && command.variables?.path.endsWith("/connect")
+										? "Syncing…"
+										: drive.status === "disconnected"
+											? "Link folder"
+											: "Save changes"}
 								</Button>
 							)
 						)}

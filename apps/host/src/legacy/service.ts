@@ -77,6 +77,7 @@ export function createLegacyService(options: LegacyOptions) {
 	let ready: Promise<void> | undefined;
 	const app = new Hono<AppEnv>();
 	const authenticated = new WeakMap<Request, AuthenticatedSession>();
+	const streams = new Map<string, number>();
 	if (options.config?.origin && options.config.origin !== sessions.origin)
 		throw new Error("Legacy and editor origins must match");
 	const onError: ErrorHandler<AppEnv> = (error, c) => {
@@ -155,7 +156,7 @@ export function createLegacyService(options: LegacyOptions) {
 		}
 
 		if (c.req.method === "GET" && ["/api/events", "/api/events/stream"].includes(c.req.path)) {
-			c.res = await legacyEvents(pool, sessions, c.req.raw);
+			c.res = await legacyEvents(pool, sessions, c.req.raw, streams, session.id);
 			return;
 		}
 		const mediaMatch = /^\/api\/videos\/([^/]+)\/(playback|thumbnail|files\/([^/]+)\/download)$/.exec(

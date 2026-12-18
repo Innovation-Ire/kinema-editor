@@ -1,10 +1,16 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { Link, Navigate, useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
-import { DriveDialog, ProjectDrive } from "#/components/editor/project-drive.tsx";
+import { FilmStripIcon, PlusIcon } from "#/components/icons/icons.tsx";
 import { SegmentedControl } from "#/components/kit/segmented-control.tsx";
+import { PageBody } from "#/components/molecules/page-body.tsx";
+import { PageHeader } from "#/components/molecules/page-header.tsx";
+import { CreateFolderDialog } from "#/components/shell/folder-dialogs.tsx";
+import { projectPath, teamPath } from "#/components/shell/paths.ts";
+import { PageError } from "#/components/shell/route-states.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import {
 	type EditorCompare,
+	type EditorSearch,
 	type EditorSequence,
 	type EditorSession,
 	editorPath,
@@ -13,213 +19,71 @@ import {
 	useEditorSequence,
 	useEditorSession,
 } from "#/lib/queries/editor.ts";
-import { isStandalone } from "#/lib/standalone.ts";
+import { useDocumentTitle } from "#/lib/use-document-title.ts";
 import type { Annotation } from "#shared/annotations.ts";
-import { EditorAccess } from "./editor-access.tsx";
-import { ModelConnection } from "./editor-connections.tsx";
-import { EditorError, EditorField, EditorSelect } from "./editor-controls.tsx";
+import { EditorError, EditorSelect } from "./editor-controls.tsx";
 import { EditorConversation } from "./editor-conversation.tsx";
 import { EditorExport } from "./editor-export.tsx";
 import { EditorPlayer } from "./editor-player.tsx";
 import { EditorSources } from "./editor-sources.tsx";
 
-export type EditorSearch = { sequence?: string; revision?: string; comment?: string };
 export function EditorPage({
+	teamSlug,
 	search,
 	onNavigate,
 }: {
+	teamSlug: string;
 	search: EditorSearch;
 	onNavigate: (search: EditorSearch) => void;
 }) {
 	const session = useEditorSession();
-	if (session.isError)
-		return (
-			<main className="space-y-4 p-page-gutter">
-				<h1 className="text-title2 font-semibold">Host unavailable</h1>
-				<EditorError error={session.error} />
-				<Button type="button" onClick={() => void session.refetch()}>
-					Reconnect
-				</Button>
-			</main>
-		);
-	if (!session.data)
-		return (
-			<main className="p-page-gutter">
-				<output>Connecting to Kinema host…</output>
-			</main>
-		);
-	if (!session.data.user) return <EditorAccess session={session.data} />;
+	if (session.error) return <PageError error={session.error} onRetry={() => void session.refetch()} />;
+	if (!session.data) return <PageHeader title="Editor" />;
+	if (!session.data.user) return <Navigate to="/editor" search={search} replace />;
 	return (
 		<EditorWorkspace
-			key={`${session.data.hostId}:${session.data.user.id}`}
+			key={session.data.user.id}
+			teamSlug={teamSlug}
 			session={session.data}
 			search={search}
 			onNavigate={onNavigate}
 		/>
 	);
 }
+
 function EditorWorkspace({
+	teamSlug,
 	session,
 	search,
 	onNavigate,
 }: {
+	teamSlug: string;
 	session: EditorSession;
 	search: EditorSearch;
 	onNavigate: (search: EditorSearch) => void;
 }) {
-	const client = useQueryClient();
 	const projects = useEditorProjects(session);
 	const sequence = useEditorSequence(session, search.sequence ?? "");
-	const command = useEditorCommand<{ id: string }>(session);
-	const [projectName, setProjectName] = useState("");
-	const [projectId, setProjectId] = useState("");
-	const [devices, setDevices] = useState(false);
+	const [creating, setCreating] = useState(false);
 	const owner = session.user?.role === "owner";
-	const projectList = projects.data?.projects ?? [];
-	const selectedProject = projectId || projectList[0]?.id || "";
-	return (
-		<main className="flex h-dvh flex-col bg-background p-2 text-foreground md:p-4">
-			<div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg bg-card">
-				<header className="flex min-h-12 flex-wrap items-center justify-between gap-2 border-b border-border px-page-gutter-phone py-2 md:px-page-gutter">
-					<div className="flex min-w-0 items-center gap-2">
-						<Button type="button" size="sm" variant="ghost" onClick={() => onNavigate({})}>
-							Kinema Editor
-						</Button>
-						{sequence.data && <h1 className="truncate text-regular font-semibold">{sequence.data.name}</h1>}
-					</div>
-					<div className="flex gap-2">
-						<Button type="button" size="sm" onClick={() => setDevices((value) => !value)}>
-							Devices
-						</Button>
-						<Button
-							type="button"
-							size="sm"
-							disabled={command.isPending}
-							onClick={() =>
-								command.mutate(
-									{ path: "/sign-out", body: {} },
-									{ onSuccess: () => client.removeQueries({ queryKey: ["editor"] }) },
-								)
-							}
-						>
-							Sign out
-						</Button>
-					</div>
-				</header>
-				<EditorError error={command.error} />
-				{devices && (
-					<section className="space-y-3 border-b border-border p-page-gutter">
-						<h2 className="text-regular font-semibold">Signed-in devices</h2>
-						<p className="text-small text-muted-foreground">Running jobs continue after revocation.</p>
-						{session.devices.map((device) => (
-							<div key={device.id} className="flex items-center justify-between gap-3 text-small">
-								<span>
-									{device.name}
-									{device.current ? " · This device" : ""} · {new Date(device.lastSeenAt).toLocaleString()}
-								</span>
-								{owner && !device.current && (
-									<Button
-										type="button"
-										size="xs"
-										disabled={command.isPending}
-										onClick={() =>
-											command.mutate({ path: `${editorPath("devices", device.id)}/revoke`, body: {} })
-										}
-									>
-										Revoke device
-									</Button>
-								)}
-							</div>
-						))}
-					</section>
-				)}
-				{!search.sequence ? (
-					<div className="space-y-6 overflow-y-auto p-page-gutter-phone md:p-page-gutter">
-						<h1 className="text-regular font-semibold">Projects</h1>
-						<EditorError error={projects.error} />
-						{projects.isPending && <output>Loading projects…</output>}
-						<div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-							{projectList.map((project) => (
-								<section key={project.id} className="space-y-3 rounded-lg bg-inset p-4">
-									<h2 className="text-regular font-semibold">{project.name}</h2>
-									{project.sequences.length === 0 && (
-										<p className="text-small text-muted-foreground">No sequences yet.</p>
-									)}
-									{project.sequences.map((sequence) => (
-										<Button
-											type="button"
-											key={sequence.id}
-											className="w-full justify-start"
-											variant="ghost"
-											onClick={() => onNavigate({ sequence: sequence.id })}
-										>
-											{sequence.name}
-										</Button>
-									))}
-								</section>
-							))}
-						</div>
-						{owner && (
-							<div className="grid max-w-(--content-reading) gap-6 md:grid-cols-2">
-								<form
-									className="space-y-3"
-									onSubmit={(event) => {
-										event.preventDefault();
-										command.mutate(
-											{ path: "/projects", body: { name: projectName.trim() } },
-											{
-												onSuccess: (project) => {
-													setProjectId(project.id);
-													setProjectName("");
-												},
-											},
-										);
-									}}
-								>
-									<EditorField
-										label="New project name"
-										required
-										value={projectName}
-										onChange={(event) => setProjectName(event.target.value)}
-									/>
-									<Button type="submit" disabled={!projectName.trim() || command.isPending}>
-										Create project
-									</Button>
-								</form>
-								{projectList.length > 0 && (
-									<div className="space-y-4">
-										<EditorSelect
-											label="Project sources"
-											value={selectedProject}
-											options={projectList.map((project) => ({ value: project.id, label: project.name }))}
-											onChange={setProjectId}
-										/>
-										{isStandalone() && <DriveDialog projectId={selectedProject} />}
-										<EditorSources
-											key={selectedProject}
-											session={session}
-											projectId={selectedProject}
-											onCreated={(id) => onNavigate({ sequence: id })}
-										/>
-									</div>
-								)}
-							</div>
-						)}
-					</div>
-				) : !sequence.data ? (
-					<div className="space-y-3 p-page-gutter">
-						<EditorError error={sequence.error} />
-						{sequence.isPending ? (
-							<output>Loading sequence…</output>
-						) : (
-							<Button type="button" onClick={() => void sequence.refetch()}>
-								Retry sequence
-							</Button>
-						)}
-					</div>
-				) : (
+	const folders = projects.data?.projects ?? [];
+	const projectId = sequence.data?.projectId ?? search.project;
+	const project = projectId ? folders.find((item) => item.id === projectId) : folders[0];
+	useDocumentTitle(sequence.data?.name ?? "Editor");
+	if (search.sequence)
+		return (
+			<>
+				<PageHeader
+					title={sequence.data?.name}
+					crumbs={[
+						{ label: "Editor", to: `${teamPath(teamSlug)}/editor` },
+						...(project ? [{ label: project.name, to: projectPath(teamSlug, project.id) }] : []),
+					]}
+				/>
+				{sequence.data ? (
 					<EditorSequenceView
 						key={sequence.data.id}
+						teamSlug={teamSlug}
 						session={session}
 						sequence={sequence.data}
 						revisionId={search.revision}
@@ -227,12 +91,89 @@ function EditorWorkspace({
 						onRevision={(id) => onNavigate({ ...search, revision: id })}
 						error={sequence.error}
 					/>
+				) : sequence.error ? (
+					<PageError error={sequence.error} onRetry={() => void sequence.refetch()} />
+				) : (
+					<output className="p-page-gutter">Loading sequence…</output>
 				)}
-			</div>
-		</main>
+			</>
+		);
+	return (
+		<>
+			<PageHeader
+				title="Editor"
+				actions={
+					owner && (
+						<Button size="sm" variant="secondary" onClick={() => setCreating(true)}>
+							<PlusIcon />
+							New folder
+						</Button>
+					)
+				}
+			/>
+			<PageBody width="reading" className="gap-6">
+				{projects.error ? (
+					<PageError error={projects.error} onRetry={() => void projects.refetch()} />
+				) : projects.isPending ? (
+					<output>Loading folders…</output>
+				) : folders.length === 0 ? (
+					<p className="text-small text-muted-foreground">Create a folder to start editing.</p>
+				) : (
+					<>
+						<EditorSelect
+							label="Folder"
+							value={project?.id ?? ""}
+							options={folders.map((folder) => ({ value: folder.id, label: folder.name }))}
+							onChange={(id) => onNavigate({ project: id })}
+						/>
+						{!project && !projects.isFetching && <p role="alert">Choose an available folder.</p>}
+						{project && project.sequences.length > 0 && (
+							<section className="space-y-2">
+								<h2 className="text-regular font-semibold">Sequences</h2>
+								{project.sequences.map((item) => (
+									<Button
+										key={item.id}
+										variant="ghost"
+										className="w-full justify-start"
+										render={
+											<Link
+												to="/t/$teamSlug/editor"
+												params={{ teamSlug }}
+												search={{ project: project.id, sequence: item.id }}
+											/>
+										}
+									>
+										<FilmStripIcon />
+										{item.name}
+									</Button>
+								))}
+							</section>
+						)}
+						{owner && project && (
+							<EditorSources
+								key={project.id}
+								session={session}
+								projectId={project.id}
+								onCreated={(id) => onNavigate({ project: project.id, sequence: id })}
+							/>
+						)}
+					</>
+				)}
+			</PageBody>
+			{creating && (
+				<CreateFolderDialog
+					parentId={null}
+					open
+					onOpenChange={setCreating}
+					onCreated={(folder) => onNavigate({ project: folder.id })}
+				/>
+			)}
+		</>
 	);
 }
+
 function EditorSequenceView({
+	teamSlug,
 	session,
 	sequence,
 	revisionId,
@@ -246,7 +187,9 @@ function EditorSequenceView({
 	commentId?: string;
 	onRevision: (id: string) => void;
 	error: unknown;
+	teamSlug: string;
 }) {
+	const navigate = useNavigate();
 	const [tab, setTab] = useState("conversation");
 	const [initialRevisionId] = useState(revisionId ?? sequence.currentRevisionId);
 	const [frame, setFrame] = useState(0);
@@ -293,7 +236,7 @@ function EditorSequenceView({
 					/>
 				</div>
 				<span className="pb-2 text-mini text-muted-foreground">
-					{sequence.jobs.filter((job) => job.canCancel).length} active jobs · Host keeps working
+					{sequence.jobs.filter((job) => job.canCancel).length} active jobs
 				</span>
 			</div>
 			<EditorError error={error} />
@@ -393,12 +336,13 @@ function EditorSequenceView({
 							{ value: "conversation", label: "Chat" },
 							{ value: "jobs", label: "Jobs" },
 							{ value: "export", label: "Export" },
-							{ value: "connections", label: "Connections" },
 						]}
 					/>
 					<div hidden={tab !== "conversation"} className="min-h-0 flex-1">
 						<EditorConversation
-							onConnections={() => setTab("connections")}
+							onConnections={() =>
+								void navigate({ to: "/t/$teamSlug/settings/connections", params: { teamSlug } })
+							}
 							session={session}
 							sequence={sequence}
 							revision={revision}
@@ -416,17 +360,6 @@ function EditorSequenceView({
 					{tab === "jobs" && <EditorJobs session={session} sequence={sequence} onRevision={changeRevision} />}
 					{tab === "export" && (
 						<EditorExport key={revision.id} session={session} sequenceId={sequence.id} revision={revision} />
-					)}
-					{tab === "connections" && (
-						<div className="space-y-6 overflow-y-auto">
-							<ModelConnection session={session} model={sequence.model} />
-							{session.user?.role === "owner" && (
-								<section className="space-y-3 border-t border-border pt-4">
-									<h2 className="text-regular font-semibold">Google Drive</h2>
-									<ProjectDrive session={session} projectId={sequence.projectId} />
-								</section>
-							)}
-						</div>
 					)}
 				</aside>
 			</div>

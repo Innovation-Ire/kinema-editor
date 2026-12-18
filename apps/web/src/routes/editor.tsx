@@ -1,15 +1,25 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { EditorPage, type EditorSearch } from "#/components/editor/editor-page.tsx";
+import { useQuery } from "@tanstack/react-query";
+import { createFileRoute, Navigate } from "@tanstack/react-router";
+import { EditorAccess } from "#/components/editor/editor-access.tsx";
+import { PageError, RoutePending } from "#/components/shell/route-states.tsx";
+import { editorSearch, useEditorSession } from "#/lib/queries/editor.ts";
+import { whoamiQueryOptions } from "#/lib/queries/whoami.ts";
 
 export const Route = createFileRoute("/editor")({
-	validateSearch: (search: Record<string, unknown>): EditorSearch => ({
-		sequence: typeof search.sequence === "string" ? search.sequence : undefined,
-		revision: typeof search.revision === "string" ? search.revision : undefined,
-		comment: typeof search.comment === "string" ? search.comment : undefined,
-	}),
-	component: function EditorRoute() {
-		const search = Route.useSearch();
-		const navigate = Route.useNavigate();
-		return <EditorPage search={search} onNavigate={(search) => void navigate({ search })} />;
-	},
+	validateSearch: editorSearch,
+	component: EditorEntry,
 });
+
+function EditorEntry() {
+	const search = Route.useSearch();
+	const session = useEditorSession();
+	const me = useQuery({ ...whoamiQueryOptions(), enabled: !!session.data?.user });
+	if (session.error) return <PageError error={session.error} onRetry={() => void session.refetch()} />;
+	if (!session.data) return <RoutePending />;
+	if (!session.data.user) return <EditorAccess session={session.data} />;
+	if (me.error) return <PageError error={me.error} onRetry={() => void me.refetch()} />;
+	if (!me.data) return <RoutePending />;
+	return (
+		<Navigate to="/t/$teamSlug/editor" params={{ teamSlug: me.data.team.slug }} search={search} replace />
+	);
+}

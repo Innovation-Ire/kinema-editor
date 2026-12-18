@@ -70,6 +70,7 @@ export interface DriveFile {
 	id: string;
 	name: string;
 	createdTime?: string;
+	thumbnailLink?: string;
 	mimeType: string;
 	parents?: string[];
 	trashed?: boolean;
@@ -92,6 +93,9 @@ export interface DriveCatalogEntry {
 	version: string;
 	name: string;
 	parentIds: string[];
+	folderName?: string;
+	createdTime?: string;
+	mimeType?: string;
 	bytes: number;
 	md5?: string;
 	sha256?: string;
@@ -198,18 +202,21 @@ export class DriveConnector {
 			});
 		}
 	}
-	private async metadata(fileId: string, signal: AbortSignal): Promise<DriveFile> {
+	private async metadata(fileId: string, signal: AbortSignal, preview = false): Promise<DriveFile> {
 		const url = new URL(`${API}/${id(fileId)}`);
-		url.search = new URLSearchParams({ fields: FIELDS, supportsAllDrives: "true" }).toString();
+		url.search = new URLSearchParams({
+			fields: preview ? `${FIELDS},thumbnailLink` : FIELDS,
+			supportsAllDrives: "true",
+		}).toString();
 		const file = (await (await this.request(url, signal)).json()) as DriveFile;
 		if (file.id !== fileId || !usable(file)) throw new Error("Drive file is unavailable");
 		return file;
 	}
 	/** Metadata traversal is not catalogue trust: recheck the current ancestry before every content read. */
-	async authorizedFile(fileId: string, signal: AbortSignal): Promise<DriveFile> {
+	async authorizedFile(fileId: string, signal: AbortSignal, preview = false): Promise<DriveFile> {
 		signal = this.signal(signal);
 		await this.check("read", signal);
-		const file = await this.metadata(fileId, signal);
+		const file = await this.metadata(fileId, signal, preview);
 		let current = file;
 		const seen = new Set<string>();
 		for (let depth = 0; depth < 128; depth++) {
@@ -225,6 +232,55 @@ export class DriveConnector {
 			if (current.mimeType !== FOLDER) throw new Error("Invalid Drive ancestor");
 		}
 		throw new Error("Drive ancestry limit reached");
+	}
+	async thumbnail(fileId: string, version: string, signal: AbortSignal) {
+		signal = this.signal(signal);
+		const file = await this.authorizedFile(fileId, signal, true);
+		if (file.version !== version || !file.capabilities?.canDownload || !file.thumbnailLink) return null;
+		const url = new URL(file.thumbnailLink);
+		if (
+			url.protocol !== "https:" ||
+			!/^lh[0-9]+\.googleusercontent\.com$/.test(url.host) ||
+			url.username ||
+			url.password
+		)
+			return null;
+		await this.check("read", signal);
+		const response = await this.fetcher(url, {
+			redirect: "error",
+			signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+		});
+		const type = response.headers.get("content-type");
+		const length = Number(response.headers.get("content-length"));
+		if (
+			!response.ok ||
+			!response.body ||
+			(type !== "image/jpeg" && type !== "image/png") ||
+			length > 1024 * 1024
+		) {
+			await response.body?.cancel();
+			return null;
+		}
+		const reader = response.body.getReader();
+		const chunks: Uint8Array[] = [];
+		let size = 0;
+		try {
+			for (;;) {
+				const { done, value } = await reader.read();
+				if (done) break;
+				size += value.byteLength;
+				if (size > 1024 * 1024) return null;
+				chunks.push(value);
+			}
+		} finally {
+			await reader.cancel();
+			reader.releaseLock();
+		}
+		const bytes = Buffer.concat(chunks);
+		const signature = type === "image/jpeg" ? "ffd8ff" : "89504e470d0a1a0a";
+		if (bytes.subarray(0, signature.length / 2).toString("hex") !== signature) return null;
+		await this.check("read", signal);
+		return { type, bytes };
 	}
 	async verifyReadable(fileId: string, signal: AbortSignal) {
 		signal = this.signal(signal);
@@ -267,6 +323,7 @@ export class DriveConnector {
 		const visited = new Set<string>();
 		const entries = new Map<string, DriveCatalogEntry>();
 		let pages = 0;
+		let folderName = "";
 		for (const folderId of folders) {
 			if (visited.has(folderId)) continue;
 			visited.add(folderId);
@@ -276,7 +333,8 @@ export class DriveConnector {
 				if (++pages > limits.pages)
 					throw new Error("Drive scan page limit reached; previous catalogue retained");
 				await this.check("scan", signal);
-				await this.authorizedFile(folderId, signal);
+				const folder = await this.authorizedFile(folderId, signal);
+				if (folderId === this.grant.rootId) folderName = folder.name;
 				const url = new URL(API);
 				url.search = new URLSearchParams({
 					q: `'${id(folderId)}' in parents and trashed = false`,
@@ -301,7 +359,12 @@ export class DriveConnector {
 						!file.mimeType.startsWith("application/vnd.google-apps.") &&
 						file.capabilities?.canDownload
 					)
-						entries.set(file.id, entry(this.grant, file));
+						entries.set(id(file.id), {
+							...entry(this.grant, file),
+							folderName,
+							createdTime: file.createdTime,
+							mimeType: file.mimeType,
+						});
 					if (entries.size + folders.length > limits.files)
 						throw new Error("Drive scan file limit reached; previous catalogue retained");
 				}

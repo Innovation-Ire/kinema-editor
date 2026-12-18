@@ -524,12 +524,28 @@ test("existing review handlers on PostgreSQL: drawings, replies, queries, versio
 		assert.equal((await request(`/comments/${comment.id}`, "GET", undefined, second)).comment.resolved, true);
 		const eventPage = await request(`/events?video=${video.id}`, "GET", undefined, second);
 		assert.ok(eventPage.data.some((event: any) => event.type === "comment.created"));
+		const openStream = (grant = first) =>
+			app.request("https://kinema.example/api/events/stream", {
+				headers: { cookie: grant.cookie.split(";")[0]! },
+			});
+		const connections = await Promise.all(Array.from({ length: 6 }, () => openStream()));
+		const readers = connections.map((response) => response.body!.getReader());
+		const initial = await Promise.all(readers.map((reader) => reader.read()));
+		const deferred = initial.map(({ value }) => new TextDecoder().decode(value).startsWith("retry:"));
+		assert.equal(deferred.filter(Boolean).length, 3);
+		for (const [index, reader] of readers.entries()) {
+			if (deferred[index]) assert.equal((await reader.read()).done, true);
+		}
+		const other = (await openStream(second)).body!.getReader();
+		assert.match(new TextDecoder().decode((await other.read()).value), /heartbeat/);
+		await other.cancel();
+		await Promise.all(readers.map((reader) => reader.cancel()));
 		const stream = await app.request(
 			`https://kinema.example/api/events/stream?video=${video.id}&cursor=${eventPage.nextCursor}`,
 			{ headers: { cookie: first.cookie.split(";")[0]! } },
 		);
 		const reader = stream.body!.getReader();
-		await reader.read();
+		assert.match(new TextDecoder().decode((await reader.read()).value), /heartbeat/);
 		await sessions.revoke(first.session.userId, first.session.id);
 		assert.equal((await upload()).status, 401);
 		assert.equal(

@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useMatches, useNavigate } from "@tanstack/react-router";
 import { lazy, type ReactNode, Suspense, useEffect, useState } from "react";
 import {
+	FilmStripIcon,
 	GearIcon,
 	HouseIcon,
 	ListBulletsIcon,
@@ -28,7 +29,7 @@ import { isStandalone } from "#/lib/standalone.ts";
 import { cn } from "#/lib/utils.ts";
 import type { Team, User } from "#shared/contract.ts";
 import { FolderTree } from "./folder-tree.tsx";
-import { selectsPath, settingsPath, stringoutsPath, teamPath } from "./paths.ts";
+import { projectIdFromPath, selectsPath, settingsPath, stringoutsPath, teamPath } from "./paths.ts";
 import { ShellContext } from "./shell-context.ts";
 import { SIDEBAR_ACTION, SIDEBAR_GLYPH, SIDEBAR_ROW, SIDEBAR_ROW_ACTIVE } from "./sidebar-chrome.ts";
 import {
@@ -70,6 +71,7 @@ const STRINGOUTS_KEYS = "G O";
 export function AppShell({ team, user, children }: { team: Team; user: User; children: ReactNode }) {
 	const navigate = useNavigate();
 	const matches = useMatches();
+	const folderId = useLocation({ select: (location) => projectIdFromPath(location.pathname) });
 	const ownsHeader = matches.some((match) => match.staticData.pageHeader === true);
 	const railPage = matches.findLast((match) => match.staticData.sidebar === "rail")?.routeId;
 	const storedCollapsed = useSidebarCollapsed();
@@ -173,6 +175,22 @@ export function AppShell({ team, user, children }: { team: Team; user: User; chi
 				shortcut: "G H",
 				run: () => void navigate({ to: home }),
 			},
+			...(isStandalone()
+				? [
+						{
+							id: "editor",
+							label: "Editor",
+							icon: <FilmStripIcon className="text-muted-foreground" />,
+							keywords: ["edit", "sequence", "timeline"],
+							run: () =>
+								void navigate({
+									to: "/t/$teamSlug/editor",
+									params: { teamSlug: team.slug },
+									search: { project: folderId ?? undefined },
+								}),
+						},
+					]
+				: []),
 			{
 				id: "selects",
 				label: "Selects",
@@ -369,6 +387,17 @@ function SidebarContent({
 					active={pathname === home || pathname === `${home}/`}
 					onClick={onNavigate}
 				/>
+				{isStandalone() && (
+					<NavRow
+						label="Editor"
+						icon={<FilmStripIcon className={SIDEBAR_GLYPH} />}
+						collapsed={collapsed}
+						to={`${home}/editor`}
+						search={{ project: projectIdFromPath(pathname) ?? undefined }}
+						active={pathname === `${home}/editor` || pathname === `${home}/editor/`}
+						onClick={onNavigate}
+					/>
+				)}
 				<InboxRow collapsed={collapsed} onNavigate={onNavigate} />
 				<NavRow
 					label="Selects"
@@ -434,6 +463,7 @@ function NavRow({
 	icon,
 	collapsed,
 	to,
+	search,
 	active = false,
 	shortcut,
 	onClick,
@@ -443,6 +473,7 @@ function NavRow({
 	icon: ReactNode;
 	collapsed: boolean;
 	to?: string;
+	search?: { project?: string };
 	active?: boolean;
 	/* Shown in the rail's tooltip; the full row shows its own keys. */
 	shortcut?: string;
@@ -468,7 +499,7 @@ function NavRow({
 			size={null}
 			aria-label={collapsed ? label : undefined}
 			className={className}
-			render={<Link to={to} aria-current={active ? "page" : undefined} onClick={onClick} />}
+			render={<Link to={to} search={search} aria-current={active ? "page" : undefined} onClick={onClick} />}
 		>
 			{content}
 		</Button>
