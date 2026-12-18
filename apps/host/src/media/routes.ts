@@ -1,11 +1,13 @@
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import { MediaError, type MediaRecord, type UploadRecord } from "./contracts.ts";
+import type { ApprovedMediaRoots } from "./roots.ts";
 import type { MediaService } from "./service.ts";
 
 export type MediaAuthContext = { userId: string };
 export type MediaRouteEnv = { Variables: { session: MediaAuthContext } };
 export type MediaRouteOptions = {
+	roots?: ApprovedMediaRoots;
 	media: MediaService<MediaAuthContext>;
 	/** Parent must authenticate sessions, enforce CSRF/origin, and rate-limit before this mount. */
 	context?: (context: Context<MediaRouteEnv>) => MediaAuthContext;
@@ -135,9 +137,72 @@ export function createMediaRoutes(options: MediaRouteOptions): Hono<MediaRouteEn
 		const items = await options.list(project, limit, c.req.query("after") ?? "");
 		return c.json({
 			media: items.map(publicMedia),
+			roots: options.roots
+				? await options.roots.list(context, project).catch((error: unknown) => {
+						if (error && typeof error === "object" && "status" in error && error.status === 403) return [];
+						throw error;
+					})
+				: [],
 			nextCursor: items.length === limit ? items.at(-1)?.id : null,
 		});
 	});
+	const localInput = z
+		.object({
+			rootId: z.string().min(1).max(128),
+			relativePath: z.string().min(1).max(2048),
+			idempotencyKey: z.string().max(256).optional(),
+		})
+		.strict();
+	const roots = () => {
+		if (!options.roots) throw new MediaError("not_found", "Approved roots are not configured.");
+		return options.roots;
+	};
+	app.get("/projects/:projectId/roots", async (c) =>
+		c.json({ roots: await roots().list(authenticated(c), c.req.param("projectId")) }),
+	);
+	app.get("/projects/:projectId/roots/:rootId/entries", async (c) =>
+		c.json(
+			await roots().entries(
+				authenticated(c),
+				c.req.param("projectId"),
+				c.req.param("rootId"),
+				c.req.query("relativePath") ?? "",
+			),
+		),
+	);
+	app.post("/projects/:projectId/imports", async (c) => {
+		const context = authenticated(c);
+		const input = localInput.parse(JSON.parse(new TextDecoder().decode(await boundedBody(c.req.raw, 8192))));
+		return c.json(
+			publicMedia(
+				await roots().import(
+					context,
+					c.req.param("projectId"),
+					input.rootId,
+					input.relativePath,
+					c.req.raw.signal,
+				),
+			),
+			201,
+		);
+	});
+	app.post("/projects/:projectId/media/:mediaId/relink", async (c) => {
+		const context = authenticated(c);
+		const input = localInput.parse(JSON.parse(new TextDecoder().decode(await boundedBody(c.req.raw, 8192))));
+		return c.json(
+			publicMedia(
+				await roots().relink(
+					context,
+					c.req.param("projectId"),
+					c.req.param("mediaId"),
+					input.rootId,
+					input.relativePath,
+					c.req.raw.signal,
+				),
+			),
+		);
+	});
+
 	app.post("/projects/:projectId/uploads", async (c) => {
 		const context = authenticated(c);
 		const input = declaration.parse(JSON.parse(new TextDecoder().decode(await boundedBody(c.req.raw, 4096))));
