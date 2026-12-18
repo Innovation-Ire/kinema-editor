@@ -1,13 +1,36 @@
 import { z } from "zod";
 import { annotationSchema } from "../annotations.ts";
 import { commentSchema } from "../contract.ts";
-import { RationalRateSchema } from "../editor/schema.ts";
+import { RationalRateSchema, SequenceDocumentSchema } from "../editor/schema.ts";
 import type { HttpMethod } from "../operations.ts";
 
 const id = z.string().min(1).max(256);
 const frame = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 const named = z.object({ id, name: z.string() }).strict();
 const nameInput = z.object({ name: z.string().trim().min(1).max(200) }).strict();
+export const EditorSourceChoiceSchema = z.object({
+	sourceRanges: z
+		.array(
+			z
+				.object({ mediaId: id.max(200), sourceInFrame: frame, sourceOutFrame: frame })
+				.refine((v) => v.sourceOutFrame > v.sourceInFrame),
+		)
+		.min(1)
+		.max(1000)
+		.optional(),
+	selectIds: z.array(id.max(200)).min(1).max(1000).optional(),
+	stringoutId: id.max(200).optional(),
+});
+export const EditorCreateSequenceSchema = EditorSourceChoiceSchema.extend({
+	name: nameInput.shape.name,
+	idempotencyKey: id.max(200),
+	brief: z.string().trim().min(1).max(32000).optional(),
+})
+	.strict()
+	.refine(
+		(v) => [v.brief, v.sourceRanges, v.selectIds, v.stringoutId].filter(Boolean).length === 1,
+		"Choose a brief, source ranges, selects or a stringout",
+	);
 const empty = z.object({}).strict();
 const ok = z.object({ ok: z.literal(true) }).strict();
 export const EditorRangeSchema = z
@@ -53,7 +76,7 @@ export const EditorJobSchema = z
 	.object({
 		id,
 		requestId: id.nullable(),
-		revisionId: id,
+		revisionId: z.union([id, z.literal("")]),
 		state: z.enum([
 			"queued",
 			"working",
@@ -82,7 +105,7 @@ export const EditorMessageSchema = z
 		text: z.string(),
 		createdAt: z.string(),
 		action: z.enum(["discussion", "ask", "edit"]),
-		revisionId: id,
+		revisionId: z.union([id, z.literal("")]),
 		requestId: id.optional(),
 		resultRevisionId: id.optional(),
 		range: EditorRangeSchema.optional(),
@@ -207,10 +230,10 @@ export const EDITOR_OPERATIONS: readonly EditorOperation[] = [
 		authorization: scoped("project", "edit", true),
 		summary: "Create a sequence",
 		description:
-			"Create an empty sequence in an authorized project; media assembly is a separate trusted host action.",
-		body: nameInput,
+			"Create a sequence from selected media or queue Kinema Agent to assemble local sources from a brief.",
+		body: EditorCreateSequenceSchema,
 		status: 201,
-		response: named,
+		response: z.object({ id, job: EditorJobSchema.optional() }).strict(),
 	}),
 	operation({
 		id: "editor.get_sequence",
@@ -222,6 +245,17 @@ export const EDITOR_OPERATIONS: readonly EditorOperation[] = [
 			"Read immutable revision history, current preview, discussion and jobs without exposing private candidates or host credentials.",
 		status: 200,
 		response: EditorSequenceSchema,
+	}),
+	operation({
+		id: "editor.get_timeline",
+		method: "GET",
+		path: "/editor/sequences/:id/timeline",
+		authorization: scoped("sequence", "read"),
+		summary: "Read the sequence timeline",
+		description:
+			"Read the current track and clip placements, or specify a saved revision from this sequence using the revision query parameter.",
+		status: 200,
+		response: z.object({ revisionId: id, document: SequenceDocumentSchema }).strict(),
 	}),
 	operation({
 		id: "editor.compare",

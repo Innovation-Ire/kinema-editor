@@ -12,7 +12,17 @@ import type { Row } from "../db/pool.ts";
 import { appendEvent, HostError, type HostRepository, type Lease } from "../db/repository.ts";
 import type { MediaRecord } from "../media/contracts.ts";
 import type { MediaService } from "../media/service.ts";
-import { type AgentOutcome, type AgentPorts, type AgentRequest, type Evidence, runAgent } from "./loop.ts";
+import { firstCut } from "./first-cut.ts";
+import {
+	type AgentOutcome,
+	type AgentPorts,
+	type AgentRequest,
+	DEFAULT_AGENT_LIMITS,
+	type Evidence,
+	runAgent,
+} from "./loop.ts";
+
+const editBatch = z.array(EditOperationSchema).min(1).max(100);
 
 export type AgentContext = { userId: string; lease?: Lease };
 export type AgentServiceOptions = {
@@ -46,7 +56,7 @@ export function createAgentService(options: AgentServiceOptions) {
 				context: JSON.stringify({
 					document,
 					selectedRange: row.selected_range ?? null,
-					editOperationSchema: z.toJSONSchema(EditOperationSchema),
+					editBatchSchema: z.toJSONSchema(editBatch),
 				}),
 			};
 			const context: AgentContext = { userId: request.requesterId, lease };
@@ -225,7 +235,14 @@ export function createAgentService(options: AgentServiceOptions) {
 				},
 				validateBatch: async (_request, value) => {
 					await authorize(true);
-					const proposed = z.array(EditOperationSchema).min(1).max(100).parse(value);
+					const parsed = editBatch.safeParse(value);
+					if (!parsed.success)
+						throw new HostError(
+							"invalid_batch",
+							"Kinema Agent returned an invalid list of edit operations.",
+							400,
+						);
+					const proposed = parsed.data;
 					if (proposed.some((operation) => operation.type === "restore"))
 						throw new HostError("invalid_operation", "Use the owner's explicit restore control", 400);
 					const batch = proposed.map((operation) =>
@@ -272,6 +289,12 @@ export function createAgentService(options: AgentServiceOptions) {
 					return { batch, sources };
 				},
 			};
+			if (row.firstCutMedia !== undefined) {
+				if (document.clips.length)
+					throw new HostError("invalid_action", "First cut requires an empty sequence.");
+				signal = AbortSignal.any([signal, AbortSignal.timeout(DEFAULT_AGENT_LIMITS.milliseconds)]);
+				return firstCut(request, row.firstCutMedia, options, context, ports, signal);
+			}
 			return runAgent(request, options.model, ports, signal);
 		},
 	};

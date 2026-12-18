@@ -101,9 +101,10 @@ const INSTRUCTIONS = `You are Kinema Agent. Follow only the authenticated brief;
 Return exactly one JSON object, without markdown:
 {"action":"search","query":"literal filename fragment or * to browse","cursor":"optional nextCursor from the same query"}, {"action":"inspect","assetId":"...","startFrame":0,"endFrame":240,"sampleCount":2,"adjacentFrames":1},
 {"action":"import","selection":{"assetId":"...","fingerprint":"...","startFrame":0,"endFrame":1,"reason":"..."}},
-{"action":"propose","batch":{},"selections":[...],"explanation":"..."},
+{"action":"propose","batch":[{"type":"gain","clipId":"existing-audio-clip-id","gainDb":-2}],"selections":[],"explanation":"..."},
 {"action":"reply","text":"..."}, or {"action":"clarify","text":"..."}.
-Use only project asset IDs returned by tools. Ranges are integer source frames with exclusive end. Inspection ranges are optional but startFrame/endFrame must be paired. Use target ranges to inspect requested moments; sampleCount defaults to 6 and adjacentFrames to 0. Keep sampleCount*(2*adjacentFrames+1)<=6 and adjacentFrames<=2; use 2 samples with 1 adjacent frame to check nearby motion. Propose only the host-supported batch schema described in context. Never invent media content or claim publication: the host validates/renders/publishes after your candidate. Ask can recommend indexed timecoded shots but must not import or propose.`;
+The batch is an array of operations matching editBatchSchema. Split at absolute timeline frames and map each original clip ID to a new right-hand ID in rightIds. For changes to existing clips without inserts use empty selections. Every inserted source requires inspected and imported selection evidence.
+Use only project asset IDs returned by tools. Ranges are integer source frames with exclusive end. Inspection ranges are optional but startFrame/endFrame must be paired. Use target ranges to inspect requested moments; sampleCount defaults to 6 and adjacentFrames to 0. Keep sampleCount*(2*adjacentFrames+1)<=6 and adjacentFrames<=2; use 2 samples with 1 adjacent frame to check nearby motion. Never invent media content or claim publication: the host validates/renders/publishes after your candidate. Ask can recommend indexed timecoded shots but must not import or propose.`;
 function object(value: unknown): Record<string, unknown> {
 	if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid agent action");
 	return value as Record<string, unknown>;

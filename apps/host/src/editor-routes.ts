@@ -12,7 +12,9 @@ import { applyEdits, validateSequence } from "../../../shared/editor/sequence.ts
 import { rangeDuration } from "../../../shared/editor/time.ts";
 import {
 	authorizeEditorOperation,
+	EditorCreateSequenceSchema,
 	EditorRequestSchema,
+	EditorSourceChoiceSchema,
 	editorOperationById,
 } from "../../../shared/operations/editor.ts";
 import { type Queryable, type Row, transaction } from "./db/pool.ts";
@@ -50,15 +52,6 @@ export type EditorRouteServices = {
 	modelStatus(userId: string): Promise<ModelStatus>;
 };
 const id = z.string().min(1).max(200);
-const frame = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
-const sourceRanges = z
-	.array(
-		z
-			.object({ mediaId: id, sourceInFrame: frame, sourceOutFrame: frame })
-			.refine((v) => v.sourceOutFrame > v.sourceInFrame),
-	)
-	.min(1)
-	.max(1000);
 const format = z.enum(["mp4", "otio", "portable"]);
 const exportInput = z.object({ revisionId: id, format });
 // Keep annotation-only discussion and revision-required frontend behavior.
@@ -67,13 +60,6 @@ const requestInput = EditorRequestSchema.extend({
 	expectedRevisionId: id,
 	idempotencyKey: id,
 });
-const sourceChoice = z.object({
-	sourceRanges: sourceRanges.optional(),
-	selectIds: z.array(id).min(1).max(1000).optional(),
-	stringoutId: id.optional(),
-});
-const oneSource = (input: z.infer<typeof sourceChoice>) =>
-	[input.sourceRanges, input.selectIds, input.stringoutId].filter((v) => v !== undefined).length === 1;
 const object = (value: unknown): Row =>
 	value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Row) : {};
 const iso = (value: unknown) => (value instanceof Date ? value.toISOString() : String(value));
@@ -169,7 +155,7 @@ function checkedEdits(document: SequenceDocument, operations: EditOperation[], a
 
 export function sourceOperations(
 	doc: SequenceDocument,
-	ranges: z.infer<typeof sourceRanges>,
+	ranges: NonNullable<z.infer<typeof EditorSourceChoiceSchema>["sourceRanges"]>,
 	assets: MediaRecord[],
 ): EditOperation[] {
 	let cursor = durationFrames(doc);
@@ -221,7 +207,7 @@ export function registerEditorRoutes(app: Hono<Env>, services: EditorRouteServic
 	const jobFor = async (requestId: string) => {
 		const row = (
 			await repo.pool.query(
-				"SELECT j.*,r.state AS request_state,r.original_revision_id,r.target_revision_id FROM host_jobs j JOIN host_requests r ON r.id=j.request_id WHERE r.id=$1",
+				"SELECT j.*,r.state AS request_state,r.original_revision_id,r.target_revision_id,(SELECT a.id FROM host_artifacts a WHERE a.job_id=j.id ORDER BY a.created_at DESC LIMIT 1) AS artifact_id FROM host_jobs j JOIN host_requests r ON r.id=j.request_id WHERE r.id=$1",
 				[requestId],
 			)
 		).rows[0];
@@ -435,6 +421,12 @@ export function registerEditorRoutes(app: Hono<Env>, services: EditorRouteServic
 			},
 		});
 	});
+	app.get("/api/editor/sequences/:id/timeline", async (c) => {
+		const seq = await access(c.get("session").userId, c.req.param("id"));
+		const revisionId = id.parse(c.req.query("revision") ?? seq.head_revision_id);
+		const saved = await revision(repo.pool, String(seq.id), revisionId);
+		return c.json({ revisionId, document: SequenceDocumentSchema.parse(saved.snapshot) });
+	});
 	app.get("/api/editor/sequences/:id/revisions", async (c) => {
 		const seq = await access(c.get("session").userId, c.req.param("id"));
 		return c.json({
@@ -578,10 +570,7 @@ export function registerEditorRoutes(app: Hono<Env>, services: EditorRouteServic
 		return c.json(await jobFor(String(req.id)), 202);
 	});
 	app.post("/api/editor/projects/:id/sequences", async (c) => {
-		const input = sourceChoice
-			.extend({ name: z.string().trim().min(1).max(200), idempotencyKey: id })
-			.refine(oneSource, "Choose exactly one source: sourceRanges, selectIds or stringoutId")
-			.parse(await c.req.json());
+		const input = EditorCreateSequenceSchema.parse(await c.req.json());
 		const userId = c.get("session").userId;
 		const projectId = c.req.param("id");
 		const createOperation = editorOperationById("editor.create_sequence");
@@ -589,7 +578,7 @@ export function registerEditorRoutes(app: Hono<Env>, services: EditorRouteServic
 		await transaction(repo.pool, (db) =>
 			authorizeEditorOperation(
 				createOperation,
-				{ params: { id: projectId }, body: { name: input.name } },
+				{ params: { id: projectId }, body: input },
 				{
 					async assertOwner() {
 						if (
@@ -620,7 +609,16 @@ export function registerEditorRoutes(app: Hono<Env>, services: EditorRouteServic
 		let operations: EditOperation[];
 		let snapshot: SequenceDocument;
 		let selections: SequenceImportSnapshot["selections"] = [];
-		if (input.sourceRanges) {
+		if (input.brief) {
+			const status = await services.modelStatus(userId);
+			if (status.status !== "connected" || !status.verifiedAt || !status.backgroundAuthorized)
+				throw new HostError(
+					"model_unavailable",
+					"Connect and verify ChatGPT and enable background processing.",
+				);
+			operations = [];
+			snapshot = doc;
+		} else if (input.sourceRanges) {
 			assets = await Promise.all(
 				[...new Set(input.sourceRanges.map((s) => s.mediaId))].map((mediaId) =>
 					services.media.resolve({ userId }, projectId, mediaId),
@@ -681,7 +679,7 @@ export function registerEditorRoutes(app: Hono<Env>, services: EditorRouteServic
 			if (existing) {
 				if (existing.input_hash !== hash({ projectId, input }))
 					throw new HostError("idempotency_conflict", "Request key already used");
-				return { id: String(existing.sequence_id) };
+				return { id: String(existing.sequence_id), ...(input.brief && { requestId: String(existing.id) }) };
 			}
 			const seqId = randomUUID(),
 				requestId = randomUUID(),
@@ -702,6 +700,33 @@ export function registerEditorRoutes(app: Hono<Env>, services: EditorRouteServic
 					randomUUID(),
 				],
 			);
+			if (input.brief) {
+				const sources = await db.query(
+					"SELECT id FROM host_media WHERE project_id=$1 AND kind='original' AND status='ready' ORDER BY id LIMIT 81",
+					[projectId],
+				);
+				if (!sources.rows.length || sources.rows.length > 80)
+					throw new HostError("source_limit", "A first cut requires 1 to 80 ready local sources.", 400);
+				await db.query(
+					"INSERT INTO host_requests(id,project_id,sequence_id,requester_id,action,idempotency_key,input_hash,instructions) VALUES($1,$2,$3,$4,'edit',$5,$6,$7)",
+					[
+						requestId,
+						projectId,
+						seqId,
+						userId,
+						input.idempotencyKey,
+						hash({ projectId, input }),
+						input.brief,
+					],
+				);
+				await db.query(
+					"INSERT INTO host_jobs(id,request_id,sequence_id,kind,profile) VALUES($1,$2,$3,'edit',$4::jsonb)",
+					[jobId, requestId, seqId, JSON.stringify({ firstCutMedia: sources.rows.map((r) => String(r.id)) })],
+				);
+				await appendEvent(db, projectId, "sequence.created", { id: seqId, requestId });
+				await appendEvent(db, projectId, "request.queued", { requestId });
+				return { id: seqId, requestId };
+			}
 			await db.query(
 				"INSERT INTO host_requests(id,project_id,sequence_id,requester_id,action,idempotency_key,input_hash,instructions,state) VALUES($1,$2,$3,$4,'edit',$5,$6,'Initialize sequence from selected sources','rendering')",
 				[requestId, projectId, seqId, userId, input.idempotencyKey, hash({ projectId, input })],
@@ -733,6 +758,7 @@ export function registerEditorRoutes(app: Hono<Env>, services: EditorRouteServic
 			await appendEvent(db, projectId, "sequence.created", { id: seqId, revisionId, requestId });
 			return { id: seqId };
 		});
+		if (result.requestId) return c.json({ id: result.id, job: await jobFor(result.requestId) }, 201);
 		return c.json(result, 201);
 	});
 	const explicit = async (
@@ -742,7 +768,7 @@ export function registerEditorRoutes(app: Hono<Env>, services: EditorRouteServic
 			expectedRevisionId: string;
 			idempotencyKey: string;
 			operations?: EditOperation[];
-			sourceRanges?: z.infer<typeof sourceRanges>;
+			sourceRanges?: NonNullable<z.infer<typeof EditorSourceChoiceSchema>["sourceRanges"]>;
 			selectIds?: string[];
 			stringoutId?: string;
 		},
@@ -831,9 +857,11 @@ export function registerEditorRoutes(app: Hono<Env>, services: EditorRouteServic
 			await explicit(
 				c.get("session").userId,
 				c.req.param("id"),
-				sourceChoice
-					.extend({ expectedRevisionId: id, idempotencyKey: id })
-					.refine(oneSource, "Choose exactly one source")
+				EditorSourceChoiceSchema.extend({ expectedRevisionId: id, idempotencyKey: id })
+					.refine(
+						(v) => [v.sourceRanges, v.selectIds, v.stringoutId].filter(Boolean).length === 1,
+						"Choose exactly one source",
+					)
 					.parse(await c.req.json()),
 			),
 			202,

@@ -36,7 +36,24 @@ function setup(action: "ask" | "edit", actions: unknown[], importer?: MediaServi
 		async resolve(_context: unknown, _projectId: string, id: string) {
 			const descriptor = descriptors.find((item) => item.id === id);
 			if (!descriptor) throw new Error("Missing media");
-			return { id, projectId: "project", fingerprint: descriptor.fingerprint, descriptor };
+			return {
+				id,
+				projectId: "project",
+				fingerprint: descriptor.fingerprint,
+				descriptor,
+				filename: descriptor.filename,
+				probe: {
+					duration:
+						(descriptor.durationFrames * descriptor.frameRate.denominator) / descriptor.frameRate.numerator,
+					streams: [{ kind: descriptor.hasVideo ? "video" : "audio", index: 0 }],
+				},
+			};
+		},
+		async thumbnail() {
+			return new Response(new Uint8Array([255, 216, 255]), { headers: { "content-type": "image/jpeg" } });
+		},
+		async waveform() {
+			return new Response(new Uint8Array([255, 216, 255]), { headers: { "content-type": "image/jpeg" } });
 		},
 		async inspect(
 			_context: unknown,
@@ -120,6 +137,12 @@ it("concrete edit ports validate the real shared batch schema without publishing
 		new AbortController().signal,
 	);
 	expect(result).toMatchObject({ kind: "candidate", batch });
+	const prompt = JSON.parse(String(f.seen[0]?.[0]?.content));
+	expect(JSON.parse(prompt.context).editBatchSchema).toMatchObject({
+		type: "array",
+		minItems: 1,
+		maxItems: 100,
+	});
 	expect(f.mutations).toContain(true);
 });
 it("concrete ports reject forbidden restore payloads", async () => {
@@ -195,4 +218,62 @@ it("retains indexed source resolution, targeted inspection and validation when a
 		batch: [{ type: "gain", clipId: "music", gainDb: -12 }],
 	});
 	expect(f.thumbnails()).toBe(2);
+});
+
+it("lets the agent choose a first cut, correct an unseen range and mix verified local sources", async () => {
+	const audio = [{ source: 3, track: "music", at: 0, gainDb: -6, end: 4, reason: "Score under picture" }];
+	const f = setup("edit", [
+		{ picture: [{ source: 1, start: 1, end: 5, reason: "Unseen" }], audio, explanation: "First draft" },
+		{
+			picture: [
+				{ source: 2, start: 49, end: 51, reason: "Wide" },
+				{ source: 1, start: 48, end: 50.5, reason: "Close" },
+			],
+			audio,
+			explanation: "Wide to close",
+		},
+	]);
+	const result = await f.agent.run(
+		{ ...f.request, original_revision_id: null, firstCutMedia: ["A", "B", "music"] },
+		{
+			...fixture(),
+			clips: [],
+			tracks: [
+				{ id: "picture", kind: "video", role: "picture" },
+				{ id: "music", kind: "audio", role: "independent" },
+			],
+		},
+		{ id: "job", workerId: "worker", fence: "1" },
+		new AbortController().signal,
+	);
+	expect(f.seen).toHaveLength(2);
+	expect(JSON.stringify(f.seen[1])).toContain("included still timestamp");
+	expect(result).toMatchObject({
+		kind: "candidate",
+		batch: [
+			{
+				type: "insert",
+				clips: [
+					{ mediaId: "B", timelineStart: 0, duration: 48, sourceIn: 1470 },
+					{ mediaId: "A", timelineStart: 48, duration: 60, sourceIn: 1152 },
+					{ mediaId: "music", timelineStart: 0, duration: 96, sourceOut: 192000, gainDb: -6 },
+				],
+			},
+		],
+		explanation: "Wide to close",
+	});
+});
+it("refuses a first cut from Ask or a populated sequence before inspecting media", async () => {
+	for (const action of ["ask", "edit"] as const) {
+		const f = setup(action, []);
+		await expect(
+			f.agent.run(
+				{ ...f.request, original_revision_id: null, firstCutMedia: ["A"] },
+				action === "ask" ? { ...fixture(), clips: [] } : fixture(),
+				{ id: "job", workerId: "worker", fence: "1" },
+				new AbortController().signal,
+			),
+		).rejects.toThrow("empty sequence");
+		expect(f.seen).toHaveLength(0);
+	}
 });

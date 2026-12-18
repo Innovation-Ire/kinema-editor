@@ -169,7 +169,12 @@ export class JobRunner {
 					operations = z.array(EditOperationSchema).min(1).max(1000).parse(profile.operations);
 					explanation = "Applied the requested edit.";
 				} else {
-					const outcome = await this.options.agent(request, document, job.lease, signal);
+					const outcome = await this.options.agent(
+						{ ...request, firstCutMedia: profile.firstCutMedia },
+						document,
+						job.lease,
+						signal,
+					);
 					if (outcome.kind !== "candidate") {
 						await repo.finish(
 							job.lease,

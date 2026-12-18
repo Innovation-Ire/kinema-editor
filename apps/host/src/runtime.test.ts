@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -18,6 +18,7 @@ const runtimeUrl = process.env.HOST_TEST_RUNTIME_ROOT
 	: new URL("./runtime.ts", import.meta.url);
 type Runtime = {
 	repository: HostRepository;
+	sessions: import("./security/sessions.ts").SessionService;
 	app: { request(url: string, init?: RequestInit): Promise<Response> };
 	media: unknown;
 	renderer: unknown;
@@ -107,6 +108,26 @@ test("integrated host: real PostgreSQL, verified upload, native render, edits, r
 		assert.ok(csrf);
 		assert.equal((await json("/session")).csrfToken, csrf);
 		const userId = String((session.user as { id: string }).id);
+		await t.test("local control stays private, scoped to editing and revocable", async () => {
+			const { listenControl } = await import(new URL("./server.ts", runtimeUrl).href);
+			const close = await listenControl(host.app, { dataDir: directory }, host.sessions);
+			const control = (...args: string[]) =>
+				run(process.execPath, ["scripts/editor/control.ts", ...args], {
+					env: { ...process.env, KINEMA_DATA_DIR: directory },
+				});
+			try {
+				assert.equal((await stat(join(directory, "control.sock"))).mode & 0o777, 0o600);
+				assert.ok(JSON.parse((await control("GET", "/projects")).stdout).projects.length);
+				await assert.rejects(control("GET", "/session"), /403/);
+				const devices = (await json("/session")).devices as { id: string; name: string }[];
+				const agent = devices.find((device) => device.name === "Local agent API");
+				assert.ok(agent);
+				await json(`/devices/${agent.id}/revoke`, "POST", {});
+				await assert.rejects(control("GET", "/projects"), /401/);
+			} finally {
+				await close();
+			}
+		});
 		assert.equal((await call("/storage", "GET", undefined, false)).status, 401);
 		assert.deepEqual(await json("/storage"), { usage: [] });
 		const project = await json("/projects", "POST", { name: "Native runtime fixture" }, 201);
@@ -220,6 +241,14 @@ test("integrated host: real PostgreSQL, verified upload, native render, edits, r
 				.digest("hex"),
 			fingerprint,
 		);
+		const brief = { name: "First cut", brief: "Use the strongest shot", idempotencyKey: "brief" };
+		const blocked = await call(`/projects/${projectId}/sequences`, "POST", brief);
+		assert.equal(blocked.status, 409, await blocked.clone().text());
+		const ambiguous = await call(`/projects/${projectId}/sequences`, "POST", {
+			...brief,
+			sourceRanges: [{ mediaId: media.id, sourceInFrame: 0, sourceOutFrame: 48 }],
+		});
+		assert.equal(ambiguous.status, 400, await ambiguous.clone().text());
 		const sequence = await json(
 			`/projects/${projectId}/sequences`,
 			"POST",
@@ -259,6 +288,9 @@ test("integrated host: real PostgreSQL, verified upload, native render, edits, r
 		const initial = await execute();
 		assert.equal(modelCalls, 0);
 		const first = String(initial.request.target_revision_id);
+		const timeline = await json(`/sequences/${sequenceId}/timeline`);
+		assert.equal(timeline.revisionId, first);
+		assert.ok((timeline.document as { clips: unknown[] }).clips.length);
 		const firstRevision = requiredRow(
 			await host.repository.pool.query("SELECT snapshot FROM host_revisions WHERE id=$1", [first]),
 		);
@@ -340,6 +372,10 @@ test("integrated host: real PostgreSQL, verified upload, native render, edits, r
 			const exported = await execute("completed");
 			assert.ok((exported.request.result as { artifactId: string }).artifactId);
 			const completedId = (exported.request.result as { artifactId: string }).artifactId;
+			assert.equal(
+				(await json(`/jobs/${exported.job.id}`)).artifactUrl,
+				`/api/editor/artifacts/${completedId}`,
+			);
 			const completed = requiredRow(
 				await host.repository.pool.query("SELECT * FROM host_artifacts WHERE id=$1", [completedId]),
 			);
