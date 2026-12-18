@@ -14,6 +14,8 @@ export interface AgentModel {
 }
 export class PlanModel implements AgentModel {
 	private model: string | null = null;
+	private generation = 0;
+	private disconnected = new AbortController();
 	constructor(
 		private readonly accessToken: () => Promise<string>,
 		private readonly fetcher: (input: string | URL, init?: RequestInit) => Promise<Response> = fetch,
@@ -22,6 +24,7 @@ export class PlanModel implements AgentModel {
 	/** A successful actual High turn is required; no slug guess, API-key or alternate-model fallback. */
 	async verifyCapability(signal: AbortSignal): Promise<{ displayName: string; slug: string }> {
 		this.model = null;
+		const generation = this.generation;
 		const response = await this.fetcher("https://api.openai.com/v1/models", {
 			headers: { Authorization: `Bearer ${await this.accessToken()}` },
 			signal,
@@ -43,10 +46,14 @@ export class PlanModel implements AgentModel {
 			"Confirm this High reasoning turn with a short reply.",
 			signal,
 		);
+		if (generation !== this.generation) throw new Error("Model connection changed during verification");
 		this.model = model.slug;
 		return { displayName: model.display_name, slug: model.slug };
 	}
 	invalidate() {
+		this.disconnected.abort();
+		this.disconnected = new AbortController();
+		this.generation++;
 		this.model = null;
 	}
 	async turn(input: readonly ModelInput[], instructions: string, signal: AbortSignal): Promise<ModelTurn> {
@@ -59,6 +66,23 @@ export class PlanModel implements AgentModel {
 		instructions: string,
 		signal: AbortSignal,
 	): Promise<ModelTurn> {
+		for (const message of input) {
+			if (!["user", "assistant"].includes(message.role)) throw new Error("Unsupported model input role");
+			if (typeof message.content === "string") continue;
+			if (!Array.isArray(message.content)) throw new Error("Unsupported model input");
+			for (const part of message.content) {
+				if (part.type === "input_text" && typeof part.text === "string") continue;
+				if (
+					part.type === "input_image" &&
+					/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/]+={0,2}$/.test(part.image_url)
+				)
+					continue;
+				throw new Error(
+					"Only locally extracted stills and text are supported; audio and video inputs are prohibited",
+				);
+			}
+		}
+		signal = AbortSignal.any([signal, this.disconnected.signal]);
 		const response = await this.fetcher("https://api.openai.com/v1/responses", {
 			method: "POST",
 			redirect: "error",

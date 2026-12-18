@@ -2,10 +2,11 @@ const API = "https://www.googleapis.com/drive/v3/files";
 const FOLDER = "application/vnd.google-apps.folder";
 const SHORTCUT = "application/vnd.google-apps.shortcut";
 const FIELDS =
-	"id,name,mimeType,parents,trashed,size,version,md5Checksum,sha256Checksum,capabilities(canDownload)";
+	"id,name,mimeType,parents,trashed,createdTime,size,version,md5Checksum,sha256Checksum,capabilities(canDownload)";
 export interface DriveFile {
 	id: string;
 	name: string;
+	createdTime?: string;
 	mimeType: string;
 	parents?: string[];
 	trashed?: boolean;
@@ -45,6 +46,7 @@ export interface TransferBudget {
 	remainingBytes: number;
 	maxFileBytes: number;
 	chunkBytes: number;
+	reserve?: (bytes: number) => Promise<void>;
 }
 export interface DownloadSink {
 	/** Exclusive project/file/version lease with durable offset; mismatches must discard partial data. */
@@ -161,6 +163,36 @@ export class DriveConnector {
 		}
 		throw new Error("Drive ancestry limit reached");
 	}
+	async verifyReadable(fileId: string, signal: AbortSignal) {
+		signal = this.signal(signal);
+		await this.check("download", signal);
+		const before = await this.authorizedFile(fileId, signal);
+		if (!before.capabilities?.canDownload || !before.version || Number(before.size) < 1)
+			throw new Error("Child is not readable media");
+		const url = new URL(`${API}/${id(fileId)}?alt=media&supportsAllDrives=true`);
+		const response = await this.request(url, signal, { Range: "bytes=0-0" });
+		if (
+			response.status !== 206 ||
+			response.headers.get("content-range") !== `bytes 0-0/${before.size}` ||
+			!response.body
+		) {
+			await response.body?.cancel();
+			throw new Error("Bounded child access check failed");
+		}
+		const reader = response.body.getReader();
+		try {
+			const chunk = await reader.read();
+			if (chunk.done || chunk.value.length !== 1) throw new Error("Child content is unavailable");
+		} finally {
+			await reader.cancel();
+			reader.releaseLock();
+		}
+		const after = await this.authorizedFile(fileId, signal);
+		if (after.version !== before.version || !after.capabilities?.canDownload)
+			throw new Error("Child changed during verification");
+		return after;
+	}
+
 	async scan(
 		catalog: DriveCatalog,
 		signal: AbortSignal,
@@ -263,6 +295,7 @@ export class DriveConnector {
 				const end = Math.min(source.bytes, offset + budget.chunkBytes) - 1;
 				const length = end - offset + 1;
 				if (length > budget.remainingBytes) throw new Error("Download budget exhausted");
+				await budget.reserve?.(length);
 				budget.remainingBytes -= length;
 				const url = new URL(`${API}/${id(fileId)}`);
 				url.search = "alt=media&supportsAllDrives=true";

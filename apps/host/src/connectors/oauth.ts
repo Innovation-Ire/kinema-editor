@@ -280,6 +280,21 @@ export class HostOAuth {
 		await hostId(this.store);
 		await this.store.write(this.key("openai"), JSON.stringify(session));
 	}
+	/** Trusted headless provisioning only; never accept credentials from project HTTP requests. */
+	async provisionDrive(session: Session) {
+		if (
+			!this.google ||
+			session.clientId !== this.google.clientId ||
+			!session.scope.split(" ").includes(DRIVE_SCOPE) ||
+			!session.backgroundConsentAt ||
+			!session.refreshToken ||
+			!session.accessToken ||
+			!Number.isFinite(session.expiresAt)
+		)
+			throw new Error("Invalid provisioned Drive grant");
+		await this.save("drive", this.generations.get("drive") ?? 0, session);
+	}
+
 	async disconnect(provider: Provider): Promise<{ revoked: boolean }> {
 		this.generations.set(provider, (this.generations.get(provider) ?? 0) + 1);
 		for (const [state, pending] of this.pending)

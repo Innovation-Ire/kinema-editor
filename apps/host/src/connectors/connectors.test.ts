@@ -431,6 +431,19 @@ describe("plan model capability", () => {
 			stream: true,
 		});
 		expect(requests[0]).not.toHaveProperty("max_output_tokens");
+		expect(requests[0]).not.toHaveProperty("background");
+		await expect(
+			model.turn(
+				[
+					{
+						role: "user",
+						content: [{ type: "input_image", image_url: "https://outside.example/video.mp4", detail: "low" }],
+					},
+				],
+				"safe",
+				signal(),
+			),
+		).rejects.toThrow("audio and video");
 	});
 	it("refuses fallback or interrupted completion", async () => {
 		const missing = new PlanModel(
