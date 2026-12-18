@@ -1,3 +1,5 @@
+import { bulkUpdateVideosBody, updateVideoBody, reorderVersionsBody } from "#shared/contract.ts";
+import { parseBody, requireWrite } from "../../../worker/api/access.ts";
 import { join } from "node:path";
 import { PostgresObjectStore } from "./objects.ts";
 import { attachmentsRoutes } from "./attachments.ts";
@@ -243,6 +245,56 @@ export function createLegacyService(options: LegacyOptions) {
 		c.set("sessionId", session.id);
 		await next();
 	});
+	routes.use("/api/videos/*", async (c, next) => {
+		const single = /^\/api\/videos\/([^/]+)$/.exec(c.req.path);
+		const reorder = /^\/api\/videos\/([^/]+)\/versions$/.exec(c.req.path);
+		const bulk = c.req.method === "POST" && c.req.path === "/api/videos/bulk-update";
+		if (!bulk && !(c.req.method === "PATCH" && (single || reorder))) return next();
+		requireWrite(c.var.user);
+		let ids: string[], folderId: string | undefined;
+		if (bulk) {
+			const body = await parseBody(c, bulkUpdateVideosBody);
+			ids = body.ids;
+			folderId = body.patch.folderId;
+		} else if (reorder) {
+			await parseBody(c, reorderVersionsBody);
+			ids = [decodeURIComponent(reorder[1]!)];
+		} else {
+			const body = await parseBody(c, updateVideoBody);
+			ids = [decodeURIComponent(single![1]!)];
+			folderId = body.folderId;
+		}
+		if (!reorder && folderId === undefined) return next();
+		const db = (c.env.DB as unknown as LegacyDatabase).connection;
+		const stacks = (
+			await db.query(
+				"SELECT DISTINCT version_stack_id FROM videos WHERE id=ANY($1::text[]) ORDER BY version_stack_id",
+				[ids],
+			)
+		).rows;
+		for (const stack of stacks)
+			await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1,1))", [stack.version_stack_id]);
+		const protectedRows = (
+			await db.query(
+				`SELECT v.id FROM videos v WHERE v.version_stack_id=ANY($1::text[]) AND ($2::text IS NULL OR v.project_id<>$2) AND (
+   EXISTS(SELECT 1 FROM host_sequences s WHERE s.stack_id=v.version_stack_id)
+   OR EXISTS(SELECT 1 FROM host_publications p WHERE p.video_id=v.id)
+   ${reorder ? "" : "OR EXISTS(SELECT 1 FROM host_media m WHERE m.video_id=v.id)"}
+  ) LIMIT 1`,
+				[stacks.map((s) => s.version_stack_id), reorder ? null : folderId],
+			)
+		).rows;
+		if (protectedRows.length)
+			throw new HostError(
+				"host_identity_conflict",
+				reorder
+					? "This stack belongs to an editor sequence. Restore a revision in the editor instead of reordering legacy versions."
+					: "Host-backed originals and editor sequence stacks cannot move across folders.",
+				409,
+			);
+		await next();
+	});
+
 	routes.use("/api/search", async (c, next) => {
 		if ((c.req.query("types") ?? "").split(",").some((t) => ["frames", "speech", "shots"].includes(t)))
 			return disabled(c);

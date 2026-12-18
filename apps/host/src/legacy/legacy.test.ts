@@ -55,7 +55,7 @@ test("existing review handlers on PostgreSQL: drawings, replies, queries, versio
 			} as unknown as Env),
 		);
 		assert.equal((await pool.query("SELECT name FROM teams")).rows[0]!.name, "Custom host");
-  await pool.query("DELETE FROM teams");
+		await pool.query("DELETE FROM teams");
 
 		await assert.rejects(
 			compatibility.batch([
@@ -129,6 +129,96 @@ test("existing review handlers on PostgreSQL: drawings, replies, queries, versio
 		const video = (
 			await request("/videos", "POST", { folderId: folder.id, kind: "cut", title: "Review cut" })
 		).video;
+		const destination = (await request("/folders", "POST", { name: "Move destination" })).folder;
+		const ordinary = (
+			await request("/videos", "POST", { folderId: folder.id, kind: "cut", title: "Movable" })
+		).video;
+		await request(`/videos/${ordinary.id}`, "PATCH", { folderId: destination.id });
+		await request("/videos/bulk-update", "POST", { ids: [ordinary.id], patch: { folderId: folder.id } });
+		const original = (
+			await request("/videos", "POST", { folderId: folder.id, kind: "raw", title: "Host original" })
+		).video;
+		await pool.query(
+			"INSERT INTO host_media(id,project_id,video_id,kind,original_name,local_path,sha256,size_bytes,status,metadata) VALUES('guard-media',$1,$2,'original','original.mp4','/fixture/original',repeat('a',64),12,'ready','{}')",
+			[folder.id, original.id],
+		);
+		const cut = (
+			await request("/videos", "POST", { folderId: folder.id, kind: "cut", title: "Published cut" })
+		).video;
+		const sibling = (await request(`/videos/${cut.id}/versions`, "POST", {})).video;
+		await pool.query(
+			"INSERT INTO host_sequences(id,project_id,name,width,height,rate_num,rate_den,start_timecode,audio_sample_rate,stack_id) VALUES('guard-seq',$1,'Sequence',320,180,24,1,'00:00:00:00',48000,$2)",
+			[
+				folder.id,
+				(await pool.query("SELECT version_stack_id FROM videos WHERE id=$1", [cut.id])).rows[0]!
+					.version_stack_id,
+			],
+		);
+		await pool.query(
+			"INSERT INTO host_requests(id,project_id,sequence_id,requester_id,action,idempotency_key,input_hash,instructions) VALUES('guard-request',$1,'guard-seq',$2,'edit','guard','hash','fixture')",
+			[folder.id, first.session.userId],
+		);
+		await pool.query(
+			"INSERT INTO host_revisions(id,sequence_id,author_id,request_id,snapshot,operations) VALUES('guard-revision','guard-seq',$1,'guard-request','{}','[]')",
+			[first.session.userId],
+		);
+		await pool.query("UPDATE host_sequences SET head_revision_id='guard-revision' WHERE id='guard-seq'");
+		await pool.query(
+			"INSERT INTO host_jobs(id,request_id,sequence_id,kind,revision_id) VALUES('guard-job','guard-request','guard-seq','edit','guard-revision')",
+		);
+		await pool.query(
+			`INSERT INTO host_artifacts(id,job_id,revision_id,profile,local_path,sha256,size_bytes,validation) VALUES('guard-artifact','guard-job','guard-revision','{}','/fixture/render',repeat('b',64),12,'{"valid":true}')`,
+		);
+		await pool.query(
+			"INSERT INTO host_publications(revision_id,request_id,video_id,artifact_id) VALUES('guard-revision','guard-request',$1,'guard-artifact')",
+			[cut.id],
+		);
+		const before = (
+			await pool.query("SELECT id,project_id,version_number,superseded_by_id FROM videos ORDER BY id")
+		).rows;
+		async function conflict(path: string, method: string, body: unknown) {
+			const response = await app.request(`https://kinema.example/api${path}`, {
+				method,
+				headers: {
+					cookie: first.cookie.split(";")[0]!,
+					origin: sessions.origin,
+					"x-csrf-token": first.csrfToken,
+					"content-type": "application/json",
+				},
+				body: JSON.stringify(body),
+			});
+			assert.equal(response.status, 409);
+			const result = (await response.json()) as any;
+			assert.equal(result.error.code, "host_identity_conflict");
+			return result;
+		}
+		for (const id of [original.id, cut.id, sibling.id]) {
+			await conflict(`/videos/${id}`, "PATCH", { folderId: destination.id });
+			await conflict("/videos/bulk-update", "POST", {
+				ids: [ordinary.id, id],
+				patch: { folderId: destination.id },
+			});
+		}
+		assert.match(
+			(await conflict(`/videos/${sibling.id}/versions`, "PATCH", { order: [sibling.id, cut.id] })).error
+				.message,
+			/Restore/,
+		);
+		assert.deepEqual(
+			(await pool.query("SELECT id,project_id,version_number,superseded_by_id FROM videos ORDER BY id")).rows,
+			before,
+		);
+		assert.equal(
+			(await pool.query("SELECT head_revision_id FROM host_sequences WHERE id='guard-seq'")).rows[0]!
+				.head_revision_id,
+			"guard-revision",
+		);
+		await request(`/videos/${original.id}`, "PATCH", { folderId: folder.id, title: "Renamed original" });
+		await request("/videos/bulk-update", "POST", {
+			ids: [cut.id, sibling.id],
+			patch: { folderId: folder.id },
+		});
+
 		const annotation = {
 			v: 1,
 			shapes: [
@@ -165,7 +255,7 @@ test("existing review handlers on PostgreSQL: drawings, replies, queries, versio
 		);
 		assert.deepEqual(versions.map((v) => v.video.versionNumber).sort(), [2, 3, 4]);
 		assert.equal((await request(`/videos/${video.id}?expand=versions,comments,folder`)).video.id, video.id);
-		assert.equal((await request("/videos?sort=title")).data.length, 1);
+		assert.equal((await request("/videos?sort=title")).data.length, 4);
 		assert.equal((await request(`/videos/${video.id}/versions`)).data.length, 4);
 		const variant = (await request(`/videos/${video.id}/variants`, "POST", { variant: "Warm" })).video;
 		await request(`/videos/${variant.id}`, "PATCH", { picked: true });
