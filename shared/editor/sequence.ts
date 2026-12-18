@@ -12,8 +12,10 @@ import {
 import { convertFrames, rangeDuration, timecodeFrames } from "./time.ts";
 
 export class SequenceValidationError extends Error {
-	constructor(public readonly issues: readonly string[]) {
+	readonly issues: readonly string[];
+	constructor(issues: readonly string[]) {
 		super(issues.join("; "));
+		this.issues = issues;
 		this.name = "SequenceValidationError";
 	}
 }
