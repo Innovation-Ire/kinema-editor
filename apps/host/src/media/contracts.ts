@@ -1,0 +1,87 @@
+/** Persistence adapters must use PostgreSQL; filesystem bytes are never application metadata. */
+export type Rate = { numerator: number; denominator: number };
+export type MediaDescriptor = {
+	id: string;
+	fingerprint: string;
+	frameRate: Rate;
+	durationFrames: number;
+	hasVideo: boolean;
+	hasAudio: boolean;
+	variableFrameRate: boolean;
+	sourceTimecode?: string;
+	filename: string;
+};
+export type MediaRecord = {
+	id: string;
+	projectId: string;
+	fingerprint: string;
+	filename: string;
+	contentType: string;
+	size: number;
+	path: string;
+	descriptor: MediaDescriptor;
+	probe: MediaProbe;
+};
+export type MediaProbe = {
+	duration: number;
+	streams: {
+		index: number;
+		kind: "video" | "audio";
+		codec: string;
+		width?: number;
+		height?: number;
+		rate?: Rate;
+		sampleRate?: number;
+		duration?: number;
+		frameCount?: number;
+		startTime?: number;
+	}[];
+	variableFrameRate: boolean;
+	sourceTimecode?: string;
+};
+export type UploadRecord = {
+	id: string;
+	projectId: string;
+	filename: string;
+	contentType: string;
+	size: number;
+	checksum: string;
+	offset: number;
+	expiresAt: number;
+	mediaId?: string;
+};
+export type TranscriptCue = { start: number; end: number; text: string };
+export interface MediaRepository {
+	get(projectId: string, id: string): Promise<MediaRecord | null>;
+	/** Unique (projectId, fingerprint); return the existing record on a retry. */
+	put(record: MediaRecord): Promise<MediaRecord>;
+	relink(projectId: string, id: string, path: string): Promise<void>;
+	createUpload(record: UploadRecord): Promise<void>;
+	/** Hold a project-scoped advisory lock, including across filesystem work. */
+	withUpload<T>(
+		projectId: string,
+		id: string,
+		task: (record: UploadRecord, save: (next: UploadRecord) => Promise<void>) => Promise<T>,
+	): Promise<T>;
+	transcript(projectId: string, mediaId: string): Promise<TranscriptCue[] | null>;
+}
+export type MediaAction = "read" | "import" | "download" | "render" | "export";
+export type Authorize<Context> = (context: Context, projectId: string, action: MediaAction) => Promise<void>;
+export type ToolRunner = (
+	tool: "ffmpeg" | "ffprobe",
+	args: readonly string[],
+	options?: {
+		signal?: AbortSignal;
+		timeoutMs?: number;
+		onProgress?: (seconds: number) => void;
+	},
+) => Promise<string>;
+export class MediaError extends Error {
+	constructor(
+		public readonly code: string,
+		message: string,
+	) {
+		super(message);
+		this.name = "MediaError";
+	}
+}
