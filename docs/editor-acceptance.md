@@ -545,3 +545,29 @@ Debian descriptor signer and x264 upstream commit; approve source/native/signing
 execution and GPL corresponding-source/redistribution plan. No upstream sources
 or native tools were downloaded or executed. These source changes do not finish
 Mac packaging, live providers, browser or Resolve acceptance.
+
+## Approval-gated FFmpeg pipeline integration
+
+After `25eb362`, the branch adds `scripts/editor/ffmpeg-execution.ts`, its offline
+fixture suite, and CLI integration. Default planning remains read-only. Execution
+fails before work/tool invocation because `approvedPolicy` is intentionally null;
+caller manifests and acknowledgment variables cannot create trust anchors.
+The policy contract binds raw manifest bytes, independently approved Debian
+signer, execution-tool closure, Electron plist and complete SDK file inventory.
+
+The authored pipeline captures verification command status/authenticated Debian
+plaintext, checks archive identity, creates fresh contained directories, validates
+both archives before extraction, builds/relocates/isolates original prefixes,
+audits executables, conditionally signs, and machine-checks probe/decode smoke
+results before recording success. Fixture adapters assert ordering and rejection
+of absent/untrusted policy, approval, architecture, manifest/evidence/SDK,
+signatures, unsafe listings and bad smoke/decode results. No fixture invokes a
+native verification/build/signing tool. The integrated CLI test also catches and
+covers the dynamic-import/top-level-await cycle fixed during this checkpoint.
+
+All 22 combined Node fixtures pass, scoped strict TypeScript and Biome pass, and
+`git diff --check` passes. Logs: `.hoplite/artifacts/ffmpeg-execution-fixtures.log`
+and `.hoplite/artifacts/ffmpeg-execution-typecheck.log`. These are fixture results,
+not native acceptance. Exact missing signer/keyring/tool version/origin approval
+and SDK policy inputs are itemized in `docs/editor-runtime-supply.md`; production
+execution, source acquisition, native signing and GPL distribution remain blocked.

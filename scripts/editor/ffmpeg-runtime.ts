@@ -2,7 +2,13 @@ import { createHash } from "node:crypto";
 import { lstat, readFile } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { auditDeploymentTarget, type Command, parseLinks, parseRpaths } from "./postgres-runtime.ts";
+import {
+	auditDeploymentTarget,
+	type Command,
+	electronEvidence,
+	parseLinks,
+	parseRpaths,
+} from "./postgres-runtime.ts";
 
 export const sources = {
 	ffmpeg: {
@@ -383,7 +389,7 @@ export function buildPlan(input: Input) {
 		cwd: output,
 	});
 	return {
-		mode: "plan-only; no executor",
+		mode: "read-only plan; execution requires independently approved repository policy",
 		sources,
 		input,
 		prefix,
@@ -456,27 +462,38 @@ async function main() {
 	const args = process.argv.slice(2);
 	const values: Record<string, string> = {};
 	let verify = false;
+	let executeRequested = false;
+	let sign = false;
 	for (let i = 0; i < args.length; i++) {
 		const key = args[i];
 		if (key === "--verify-inputs" && !verify) {
 			verify = true;
 			continue;
 		}
+		if (key === "--execute" && !executeRequested) {
+			executeRequested = true;
+			continue;
+		}
+		if (key === "--sign" && !sign) {
+			sign = true;
+			continue;
+		}
 		const value = args[++i];
 		if (
 			!key ||
-			!["--manifest", "--work", "--arch", "--deployment-target"].includes(key) ||
+			!["--manifest", "--work", "--arch", "--deployment-target", "--electron-info"].includes(key) ||
 			!value ||
 			value.startsWith("--") ||
 			values[key]
 		)
 			throw new Error(
-				"Usage: ffmpeg-runtime.ts --manifest FILE --work /new/build --arch arm64|x64 --deployment-target VERSION [--verify-inputs]; no execution supported.",
+				"Usage: ffmpeg-runtime.ts --manifest FILE --work /new/build --arch arm64|x64 --deployment-target VERSION [--verify-inputs] [--execute --electron-info FILE [--sign]]; execution requires approved repository trust policy.",
 			);
 		values[key] = value;
 	}
 	if (!values["--manifest"] || !values["--work"]) throw new Error("Missing manifest/work.");
-	const manifest = parseManifest(JSON.parse(await readFile(values["--manifest"], "utf8")));
+	const manifestBytes = await readFile(values["--manifest"]);
+	const manifest = parseManifest(JSON.parse(manifestBytes.toString("utf8")));
 	const targets = JSON.parse(
 		await readFile(new URL("../../apps/desktop/runtime-targets.json", import.meta.url), "utf8"),
 	);
@@ -488,8 +505,33 @@ async function main() {
 		arch: values["--arch"] as Input["arch"],
 		deploymentTarget: values["--deployment-target"],
 	});
+	if (sign && !executeRequested) throw new Error("--sign requires --execute.");
+	if (executeRequested) {
+		const info = values["--electron-info"];
+		if (!info) throw new Error("--execute requires --electron-info from pinned Electron.");
+		const desktop = JSON.parse(
+			await readFile(new URL("../../apps/desktop/package.json", import.meta.url), "utf8"),
+		);
+		if (targets.electronVersion !== desktop.devDependencies.electron)
+			throw new Error("Shared target must match pinned Electron.");
+		electronEvidence(await readFile(info, "utf8"), desktop.devDependencies.electron);
+		const { execute } = await import("./ffmpeg-execution.ts");
+		const result = await execute(plan.input, {
+			execute: true,
+			sign,
+			approval: process.env.KINEMA_FFMPEG_BUILD_APPROVAL,
+			manifestBytes,
+			electronInfo: info,
+		});
+		process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+		return;
+	}
 	process.stdout.write(
 		`${JSON.stringify({ ...plan, verification: verify ? await verifyInputs(manifest) : "not requested; all hashes/signatures pending" }, null, 2)}\n`,
 	);
 }
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main();
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
+	main().catch((error: unknown) => {
+		console.error(error);
+		process.exitCode = 1;
+	});

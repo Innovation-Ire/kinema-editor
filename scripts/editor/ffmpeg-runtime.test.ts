@@ -208,6 +208,14 @@ test("CLI defaults to planning without reading supplied artifacts or creating di
 		assert.match(JSON.parse(result.stdout).verification, /not requested/);
 		for (const flags of [["--execute"], ["--verify-inputs"], ["--arch", "x64"]])
 			assert.notEqual(run(flags).status, 0);
+		const info = join(directory, "Info.plist");
+		await writeFile(
+			info,
+			"<key>CFBundleShortVersionString</key><string>43.9.1</string><key>LSMinimumSystemVersion</key><string>12.0</string>",
+		);
+		const blocked = run(["--execute", "--electron-info", info]);
+		assert.notEqual(blocked.status, 0);
+		assert.match(blocked.stderr, /No independently approved repository trust policy/);
 		await assert.rejects(lstat(work), { code: "ENOENT" });
 		const source = await readFile(new URL("./ffmpeg-runtime.ts", import.meta.url), "utf8");
 		assert.doesNotMatch(source, /node:child_process|\bfetch\s*\(|\bspawn\s*\(|\bexec\s*\(/);

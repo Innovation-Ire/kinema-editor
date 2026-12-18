@@ -80,3 +80,14 @@ its required tool/evidence manifest and the acceptance ledger for focused checks
 Supplied tool hashes are inventory, not authorization or upstream authenticity.
 Exact GPG/keyring/pkg-config/toolchain approval, real signature/upstream matching,
 native builds and GPL redistribution/corresponding-source closure remain pending.
+
+## Authenticated pipeline authoring follow-up
+
+After `25eb362`, FFmpeg CLI execution is wired to an approval-gated orchestration
+module, with a deliberately absent repository trust policy. It therefore remains
+unusable for production native execution until independently approved anchors
+are committed; a supplied manifest cannot authorize itself. Fresh-directory,
+authenticated-command ordering, prefix isolation, binary audits and codec-smoke
+interpretation now have offline fixture coverage. Combined Node fixtures, scoped
+strict TypeScript/Biome and diff checks pass; exact external anchors and canonical
+SDK/path limitations are documented in the supply contract. No native actions ran.

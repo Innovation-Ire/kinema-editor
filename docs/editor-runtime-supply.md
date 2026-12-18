@@ -163,10 +163,12 @@ staging/packaging remain separate requirements.
 ## Offline FFmpeg input verification and command construction
 
 `scripts/editor/ffmpeg-runtime.ts` now constructs the FFmpeg 5.1.9 / x264 r3095
-Mac build plan from an explicit local manifest. It has **no executor**: `--execute`
-is rejected. Default planning reads only the manifest/configuration; optional
+Mac build plan from an explicit local manifest. Its default remains read-only. A separately guarded execution pipeline is described
+below; no approved production trust policy is configured. Default planning reads
+only the manifest/configuration; optional
 `--verify-inputs` additionally hashes regular local files without running them.
-No archive extraction, signature tool, configure script, compiler or binary runs.
+Planning and input-hashing modes run no archive extraction, signature tool,
+configure script, compiler or binary.
 
 ```sh
 pnpm editor:ffmpeg-runtime --manifest /approved/ffmpeg-inputs.json \
@@ -219,3 +221,73 @@ proof, actual codec/application tests on both Mac architectures, final signed
 hashes, GPL notices/corresponding sources and redistribution approval remain
 release gates. The existing staging/package entrypoint is unchanged and still
 requires complete, approved runtime trees.
+
+
+## Authenticated execution integration and missing trust anchors
+
+The execution pipeline is authored separately in `scripts/editor/ffmpeg-execution.ts`.
+Production execution remains fail-closed: no independently approved repository
+trust policy is populated. Supplied manifest hashes or an environment acknowledgment
+cannot populate that policy or authorize their own tools. The policy must be a
+reviewed repository change after approval, never a CLI-supplied override.
+
+Exact missing approval evidence for that policy is:
+
+- A digest of the complete approved input manifest binding every tool version,
+  local path, hash and origin, including GPG `gpgv` and its runtime libraries,
+  the matching binary FFmpeg release-key keyring, and the Debian archive keyring.
+  No GPG release version or binary supply has been approved. The expected FFmpeg
+  primary fingerprint is already pinned; a user-written status record is not proof.
+- The independently approved primary signer fingerprint for
+  `x264_0.164.3095+gitbaee400-3.dsc` from the exact Debian URL above. A generic
+  Debian keyring is not a signer pin. Its authenticated plaintext must bind the
+  exact `.orig.tar.gz` name/hash/size; a separately approved evidence artifact must
+  establish correspondence to upstream commit `baee400fa9ced6f5481a728138fed6e867b0ff7f`.
+- Exact approved `pkg-config`/`pkgconf` implementation, version, binary hash,
+  upstream origin and dependent libraries. Neither a Homebrew installation nor
+  arbitrary `/usr/local/bin/pkg-config` is accepted as implicit supply.
+- Approved native Xcode/SDK/tool versions and contents for each architecture,
+  including shell, clang, make, ar, ranlib, tar, mv, otool and codesign. Xcode 16.4
+  is a proposal, not an approved or inspected toolchain. An SDK identity text
+  file alone does not establish its contents.
+- Explicit permission to run source verification tools, extraction, compilation,
+  relocation, ad-hoc signing and codec smoke. The acknowledgment is a guard only.
+  Distribution remains a separate GPL/patent/corresponding-source approval.
+
+No source, keyring, tool binary or native operation was acquired/executed to
+populate these missing anchors. Until independently reviewed anchors are present,
+requesting execution must fail before creating its work directory or invoking a
+tool. Offline fixtures can exercise ordering with synthetic injected adapters;
+they do not establish native compilation or authentic upstream signatures.
+
+When a future reviewed policy is populated, `--execute --electron-info <path>`
+selects the pipeline; `--sign` additionally selects ad-hoc signing. The execution
+acknowledgment is `KINEMA_FFMPEG_BUILD_APPROVAL=approved-ffmpeg-5.1.9-build-relocate-smoke`,
+or `approved-ffmpeg-5.1.9-build-relocate-sign-smoke` when signing is requested.
+Neither value grants permission or bypasses the absent repository policy.
+
+The executor binds original manifest bytes to the policy digest, verifies all
+local inputs and approved execution-closure files, checks pinned Electron plist
+bytes/version/minimum, and hashes a sorted SDK file inventory before creating
+any directory. Paths must be canonical and nonsymlinked (on macOS use canonical
+`/private/tmp`, not the `/tmp` alias); SDK symlinks currently fail closed and need
+an explicitly reviewed supply layout, not an audit bypass. All source/build work
+is contained in an absent owner-only directory separate from inputs.
+
+It captures real GPG status from the verification commands, validates the pinned
+FFmpeg and Debian primary signers, binds authenticated descriptor output to the
+archive digest/size, then validates both listings before either extraction.
+Only then does it compile, relocate, isolate original source/x264 prefixes,
+audit both Mach-O executables and optionally sign. Probe JSON must contain the
+expected h264/AAC streams, geometry, pixel format, sample rate, positive frame
+counts/size and bounded duration; decode must exit successfully before a final
+manifest is written. These paths have only run against synthetic injected
+adapters, never a native toolchain. They do not verify application-level media
+behavior or confer distribution clearance.
+
+GPG verification uses `gpgv --output` to recover authenticated clearsigned text
+and a dedicated explicit keyring/status channel, as documented by
+https://www.gnupg.org/documentation/manuals/gnupg/gpgv.html. `gpgv` trusts its keyring
+and does not independently establish current key expiry/revocation status; the
+reviewed keyring/signer approval must include that assessment. Rejecting adverse
+status records does not replace independently reviewed key validity.
