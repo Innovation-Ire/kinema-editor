@@ -172,10 +172,19 @@ export function createAgentService(options: AgentServiceOptions) {
 				.filter((c) => document.tracks.some((t) => t.id === c.trackId && t.kind === "video"))
 				.sort((a, b) => a.timelineStart - b.timelineStart);
 			request.shotFrames = picture.map((c) => c.timelineStart + Math.floor(c.duration / 2));
+			const timelineFrames = Math.max(0, ...document.clips.map((clip) => clip.timelineStart + clip.duration));
 			const getFrame = async (frame: number, layers?: unknown) => {
+				if (!Number.isSafeInteger(frame) || frame < 0 || frame >= timelineFrames) return;
 				const target = picture.find((c) => c.timelineStart <= frame && frame < c.timelineStart + c.duration);
-				if (!target) return;
 				await report(`Reading frame ${frame}`, "timeline.frame");
+				if (!target)
+					return {
+						clipId: "timeline-gap",
+						frame,
+						image: (
+							await previewGraphics(undefined, document, frame, layers ?? document.graphics ?? [])
+						).toString("base64"),
+					};
 				const media = await options.media.resolve(
 					context,
 					request.projectId,

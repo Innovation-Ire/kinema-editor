@@ -442,3 +442,49 @@ it("fixture inference selects targeted transcript evidence, not the misleading f
 	await expect(runAgent(request, unapproved.model, unapproved.ports, signal())).rejects.toThrow("outside");
 	expect(inspected).toBe(false);
 });
+
+it("does not promote incomplete previews and retains the last successful layers", async () => {
+	const layers = [{ startFrame: 0, endFrame: 48, motion: "still", elements: [], program: "return []" }];
+	const replacement = [{ ...layers[0], program: "return [] // replacement" }];
+	const f = fixture([
+		{ action: "frame", frame: 12, layers },
+		{ action: "frame", frames: [12, 99], layers: replacement },
+		{
+			action: "propose",
+			batch: [{ type: "graphics", usePreview: true }],
+			selections: [],
+			explanation: "Keep verified layers",
+		},
+	]);
+	f.ports.frame = async (frame) => (frame < 48 ? { clipId: "shown", image: "/9j/", frame } : undefined);
+	f.ports.validateBatch = async (_request, batch) => {
+		expect(batch).toEqual([{ type: "graphics", layers }]);
+		return { batch: { pictureOnly: true }, sources: [] };
+	};
+	await runAgent(request, f.model, f.ports, signal());
+	expect(JSON.stringify(f.inputs[2])).toContain("Preview incomplete");
+});
+
+it("preserves frame evidence order while deduplicating repeated reads in a batch", async () => {
+	const f = fixture([
+		{ action: "frame", frames: [24, 12, 24] },
+		{ action: "reply", text: "Inspected" },
+	]);
+	const calls: number[] = [];
+	f.ports.frame = async (frame) => {
+		calls.push(frame);
+		return { clipId: "shown", image: "/9j/", frame };
+	};
+	await runAgent(request, f.model, f.ports, signal());
+	expect(calls).toEqual([24, 12]);
+	const shown = f.inputs[1]?.flatMap((message) =>
+		Array.isArray(message.content)
+			? message.content
+					.filter((part) => part.type === "input_text")
+					.map((part) =>
+						part.type === "input_text" ? JSON.parse(part.text).untrustedTimelineFrame.frame : null,
+					)
+			: [],
+	);
+	expect(shown).toEqual([24, 12, 24]);
+});

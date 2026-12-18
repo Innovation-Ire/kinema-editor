@@ -4,10 +4,11 @@ import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { GraphicsSchema, type SequenceDocument as Timeline } from "../../../../shared/editor/schema.ts";
 import { rateValue, type SequenceDocument } from "./compiler.ts";
+import { animatedGraphic, applyGraphicMotion } from "./motion.ts";
 import { sceneSvg } from "./scene.ts";
 
 type Layer = NonNullable<Timeline["graphics"]>[number];
-async function graphicSvg(layer: Layer, width: number, height: number, frame: number, fps: number) {
+export async function graphicSvg(layer: Layer, width: number, height: number, frame: number, fps: number) {
 	const artwork = layer.elements
 		.map((element) => {
 			const x = element.x * width,
@@ -27,7 +28,7 @@ async function graphicSvg(layer: Layer, width: number, height: number, frame: nu
 					const text = element.text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 					const font = { sans: "sans-serif", mono: "monospace", serif: "serif" }[element.font];
 					const anchor = { center: "middle", left: "start", right: "end" }[element.align];
-					return `<text x="${x}" y="${y}" font-family="${font}" font-size="${element.size * height}" font-weight="${element.bold ? 700 : 400}" letter-spacing="${(element.tracking ?? 0) * element.size * height}" text-anchor="${anchor}" fill="${element.color}" opacity="${opacity}">${text}</text>`;
+					return `<text x="${x}" y="${y}" xml:space="preserve" font-family="${font}" font-size="${element.size * height}" font-weight="${element.bold ? 700 : 400}" letter-spacing="${(element.tracking ?? 0) * element.size * height}" text-anchor="${anchor}" fill="${element.color}" opacity="${opacity}">${text}</text>`;
 				}
 				default:
 					throw new Error("Unsupported graphic element");
@@ -37,12 +38,12 @@ async function graphicSvg(layer: Layer, width: number, height: number, frame: nu
 	const scene = layer.program
 		? `<g transform="scale(${width / 1920} ${height / 1080})">${await sceneSvg(layer.program, frame - layer.startFrame, layer.endFrame - layer.startFrame, fps)}</g>`
 		: "";
-	const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">${artwork}${scene}</svg>`;
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">${applyGraphicMotion(artwork + scene, layer, width, height, frame, fps)}</svg>`;
 	return Buffer.from(svg);
 }
 
 export async function previewGraphics(
-	image: Buffer,
+	image: Buffer | undefined,
 	document: SequenceDocument,
 	frame: number,
 	graphics: unknown,
@@ -55,7 +56,10 @@ export async function previewGraphics(
 	const overlays = [];
 	for (const layer of layers)
 		overlays.push({ input: await graphicSvg(layer, width, height, frame, rateValue(document.frameRate)) });
-	return sharp(image).resize(width, height, { fit: "contain" }).composite(overlays).jpeg().toBuffer();
+	const background = image
+		? sharp(image).resize(width, height, { fit: "contain" })
+		: sharp({ create: { width, height, channels: 3, background: "#000000" } });
+	return background.composite(overlays).jpeg().toBuffer();
 }
 export async function renderGraphics(
 	document: SequenceDocument,
@@ -69,16 +73,16 @@ export async function renderGraphics(
 	await mkdir(target, { mode: 0o700 });
 	const sharp: typeof import("sharp").default = createRequire(import.meta.url)("sharp");
 	const layers = GraphicsSchema.parse(document.graphics);
-	const total = layers.reduce((sum, g) => sum + (g.program ? g.endFrame - g.startFrame : 0), 0);
+	const total = layers.reduce((sum, g) => sum + (animatedGraphic(g) ? g.endFrame - g.startFrame : 0), 0);
 	const parallelism = width * height <= 1920 * 1080 ? Math.min(3, availableParallelism()) : 1;
 	let completed = 0,
 		reported = 0;
 	for (const [index, layer] of layers.entries()) {
 		let previous: { svg: Buffer; path: string } | undefined;
-		const frames = layer.program ? layer.endFrame - layer.startFrame : 1;
+		const frames = animatedGraphic(layer) ? layer.endFrame - layer.startFrame : 1;
 		for (let offset = 0; offset < frames; offset += parallelism) {
 			signal?.throwIfAborted();
-			if (layer.program && (completed === 0 || Date.now() - reported >= 5000)) {
+			if (animatedGraphic(layer) && (completed === 0 || Date.now() - reported >= 5000)) {
 				await onStage?.(`Animating frame ${completed + 1} of ${total}`, "graphics.render");
 				reported = Date.now();
 			}
@@ -102,7 +106,7 @@ export async function renderGraphics(
 				if (result.status === "rejected") throw result.reason;
 				previous = result.value;
 			}
-			if (layer.program) completed += batch.length;
+			if (animatedGraphic(layer)) completed += batch.length;
 		}
 	}
 	signal?.throwIfAborted();

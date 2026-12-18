@@ -13,6 +13,37 @@ const vertices = [
 ];
 
 describe("scripted scene drawings", () => {
+	it("preserves exact Unicode copy, spacing and punctuation without admitting markup", () => {
+		const content = '  “Café”  e\u0301 — العربية 中文 👩‍💻 <title> & "quotes"  ';
+		const svg = drawScene([["text", content, 40, 80, 24, "#ffffff"]]);
+		expect(svg).toContain('xml:space="preserve"');
+		expect(svg).toContain('>  “Café”  e\u0301 — العربية 中文 👩‍💻 &lt;title&gt; &amp; "quotes"  </text>');
+		expect(svg).not.toContain("<title>");
+	});
+	it("accepts bounded long copy and empty animation text without truncation", () => {
+		const content = "A".repeat(512);
+		expect(drawScene([["text", content, 0, 40, 24, "#ffffff"]])).toContain(`>${content}</text>`);
+		expect(drawScene([["text", "", 0, 40, 24, "#ffffff"]])).toContain("></text>");
+		expect(() => drawScene([["text", `${content}A`, 0, 40, 24, "#ffffff"]])).toThrow(/512/);
+	});
+	it("rejects invalid XML characters and line separators consistently", () => {
+		for (const invalid of [
+			"\0",
+			"\t",
+			"\n",
+			"\r",
+			"\u007f",
+			"\ud800",
+			"\udfff",
+			"\ufffe",
+			"\uffff",
+			"\u2028",
+			"\u2029",
+		])
+			expect(() => drawScene([["text", `Before${invalid}after`, 0, 40, 24, "#ffffff"]])).toThrow(
+				/Command 1: Use a single line/,
+			);
+	});
 	it("renders gradients, curves, text and overlapping shapes to pixels", async () => {
 		const sharp: typeof import("sharp").default = createRequire(import.meta.url)("sharp");
 		const svg = drawScene([

@@ -350,3 +350,21 @@ it("stops a first cut repeating the same invalid plan", async () => {
 	).rejects.toMatchObject({ code: "invalid_cut" });
 	expect(f.seen).toHaveLength(2);
 });
+
+it("previews valid picture gaps on the export's black background without reading missing media", async () => {
+	const f = setup("ask", [
+		{ action: "frame", frame: 1 },
+		{ action: "reply", text: "Gap inspected" },
+	]);
+	const document = fixture();
+	document.clips = document.clips.filter((clip) => clip.timelineStart > 1);
+	const outcome = await f.agent.run(
+		f.request,
+		document,
+		{ id: "job", workerId: "worker", fence: "1" },
+		new AbortController().signal,
+	);
+	expect(outcome.kind).toBe("answer");
+	expect(JSON.stringify(f.seen[1])).toContain("timeline-gap");
+	expect(JSON.stringify(f.seen[1])).toContain("data:image/jpeg;base64,");
+});

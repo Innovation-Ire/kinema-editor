@@ -1,3 +1,5 @@
+import { GraphicTextSchema } from "../../../../shared/editor/schema.ts";
+
 function tuple(value: unknown, min: number, max: number, label: string): unknown[] {
 	if (!Array.isArray(value) || value.length < min || value.length > max)
 		throw new Error(`${label} needs ${min === max ? min : `${min}–${max}`} entries`);
@@ -119,13 +121,9 @@ export function drawScene(value: unknown): string {
 						11,
 						"text",
 					);
-					if (
-						typeof content !== "string" ||
-						content.length > 512 ||
-						/[\p{Cc}\p{Cs}\uFFFE\uFFFF]/u.test(content)
-					)
-						throw new Error("Use a single line of up to 512 characters");
-					text += content.length;
+					const parsed = GraphicTextSchema.safeParse(content);
+					if (!parsed.success) throw new Error("Use a single line of up to 512 characters");
+					text += parsed.data.length;
 					if (text > 4096) throw new Error("Scene exceeds 4096 text characters");
 					const align = anchor ?? "start";
 					if (align !== "start" && align !== "middle" && align !== "end")
@@ -134,9 +132,12 @@ export function drawScene(value: unknown): string {
 						font == null || font === "sans" ? "sans-serif" : font === "mono" ? "monospace" : font;
 					if (family !== "sans-serif" && family !== "monospace" && family !== "serif")
 						throw new Error("Use sans, mono or serif for font");
-					const escaped = content.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+					const escaped = parsed.data
+						.replaceAll("&", "&amp;")
+						.replaceAll("<", "&lt;")
+						.replaceAll(">", "&gt;");
 					svg.push(
-						`<text x="${number(x)}" y="${number(y)}" font-family="${family}" font-size="${number(size, 1, 1024)}" font-weight="${number(weight ?? 400, 100, 900)}" text-anchor="${align}" letter-spacing="${number(spacing ?? 0, -512, 512)}" fill="${paint(fill)}" opacity="${number(opacity ?? 1, 0, 1)}">${escaped}</text>`,
+						`<text xml:space="preserve" x="${number(x)}" y="${number(y)}" font-family="${family}" font-size="${number(size, 1, 1024)}" font-weight="${number(weight ?? 400, 100, 900)}" text-anchor="${align}" letter-spacing="${number(spacing ?? 0, -512, 512)}" fill="${paint(fill)}" opacity="${number(opacity ?? 1, 0, 1)}">${escaped}</text>`,
 					);
 					break;
 				}
