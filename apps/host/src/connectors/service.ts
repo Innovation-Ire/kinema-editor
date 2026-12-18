@@ -84,6 +84,10 @@ export class ConnectionService {
 		for (const connector of this.connectors.get(connectionId) ?? []) connector.stop();
 		this.connectors.delete(connectionId);
 	}
+	stopAll() {
+		for (const id of this.connectors.keys()) this.stop(id);
+	}
+
 	async modelStatus() {
 		const row = (
 			await this.repository.pool.query(

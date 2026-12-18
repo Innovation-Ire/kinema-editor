@@ -1,0 +1,87 @@
+import { join } from "node:path";
+import type { Hono } from "hono";
+import { createAgentService } from "../agent/service.ts";
+import type { HostEnv } from "../app.ts";
+import type { HostConfig } from "../config.ts";
+import type { HostRepository } from "../db/repository.ts";
+import type { JobContext, RunnerOptions } from "../jobs/runner.ts";
+import { privateDirectory } from "../media/files.ts";
+import { MediaService } from "../media/service.ts";
+import { type CredentialStore, LinuxCredentialStore } from "./credentials.ts";
+import { PlanModel } from "./model.ts";
+import { type GoogleClient, HostOAuth } from "./oauth.ts";
+import { ConnectorRepository } from "./postgres.ts";
+import { type ConnectionOptions, ConnectionService, createConnectionRoutes } from "./service.ts";
+
+export type ConnectorRuntimeOptions = {
+	config: HostConfig;
+	repository: HostRepository;
+	media: MediaService<JobContext>;
+	/** Native Mac shell must inject its Keychain-backed store. */
+	credentials?: CredentialStore;
+	google?: GoogleClient;
+	startSignIn?: ConnectionOptions["startSignIn"];
+};
+export type ConnectorRuntime = {
+	agent: RunnerOptions["agent"];
+	register(app: Hono<HostEnv>): void;
+	close(): Promise<void>;
+	connections: ConnectionService;
+};
+
+/** Run host migrations first. Construction performs no provider calls or capability claims. */
+export async function createConnectorRuntime(options: ConnectorRuntimeOptions): Promise<ConnectorRuntime> {
+	if (!options.credentials && process.platform !== "linux")
+		throw new Error("The native host must supply a protected system credential store");
+	const credentials =
+		options.credentials ?? new LinuxCredentialStore(join(options.config.dataDir, "credentials"));
+	const oauth = new HostOAuth(credentials, options.google);
+	const model = new PlanModel(() => oauth.accessToken("openai"));
+	const connections = new ConnectionService({
+		repository: new ConnectorRepository(options.repository.pool),
+		credentials,
+		oauth,
+		model,
+		google: options.google,
+		startSignIn: options.startSignIn,
+	});
+	const staging = await privateDirectory(join(options.config.dataDir, "drive-staging"));
+	// Only the internal connector receives this import root, never the browser's import service.
+	const media = new MediaService<JobContext>({ ...options.media.options, importRoots: [staging] });
+	const engine = createAgentService({
+		repository: options.repository,
+		media,
+		model,
+		connections,
+		driveStagingDirectory: staging,
+	});
+	const abort = new AbortController();
+	const active = new Set<Promise<unknown>>();
+	let registered = false;
+	return {
+		connections,
+		agent(request, document, lease, signal) {
+			if (abort.signal.aborted) return Promise.reject(new Error("Connector runtime is closed"));
+			const pending = engine.run(request, document, lease, AbortSignal.any([signal, abort.signal]));
+			active.add(pending);
+			void pending.then(
+				() => active.delete(pending),
+				() => active.delete(pending),
+			);
+			return pending;
+		},
+		register(app) {
+			if (registered || abort.signal.aborted)
+				throw new Error("Connector routes already registered or runtime closed");
+			registered = true;
+			// Parent registers session, exact-origin and CSRF middleware before calling this method.
+			app.route("/api/editor", createConnectionRoutes(connections));
+		},
+		async close() {
+			abort.abort();
+			model.invalidate();
+			connections.stopAll();
+			await Promise.allSettled([...active]);
+		},
+	};
+}
