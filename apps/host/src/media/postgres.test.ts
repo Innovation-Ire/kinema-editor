@@ -106,7 +106,7 @@ test("native PostgreSQL upload persistence, concurrency, HTTP isolation and retr
 			original.id,
 			JSON.stringify({ transcript: [{ start: 0, end: 1, text: "hello" }] }),
 		]);
-		assert.equal((await repository.transcript("project", original.id))?.[0].text, "hello");
+		assert.equal((await repository.transcript("project", original.id))?.[0]?.text, "hello");
 		const app = new Hono<MediaRouteEnv>();
 		app.use("*", async (c, next) => {
 			if (c.req.header("x-test-auth")) c.set("session", { userId: c.req.header("x-test-auth") as string });

@@ -44,7 +44,7 @@ const TYPES: Record<string, { extensions: string[]; signature: (b: Buffer) => bo
 	},
 	"audio/mpeg": {
 		extensions: [".mp3"],
-		signature: (b) => b.toString("ascii", 0, 3) === "ID3" || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0),
+		signature: (b) => b.toString("ascii", 0, 3) === "ID3" || (b[0] === 0xff && ((b[1] ?? 0) & 0xe0) === 0xe0),
 	},
 	"audio/flac": { extensions: [".flac"], signature: (b) => b.toString("ascii", 0, 4) === "fLaC" },
 	"video/x-msvideo": {

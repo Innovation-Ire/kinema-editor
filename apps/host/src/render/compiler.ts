@@ -129,9 +129,12 @@ export function compileRender(
 	}
 	for (const clips of byTrack.values()) {
 		clips.sort((a, b) => a.timelineStart - b.timelineStart);
-		for (let i = 1; i < clips.length; i++)
-			if (clips[i].timelineStart < clips[i - 1].timelineStart + clips[i - 1].duration)
+		for (let i = 1; i < clips.length; i++) {
+			const current = clips[i],
+				previous = clips[i - 1];
+			if (current && previous && current.timelineStart < previous.timelineStart + previous.duration)
 				throw new MediaError("overlap", "Track placements overlap.");
+		}
 	}
 	const seconds = (frames * document.frameRate.denominator) / document.frameRate.numerator;
 	if (seconds > 6 * 3600) throw new MediaError("render_limit", "Sequence exceeds six hours.");

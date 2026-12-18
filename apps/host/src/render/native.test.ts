@@ -161,9 +161,11 @@ test("native software render: mixed-rate A–B–gap–A with independent audio 
 		]);
 		const ys = [...stats.matchAll(/lavfi.signalstats.YAVG=([\d.]+)/g)].map((match) => Number(match[1]));
 		assert.equal(ys.length, 4);
-		assert.ok(ys[0] > ys[1] + 20);
-		assert.ok(ys[2] < 20);
-		assert.ok(Math.abs(ys[0] - ys[3]) < 2);
+		const [first, second, gap, repeated] = ys;
+		assert.ok(first !== undefined && second !== undefined && gap !== undefined && repeated !== undefined);
+		assert.ok(first > second + 20);
+		assert.ok(gap < 20);
+		assert.ok(Math.abs(first - repeated) < 2);
 		const playback = await media.playback(
 			{},
 			"project",

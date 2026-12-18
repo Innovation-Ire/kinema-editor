@@ -122,7 +122,7 @@ export const FFMPEG_BASE = [
 ];
 export function parseRate(value: unknown): Rate | undefined {
 	if (typeof value !== "string" || !/^\d+\/\d+$/.test(value)) return undefined;
-	const [numerator, denominator] = value.split("/").map(Number);
+	const [numerator = 0, denominator = 0] = value.split("/").map(Number);
 	if (
 		!Number.isSafeInteger(numerator) ||
 		!Number.isSafeInteger(denominator) ||

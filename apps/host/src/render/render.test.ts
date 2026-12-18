@@ -9,6 +9,11 @@ import { MediaService } from "../media/service.ts";
 import { compileRender, type SequenceDocument } from "./compiler.ts";
 import { RenderService } from "./service.ts";
 
+function required<T>(value: T | undefined): T {
+	assert.notEqual(value, undefined);
+	return value as T;
+}
+
 function media(id: string, fps = 24, audioOnly = false): MediaRecord {
 	return {
 		id,
@@ -140,7 +145,7 @@ test("compiler preserves A–B–A, separate audio, a picture gap and source-rat
 	assert.equal(plan.sampleCount, 192000);
 	assert.equal(plan.hasAudio, true);
 	assert.equal(plan.args.filter((arg) => arg === "-i").length, 3);
-	const graph = plan.args[plan.args.indexOf("-filter_complex") + 1];
+	const graph = required(plan.args[plan.args.indexOf("-filter_complex") + 1]);
 	assert.match(graph, /trim=start_frame=48:end_frame=72/);
 	assert.match(graph, /trim=start_frame=30:end_frame=60/);
 	assert.match(graph, /color=c=black.*trim=end_frame=24/);
@@ -153,22 +158,22 @@ test("compiler preserves A–B–A, separate audio, a picture gap and source-rat
 test("compiler rejects overlaps, wrong streams, VFR, changed bytes and out-of-bounds sources", () => {
 	for (const change of [
 		(d: SequenceDocument) => {
-			d.clips[1].timelineStart = 10;
+			required(d.clips[1]).timelineStart = 10;
 		},
 		(d: SequenceDocument) => {
-			d.clips[0].streamIndex = 1;
+			required(d.clips[0]).streamIndex = 1;
 		},
 		(d: SequenceDocument) => {
-			d.clips[0].fingerprint = "wrong";
+			required(d.clips[0]).fingerprint = "wrong";
 		},
 		(d: SequenceDocument) => {
-			d.clips[0].sourceOut = 1000;
+			required(d.clips[0]).sourceOut = 1000;
 		},
 		(d: SequenceDocument) => {
-			d.clips[0].duration = 999;
+			required(d.clips[0]).duration = 999;
 		},
 		(d: SequenceDocument) => {
-			d.clips[0].gainDb = Number.NaN;
+			required(d.clips[0]).gainDb = Number.NaN;
 		},
 		(d: SequenceDocument) => {
 			d.width = 321;
@@ -187,8 +192,8 @@ test("compiler rejects overlaps, wrong streams, VFR, changed bytes and out-of-bo
 test("compiler preserves fractional frame rates and derives duration from boundaries", () => {
 	const { document, records } = fixture();
 	document.frameRate = { numerator: 30000, denominator: 1001 };
-	document.clips = [document.clips[0]];
-	document.clips[0].duration = 30;
+	document.clips = [required(document.clips[0])];
+	required(document.clips[0]).duration = 30;
 	const plan = compileRender(document, records, "/out.mp4");
 	assert.equal(plan.frames, 30);
 	assert.equal(plan.seconds, 1.001);
@@ -202,7 +207,7 @@ test("paths remain argv values, never filter graph or shell source", () => {
 	source.path = "/originals/quote';touch /tmp/pwn;$(echo bad).mov";
 	const plan = compileRender(document, records, "/out.mp4");
 	assert.ok(plan.args.includes(source.path));
-	assert.ok(!plan.args[plan.args.indexOf("-filter_complex") + 1].includes("touch"));
+	assert.ok(!required(plan.args[plan.args.indexOf("-filter_complex") + 1]).includes("touch"));
 });
 
 async function runtime() {
@@ -378,8 +383,8 @@ test("portable export copies each full original once with collision-safe paths a
 		const timeline = JSON.parse(await readFile(artifact.path, "utf8"));
 		assert.equal(timeline.metadata.document.clips.length, 5);
 		assert.equal((await env.renderer.exportTimeline({}, env.input, { portable: true })).path, artifact.path);
-		await chmod(join(directory, "media", files[0]), 0o600);
-		await writeFile(join(directory, "media", files[0]), "changed");
+		await chmod(join(directory, "media", required(files[0])), 0o600);
+		await writeFile(join(directory, "media", required(files[0])), "changed");
 		await assert.rejects(
 			env.renderer.exportTimeline({}, env.input, { portable: true }),
 			/Packaged original changed/,
