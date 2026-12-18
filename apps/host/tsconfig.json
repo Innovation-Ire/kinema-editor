@@ -1,7 +1,7 @@
 {
 	"compilerOptions": {
 		"target": "ES2023",
-		"lib": ["ES2023", "DOM", "DOM.Iterable"],
+		"lib": ["ES2023"],
 		"module": "ESNext",
 		"moduleResolution": "bundler",
 		"allowImportingTsExtensions": true,
@@ -10,11 +10,11 @@
 		"noUncheckedIndexedAccess": true,
 		"skipLibCheck": true,
 		"noEmit": true,
-		"types": ["bun"],
+		"types": ["node", "vite/types/importMeta.d.ts"],
 		"paths": {
 			"#shared/*": ["../../shared/*"],
 			"#worker/*": ["../worker/*"]
 		}
 	},
-	"include": ["src", "test"]
+	"include": ["src", "test", "../worker/worker-configuration.d.ts"]
 }

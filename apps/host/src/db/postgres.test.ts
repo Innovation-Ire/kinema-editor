@@ -69,6 +69,7 @@ test("native PostgreSQL restart, concurrency, fencing, atomic publication and re
   assert.deepEqual(requiredRow(await pool.query("SELECT result FROM host_requests WHERE id=$1",[first.id])).result,provenance);
   await assert.rejects(pool.query("UPDATE host_revisions SET snapshot='{}' WHERE id=$1",[revision.id]),/immutable/);
   const artifact=await repository.recordArtifact(resumed.lease,{revisionId:String(revision.id),profile:{format:"mp4"},localPath:"/private/test.mp4",sha256:"a".repeat(64),sizeBytes:"4294967297",validation:{valid:true}});
+  await assert.rejects(repository.recordArtifact(resumed.lease,{revisionId:String(revision.id),profile:{format:"mp4"},localPath:"/private/test.mp4",sha256:"b".repeat(64),sizeBytes:"4294967297",validation:{valid:true}}),/different content/);
   const publishInput={artifactId:String(artifact.id),body:"Done",title:"Cut",durationSeconds:10,sourceVideoIds:["source-video"]};
   // A late source failure occurs after the cut insert; the entire publication must roll back.
   await assert.rejects(repository.publish(resumed.lease,{...publishInput,sourceVideoIds:["not-in-project"]}),/outside project/);

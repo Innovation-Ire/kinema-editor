@@ -110,6 +110,9 @@ importers:
       '@types/bun':
         specifier: ^1.4.5
         version: 1.4.5
+      '@types/node':
+        specifier: 26.6.11
+        version: 26.6.11
       '@types/pg':
         specifier: 8.15.5
         version: 8.15.5

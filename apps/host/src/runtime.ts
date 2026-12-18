@@ -1,4 +1,7 @@
 import { join } from "node:path";
+import { createConnectorRuntime, type ConnectorRuntimeOptions } from "./connectors/connector-runtime.ts";
+import { createArtifactRoutes } from "./render/routes.ts";
+import { createLegacyService } from "./legacy/index.ts";
 import { createHostApp } from "./app.ts";
 import type { HostConfig } from "./config.ts";
 import { PostgresMediaRepository } from "./db/media.ts";
@@ -12,7 +15,11 @@ import { MediaService } from "./media/service.ts";
 import { createRenderService } from "./render/core-adapter.ts";
 import { SessionService } from "./security/sessions.ts";
 
-export async function createRuntime(config: HostConfig, migrationsDirectory?: string) {
+export async function createRuntime(
+	config: HostConfig,
+	migrationsDirectory?: string,
+	connectorOptions: Pick<ConnectorRuntimeOptions, "credentials" | "google" | "startSignIn"> = {},
+) {
 	const pool = createPool(config.databaseUrl);
 	try {
 		await migrate(pool, migrationsDirectory);
@@ -50,20 +57,25 @@ export async function createRuntime(config: HostConfig, migrationsDirectory?: st
 	});
 	const renderer = createRenderService({ root: join(config.dataDir, "artifacts"), media });
 	const services = { config, repository, sessions, media, renderer, mediaRepository };
+	const connectors = await createConnectorRuntime({ config, repository, media, ...connectorOptions });
 	const app = createHostApp({
 		...services,
 		editor: {
 			repository,
 			media,
 			artifactUrl: (id) => `/api/editor/artifacts/${encodeURIComponent(id)}`,
-			modelStatus: async () => ({
-				status: "disconnected",
-				model: null,
-				reasoning: null,
-				verifiedAt: null,
-				backgroundAuthorized: false,
-				message: "Connect ChatGPT on this host to enable agent requests.",
-			}),
+			modelStatus: async () => {
+				const status = await connectors.connections.modelStatus();
+				return {
+					...status,
+					status: ["connected", "expired", "limited"].includes(status.status)
+						? (status.status as "connected" | "expired" | "limited")
+						: "disconnected",
+					model: status.model == null ? null : String(status.model),
+					verifiedAt: status.verifiedAt == null ? null : new Date(String(status.verifiedAt)).toISOString(),
+					message: status.message == null ? null : String(status.message),
+				};
+			},
 		},
 	});
 	app.route(
@@ -73,17 +85,29 @@ export async function createRuntime(config: HostConfig, migrationsDirectory?: st
 			list: (project, limit, after) => mediaRepository.list(project, limit, after),
 		}),
 	);
+	connectors.register(app);
+	app.route(
+		"/api/editor",
+		createArtifactRoutes({
+			repository,
+			root: join(config.dataDir, "artifacts"),
+			assertProjectAccess,
+		}),
+	);
+	const legacy = createLegacyService({ pool, sessions, config: { origin: config.origin } });
+	app.all("/api/*", (c) => legacy.fetch(c.req.raw));
 	let runner: JobRunner | undefined;
 	return {
 		...services,
 		app,
-		start(agent: RunnerOptions["agent"]) {
+		start(agent: RunnerOptions["agent"] = connectors.agent) {
 			if (runner) throw new Error("Host runner already started");
 			runner = new JobRunner({ repository, media, renderer, agent });
 			runner.start();
 		},
 		async close() {
 			await runner?.stop();
+			await connectors.close();
 			await pool.end();
 		},
 	};

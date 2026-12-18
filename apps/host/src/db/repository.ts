@@ -255,6 +255,10 @@ export class HostRepository {
    const {job,request} = await this.fenced(db,lease);
    await assertProjectAccess(db,String(request.requester_id),String(request.project_id),request.action as Action);
    if (job.revision_id !== input.revisionId) throw new HostError("revision_mismatch","Artifact does not match the job revision");
+   await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",[input.localPath]);
+   const existing = (await db.query("SELECT revision_id,sha256,size_bytes FROM host_artifacts WHERE local_path=$1 LIMIT 1",[input.localPath])).rows[0];
+   if (existing && (existing.revision_id !== input.revisionId || existing.sha256 !== input.sha256 || String(existing.size_bytes) !== String(input.sizeBytes)))
+    throw new HostError("artifact_collision","Immutable artifact path has different content");
    return requiredRow(await db.query(`INSERT INTO host_artifacts(id,job_id,revision_id,profile,local_path,sha256,size_bytes,validation)
     VALUES($1,$2,$3,$4::jsonb,$5,$6,$7,$8::jsonb) RETURNING *`,[input.id ?? randomUUID(),job.id,input.revisionId,JSON.stringify(input.profile),input.localPath,input.sha256,input.sizeBytes,JSON.stringify(input.validation)]));
   });
