@@ -16,24 +16,24 @@ real-database, or provider interoperability proof.
 
 ## Host and persistence
 
-- H01 Implemented / Linux browser smoke verified; Mac gate pending — one shared Node host on Mac/Linux, static React assets, no Cloudflare/Mux/model dependency at boot.
-- H02 Pending — PostgreSQL application/auth/media/index/object metadata, versioned migrations; no hidden SQLite storage on standalone path.
-- H03 Pending — existing review handlers/features preserved; cloud-only indexing, publishing, billing and container actions disabled.
-- H04 Pending — transaction audit of legacy D1 batching, deterministic ordering and serialized stack allocation.
-- H05 Pending — Mac host/join modes, bundled database/media runtime, first launch/upgrades/sleep/quit/recovery; joining starts no database.
-- H06 Pending — restricted Linux service, persistent directories/roots, restart policy, health, backup and verified restore.
+- H01 Implemented / bundled build verified; current-backend browser and Mac gates pending — one shared Node host on Mac/Linux, static React assets, no Cloudflare/Mux/model dependency at boot.
+- H02 Implemented / PostgreSQL and watcher lifecycle verified; packaged restart pending — PostgreSQL application/auth/media/index/object metadata, versioned migrations; no hidden SQLite storage on standalone path.
+- H03 Implemented / handler component verified; integrated legacy browser proof pending — existing review handlers/features preserved; cloud-only indexing, publishing, billing and container actions disabled.
+- H04 Implemented / PostgreSQL component verified — transaction audit of legacy D1 batching, deterministic ordering and serialized stack allocation.
+- H05 Implemented / boundary tests verified; packaged Mac lifecycle pending — Mac host/join modes, bundled database/media runtime, first launch/upgrades/sleep/quit/recovery; joining starts no database.
+- H06 Implemented / installer syntax verified; actual service install and backup restore pending — restricted Linux service, persistent directories/roots, restart policy, health, backup and verified restore.
 - H07 Implemented / component verified — localhost default, explicit HTTPS origin, reverse-proxy streaming/ranges/uploads/WebSockets.
 - H08 Implemented / component verified — per-device sessions, owner/project roles, revocation on HTTP and live streams, CSRF/origin/CSP/HSTS/rate limits.
-- H09 Pending — host/identity partitioned caches, independent playheads, persisted event replay, remote bridge isolation.
+- H09 Implemented / cache and boundary tests verified; integrated live review pending — host/identity partitioned caches, independent playheads, persisted event replay, remote bridge isolation.
 - H10 Pending — second computer signs in, host restart preserves project, revoked device loses requests and live updates.
 - H11 Pending — clean installation and documented recoverable existing-library migration/transfer constraints.
 
 ## Media
 
-- M01 Pending — approved-root indexing, realpath containment, stable IDs and distinct original/proxy/preview/export roles.
-- M02 Pending — resumable Mac-to-Linux upload, size/type/signature/checksum checks, atomic verified promotion.
-- M03 Pending — authenticated browser playback, seek/ranges, thumbnails/captions/scrubbing without Mux or Electron scheme.
-- M04 Pending — missing/changed media detection and fingerprint-verified relink; same filename cannot replace original.
+- M01 Implemented / filesystem, PostgreSQL and watcher lifecycle verified — approved-root indexing, realpath containment, stable IDs and distinct original/proxy/preview/export roles.
+- M02 Implemented / real HTTP, native probe and PostgreSQL verified; browser pause/resume pending — resumable Mac-to-Linux upload, size/type/signature/checksum checks, atomic verified promotion.
+- M03 Implemented / native HTTP component verified; current browser playback pending — authenticated browser playback, seek/ranges, thumbnails/captions/scrubbing without Mux or Electron scheme.
+- M04 Implemented / filesystem component verified — missing/changed media detection and fingerprint-verified relink; same filename cannot replace original.
 - M05 Pending — Linux playback/seek on both clients after restart and disconnected-drive recovery.
 
 ## Immutable editing
@@ -61,14 +61,14 @@ real-database, or provider interoperability proof.
 - A01 Implemented / component verified — official host ChatGPT OAuth, protected credentials outside PostgreSQL/logs/clients, stable host identity and background consent.
 - A02 Blocked — real owner account required for catalog plus completed GPT-6.3 Astra High turn; no model or API-key fallback.
 - A03 Implemented / component verified — renewal/revocation/exhaustion/reconnect, bounded usage, request preserved without duplicate work.
-- A04 Implemented / component verified — local still/transcript/audio evidence, narrow permission-checked project tools, no shell/model FFmpeg/arbitrary URLs.
+- A04 Backend implemented / agent target-range wiring in progress; actual speech inference pending — local still/transcript/audio evidence, narrow permission-checked project tools, no shell/model FFmpeg/arbitrary URLs.
 - A05 Pending — local and linked autonomous brief assembly, named/locked choices honored, genuine inspected evidence and alternatives.
 - A06 Implemented / component verified — selected shot/range/reason provenance; ambiguous/insufficient evidence asks instead of guessing.
-- A07 Pending — transferred Linux ChatGPT session attribution/revocation limitations disclosed separately from Kinema device revocation.
+- A07 Documented / provider limitation remains — transferred Linux ChatGPT session attribution/revocation limitations disclosed separately from Kinema device revocation.
 
 ## Drive
 
-- D01 Pending — owner link/refresh/pause/disconnect, offline read-only OAuth, scope disclosure, subfolder and quota/storage policies.
+- D01 Implemented / route component verified; live OAuth and browser controls pending — owner link/refresh/pause/disconnect, offline read-only OAuth, scope disclosure, subfolder and quota/storage policies.
 - D02 Blocked — live Google account required to prove existing and newly uploaded child access and distribution verification obligations.
 - D03 Implemented / component verified — paginated direct-child traversal, ancestry/grant/project/download check before every read, shortcuts/trash excluded.
 - D04 Implemented / component verified — connection/file/version identity, separate discovery/inspection/download, complete-scan disappearance rules.
@@ -81,14 +81,14 @@ real-database, or provider interoperability proof.
 
 - R01 Implemented / component verified — bounded validated FFmpeg compile from saved revision, software encoding, progress/cancel, immutable outputs.
 - R02 Implemented / component verified — probe/decode dimensions/duration/audio/sync/cut-boundary validation before atomic promotion/publication.
-- X01 Pending — selected-revision MP4 and editable OTIO use identical timing, independent of newer revisions/final render existence.
+- X01 Implemented / integrated native runner verified; browser/native handoff pending — selected-revision MP4 and editable OTIO use identical timing, independent of newer revisions/final render existence.
 - X02 Implemented / component verified — OTIO tracks/gaps/audio/repeated occurrences/timecode/mixed rates, independently parsed frame comparison.
 - X03 Implemented / component verified — portable full originals copied once, collision-safe escaped relative paths and relink manifest, checksums and unused handles.
 - X04 Implemented / component verified — preflight missing/changed/VFR/unsupported/gain/markers, explicit loss choices, per-original download rights and full-source consent/bytes.
-- X05 Pending — authenticated artifact streaming, cancellation/expiry cleanup; imported originals remain pinned.
+- X05 Implemented / authenticated artifact and shared-path cancellation tests verified; expiry lifecycle pending — authenticated artifact streaming, cancellation/expiry cleanup; imported originals remain pinned.
 - X06 Blocked — native Resolve on Mac required: moved Linux package, Drive offline, relink/extend/reorder/music-only change/save with recorded version.
 - X07 Later — FCPXML, legacy FCP7 XML and CMX sequence writers; existing review marker exports remain supported separately.
-- X08 Pending — OTIOZ not offered until actual Resolve OTIOZ workflow verified; other-editor compatibility claimed only with native evidence.
+- X08 Not offered / OTIOZ and other-editor claims remain gated — OTIOZ not offered until actual Resolve OTIOZ workflow verified; other-editor compatibility claimed only with native evidence.
 
 ## Baseline and verification record
 
@@ -171,3 +171,200 @@ Resolve gates remain pending/blocked exactly as listed.
   existing registry tests pass. Full route/schema parity is still being integrated.
 - Publication remains blocked by the brokered Git helper's missing `gh` executable.
   The owner has not approved its installation; no alternate credential was used.
+
+
+## Current integration evidence (2026-12-18, `5a02eb7`)
+
+Exact tested source revision: `5a02eb78e409b0bfed857e41e9960f7e69bceef4`.
+This checkpoint is **not release acceptance**. Subsequent source changes must
+be checked again and recorded separately. No PR has been published from this
+workspace; external publication state is unverified while GitHub CLI is absent.
+
+### Reproducible native command
+
+```sh
+export PATH="$PWD/.hoplite/runtime/codex/node/bin:$PWD/.hoplite/tooling/node_modules/.bin:$PWD/.hoplite/tooling/bun:$PWD/.hoplite/native/bin:$PATH"
+export HOST_TEST_DATABASE_URL=postgres://hoplite@127.0.0.1:55432/kinema_test
+export HOST_TEST_MIGRATIONS="$PWD/apps/host/migrations"
+export KINEMA_FFMPEG="$PWD/.hoplite/native/bin/ffmpeg"
+export KINEMA_FFPROBE="$PWD/.hoplite/native/bin/ffprobe"
+export KINEMA_TEST_FFMPEG="$KINEMA_FFMPEG"
+export KINEMA_TEST_FFPROBE="$KINEMA_FFPROBE"
+git rev-parse HEAD
+pnpm editor:test
+```
+
+Fresh output in `.hoplite/artifacts/host-tests-integrated.log`: Node **54 passed,
+0 failed, 0 skipped**; Bun **75 passed, 0 failed**. The log begins with the exact
+revision above. Native coverage includes software mixed-rate A–B–gap–A render,
+separate audio, original and rendered review byte ranges/thumbnails/downloads,
+verified upload through real router/PostgreSQL/runner/render/publication,
+edit/restore/export, Ask restrictions and export cancellation. Shared-path
+regression proves cancelling queued/running exports and deleting their own
+references does not remove another completed export or published revision;
+PostgreSQL rejects deletion while an artifact still references the job.
+
+The earlier `.hoplite/artifacts/host-tests-final.log` is retained as a diagnostic:
+it had one skipped native-render test because only `KINEMA_FFMPEG/FFPROBE`
+were set. The repository test entrypoint now maps both variable families and
+also discovers already-installed approved workspace tools; environments without
+native tools still explicitly skip optional native tests. No test was weakened.
+
+Strict `pnpm editor:typecheck` and `pnpm editor:build` passed for this source
+before commit. `.hoplite/artifacts/editor-build-final.log` records the client and
+bundled host build. The Cloudflare-runtime guard remains enforced. The prior
+build failed on `cloudflare:workers` through reused bootstrap; the fix injects
+team defaults through the database context rather than aliasing the forbidden
+runtime. Legacy migrations include PostgreSQL object metadata, multipart upload
+state, file index, attachments, trash and membership handlers.
+
+`pnpm check` passed with **54 files / 1014 tests** in
+`.hoplite/artifacts/repository-check-final.log` before the final legacy/bootstrap
+integration. It is regression evidence, **not a current candidate check**; rerun
+is required after the active legacy/browser integration. Its prior import-order
+failure in `scripts/editor/test.ts` was repaired without changing checks.
+
+### Browser diagnostic and lifecycle blocker
+
+Computer exercised `/editor`: uploaded synthetic `scene-a.mp4`, observed the
+verified source catalogue, selected it, named a sequence, and created a published
+initial cut. Playback then displayed **Preview unavailable**. The failure is
+retained in the private walkthrough, not accepted as playback proof. The client
+assets had been rebuilt but the listener still ran the old host bundle.
+
+`ps -p 61481 -o pid,ppid,user,lstart,comm` identifies the host user process,
+started at 11:30:35 UTC, parent shell 61479. Both output descriptors point to
+`.hoplite/artifacts/editor-preview.log`. The parent command wrapper invokes
+`hx-bg` and `scripts/editor/preview.sh`; no process was terminated. Calls to
+`sandbox_control preview_start`, `preview_status` and `preview_stop` each returned
+`mode: ports` plus the same listener inventory, not a managed lifecycle result.
+The coordinator confirmed it also lacks a child-runtime restart control. Thus
+current-backend browser playback/seek/edit/restore/export/review and UI stress
+proof remain pending, rather than inferred from API tests or an older process.
+
+### Remaining first-release gates
+
+- Verify integrated local review playback and CSRF/event transport in the current
+  browser backend. Watcher/maintenance composition has automated coverage;
+  connected browser execution remains a separate gate.
+- Re-run all checks against one final revision and obtain independent evaluator
+  review after authorized source publication. The evaluator can fetch the published checkpoint; final integrated review remains pending.
+- Exercise two clients, selective device revocation, reconnect, independent
+  playheads, and the integrated upload/edit/comment/revision/export interfaces.
+- Live owner ChatGPT model catalog and completed GPT-6.3 Astra High turn;
+  actual Drive existing/new child access, opaque-shot choice and offline export.
+  Mock HTTP tests do not establish any of these.
+- Packaged Mac/Linux startup, restart, sleep/quit/upgrade and backup restore;
+  actual moved-package Resolve import, relink, extended trim and audio-only edit.
+- Headless transferred ChatGPT sessions do not provide host-specific plan usage
+  attribution or host revocation of plan access. Kinema device-session revocation
+  is separate and mandatory. No API-key/model/billing fallback is enabled.
+
+Later-format status is unchanged: FCPXML/FCP7 XML/CMX sequence writers are later;
+OTIOZ and other-editor compatibility are not advertised without native proof.
+
+## Review-fix checkpoint (2026-12-18)
+
+Published source checkpoint: `b8691d789f61193d6b2fa02b17cd5e841054265a`.
+Its executable native suite completed with **66 Node tests passing, zero failures,
+zero skipped**, followed by **79 Bun tests passing**. Command:
+`HOST_TEST_DATABASE_URL=postgres://hoplite@127.0.0.1:55432/kinema_test pnpm editor:test`.
+Evidence: `.hoplite/artifacts/host-tests-candidate.log`, beginning with
+“Acceptance prerequisites verified: PostgreSQL connection, FFmpeg and ffprobe.
+Database/native tests enabled.”
+
+Executed database/native cases include HTTP discussion/idempotency and selective
+SSE revocation; actual PostgreSQL catalogue query pagination/project isolation;
+watcher registration/change/relink lifecycle; preserved review timeline/conform
+maps; and integrated verified upload, native edit/render/publication, restore,
+export, Ask and cancellation. Approved indexed originals now pass portable export
+without weakening containment or fingerprint checks. Missing unrelated roots are
+ignored only for ENOENT.
+
+Source fixes close the omitted legacy timeline/conform routers, fixed catalogue
+candidate windows, and missing normalized request origins. Search offers literal
+case-insensitive filename filtering plus paginated wildcard browsing, not a
+semantic index; content selection must use inspected stills/transcripts and must
+not treat a filename as evidence. Targeted inspection backend is integrated;
+agent use of the new range API is still in progress at this checkpoint.
+
+Failures retained:
+- The resumed run first set only KINEMA_TEST_DATABASE_URL and skipped database
+  cases. `host-tests-reviewfix.log` is **not native acceptance evidence**.
+  The entrypoint now normalizes both names and defaults to strict acceptance:
+  absent PostgreSQL URL, failed connection or missing/unexecutable media tools
+  fails before tests. Explicit `pnpm editor:test --unit-only` permits optional
+  component skips and labels its result non-acceptance.
+- The watcher fixture omitted the host owner and failed with 409 owner_required.
+  The corrected owner fixture asserts indexing errors before counts; native
+  integrated rerun passes.
+- Host typecheck exposed the test fixture's accidental dependency on Cloudflare's
+  augmented ProcessEnv globals. Follow-up `4cfc650` makes host configuration
+  accept its real string environment contract; strict typecheck now passes
+  (`host-typecheck-corrected.log`).
+- Root lint initially scanned agent worktrees; ignoring agent-local .context
+  and applying repository formatting/direct imports yields successful lint
+  (`lint-candidate.log`), with existing nonfatal warnings.
+
+Bundled host and standalone client build succeeds
+(`editor-build-candidate.log`). Root check rerun remains in progress.
+Independent OpenTimelineIO 0.18.1 parsed actual writer output from
+`shared/editor/test-fixtures.ts`: repeated A, mixed source rates, separate
+audio/music, interior and trailing picture gaps, full-original handles and
+nonzero timecode. Evidence: `otio-independent-candidate.log` and
+`otio-candidate.json`. The first diagnostic assertion incorrectly expected only
+the interior gap; inspection confirmed the deliberate trailing gap to the
+music endpoint, and the final comparison checks both exact positions.
+This is parser proof, not Resolve/native import proof.
+
+Mac packaging remains **incomplete**: the staging gate requires a complete,
+relocatable PostgreSQL/FFmpeg runtime tree, not merely a system FFmpeg binary.
+No such Mac tree is supplied or verified. CI package preparation fails closed
+without it; official supply-chain/version/license research is ongoing.
+Configured local speech extraction requires an existing OpenAI Whisper
+CLI-compatible executable and model; only fixture subprocess behavior has run,
+not real speech recognition. Nothing downloads tools/models implicitly.
+
+The current-backend browser lifecycle blocker above remains; no managed process
+was killed or replaced. Live ChatGPT/Drive, packaged Mac/Linux, actual backup
+restore, multi-physical-client and native Resolve gates remain unverified.
+
+## Targeted inspection checkpoint (2026-12-18)
+
+At source `0c6903f98e9b9b149d05db285f6a0e2551e528ff`, bounded agent
+inspection accepts paired source-frame ranges and adjacent samples, converts
+ranges to the media service's second clock, and clips transcript cues back to
+source-frame evidence. A separate importer port prevents staging storage from
+replacing indexed-source resolution. Connector composition and the real watched
+source regression are still pending at this checkpoint, so this is not closure
+of the evaluator's watched-original finding.
+
+Exact commands and completed results at this source:
+- `pnpm editor:typecheck`: exit 0 (`host-typecheck-latest.log`).
+- `HOST_TEST_DATABASE_URL=postgres://hoplite@127.0.0.1:55432/kinema_test pnpm editor:test`:
+  exit 0; PostgreSQL/FFmpeg/ffprobe prerequisites confirmed, 66 Node tests,
+  zero failures/skips, followed by 82 Bun tests (`host-tests-latest.log`).
+- `pnpm lint`: exit 0, existing warnings retained (`lint-latest.log`).
+- `pnpm editor:build`: exit 0, standalone client and bundled host
+  (`editor-build-latest.log`).
+
+Logs are under `.hoplite/artifacts/`. These checkpoint results do not certify
+later commits. The earlier root-check log `repository-check-integrated-fixed.log`
+completed with 57 test files/1028 tests passing; the new current-source root check
+is still running. Brokered GitHub CLI reads now succeed: branch PR discovery
+returned an empty list, so no PR existed at this check.
+
+Preview status still returns `mode:ports`, not lifecycle management. PID 61481
+remains `node dist/host/main.mjs`, started at 11:30:35, parent 61479 (`sh`, parent 2),
+from the previously recorded hx-bg launcher. It predates current bundles and was
+not terminated or replaced. Current-backend browser acceptance remains pending.
+
+Watched-original integration now composes the indexed resolver separately from
+the staging-only importer (`7721481`). The real PostgreSQL/FFmpeg regression
+indexes an original in place, inspects its JPEG frames, validates its trim, and
+rejects a forged record outside approved roots. A scripted visual evaluator gates
+the proposal on decoded blue pixels, not its opaque filename; this is not live
+model-quality or autonomous multi-candidate selection proof. The first integrated
+run exposed an outdated array-shaped catalogue fixture; matching the current
+paginated `{items}` contract fixes it. The focused native rerun passes with no
+skips (`watched-focused.log`); full final-candidate checks follow separately.

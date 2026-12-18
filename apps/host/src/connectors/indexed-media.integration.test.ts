@@ -1,21 +1,21 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdtemp, mkdir, copyFile, rm, writeFile, readFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fixture } from "../../../../shared/editor/test-fixtures.ts";
-import { createAgentService, type AgentContext } from "../agent/service.ts";
-import { createPool } from "../db/pool.ts";
-import { migrate } from "../db/migrate.ts";
+import { DEFAULT_WORKSPACE_CONFIG } from "../../../desktop/src/host/watcher/config.ts";
+import { type AgentContext, createAgentService } from "../agent/service.ts";
 import { PostgresMediaRepository } from "../db/media.ts";
+import { migrate } from "../db/migrate.ts";
+import { createPool } from "../db/pool.ts";
 import type { HostRepository } from "../db/repository.ts";
 import { IndexedMediaService, LegacyLifecycle } from "../legacy/lifecycle.ts";
-import { DEFAULT_WORKSPACE_CONFIG } from "../../../desktop/src/host/watcher/config.ts";
-import { MediaService } from "../media/service.ts";
 import { createToolRunner } from "../media/process.ts";
-import type { ConnectionService } from "./service.ts";
+import { MediaService } from "../media/service.ts";
 import type { ModelInput } from "./model.ts";
+import type { ConnectionService } from "./service.ts";
 
 const url = process.env.HOST_TEST_DATABASE_URL;
 test("agent inspects and validates watched originals independently of staging importer; forged outside originals fail", {
@@ -142,7 +142,7 @@ test("agent inspects and validates watched originals independently of staging im
 			repository: {
 				remoteAsset: async () => null,
 				getDrive: async () => null,
-				candidates: async () => [{ assetId: record.id, description: "Watched shot" }],
+				candidates: async () => ({ items: [{ assetId: record.id, description: "Watched shot" }] }),
 				reserveUsage: async () => ({ settle: async () => {} }),
 			},
 		} as unknown as ConnectionService;
