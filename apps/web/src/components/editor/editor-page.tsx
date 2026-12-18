@@ -79,7 +79,7 @@ function EditorWorkspace({
 	const selectedProject = projectId || projectList[0]?.id || "";
 	return (
 		<main className="flex h-dvh flex-col bg-background p-2 text-foreground md:p-4">
-			<div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl bg-card">
+			<div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg bg-card">
 				<header className="flex min-h-12 flex-wrap items-center justify-between gap-2 border-b border-border px-page-gutter-phone py-2 md:px-page-gutter">
 					<div className="flex min-w-0 items-center gap-2">
 						<Button type="button" size="sm" variant="ghost" onClick={() => onNavigate({})}>
@@ -110,9 +110,7 @@ function EditorWorkspace({
 				{devices && (
 					<section className="space-y-3 border-b border-border p-page-gutter">
 						<h2 className="text-regular font-semibold">Signed-in devices</h2>
-						<p className="text-small text-muted-foreground">
-							Revoking a device stops its access, not jobs already running on the host.
-						</p>
+						<p className="text-small text-muted-foreground">Running jobs continue after revocation.</p>
 						{session.devices.map((device) => (
 							<div key={device.id} className="flex items-center justify-between gap-3 text-small">
 								<span>
@@ -169,7 +167,12 @@ function EditorWorkspace({
 										event.preventDefault();
 										command.mutate(
 											{ path: "/projects", body: { name: projectName.trim() } },
-											{ onSuccess: () => setProjectName("") },
+											{
+												onSuccess: (project) => {
+													setProjectId(project.id);
+													setProjectName("");
+												},
+											},
 										);
 									}}
 								>
@@ -355,9 +358,7 @@ function EditorSequenceView({
 							)}
 						{session.user?.role === "owner" && revision.id !== sequence.currentRevisionId && (
 							<div className="space-y-2">
-								<p className="text-small text-muted-foreground">
-									Restore saves this cut as a new revision. Existing history and discussion stay intact.
-								</p>
+								<p className="text-small text-muted-foreground">Restoring creates a new revision.</p>
 								<Button
 									type="button"
 									disabled={command.isPending}
@@ -397,6 +398,7 @@ function EditorSequenceView({
 					/>
 					<div hidden={tab !== "conversation"} className="min-h-0 flex-1">
 						<EditorConversation
+							onConnections={() => setTab("connections")}
 							session={session}
 							sequence={sequence}
 							revision={revision}
@@ -420,7 +422,7 @@ function EditorSequenceView({
 							<ModelConnection session={session} model={sequence.model} />
 							{session.user?.role === "owner" && (
 								<section className="space-y-3 border-t border-border pt-4">
-									<h2 className="text-regular font-semibold">Google Drive footage</h2>
+									<h2 className="text-regular font-semibold">Google Drive</h2>
 									<ProjectDrive session={session} projectId={sequence.projectId} />
 								</section>
 							)}
@@ -444,11 +446,7 @@ function EditorJobs({
 	return (
 		<section className="space-y-3" aria-label="Durable jobs">
 			<h2 className="text-regular font-semibold">Jobs</h2>
-			{sequence.jobs.length === 0 && (
-				<p className="text-small text-muted-foreground">
-					No jobs yet. Requests and exports appear here and survive device disconnects.
-				</p>
-			)}
+			{sequence.jobs.length === 0 && <p className="text-small text-muted-foreground">No jobs yet.</p>}
 			{sequence.jobs.map((job) => (
 				<article key={job.id} className="space-y-2 rounded-lg bg-inset p-3">
 					<p className="text-small font-medium">

@@ -10,74 +10,85 @@ import { EditorCheck, EditorError } from "./editor-controls.tsx";
 
 export function ModelConnection({ session, model }: { session: EditorSession; model: EditorModel }) {
 	const owner = session.user?.role === "owner";
-	const [background, setBackground] = useState(model.backgroundAuthorized);
+	const connected = model.status === "connected";
+	const [background, setBackground] = useState(false);
 	const command = useEditorCommand<EditorAuthorization>(session);
-	const [instructions, setInstructions] = useState<string>();
-	const run = (path: string, body: unknown = {}) =>
-		command.mutate(
-			{ path, body },
-			{
-				onSuccess: (result) => {
-					setInstructions(result?.instructions);
-					if (result?.authorizationUrl) {
-						const url = new URL(result.authorizationUrl, window.location.origin);
-						if (url.protocol === "https:" || url.origin === window.location.origin)
-							window.location.assign(url.href);
-					}
-				},
-			},
-		);
+	const testing = command.isPending && command.variables?.path === "/model/verify";
 	return (
-		<div className="space-y-6">
-			<section className="space-y-3">
-				<h2 className="text-regular font-semibold">Host model connection</h2>
-				<p className="text-small">
-					{model.status} ·{" "}
-					{model.verifiedAt && model.model
-						? `${model.model} · ${model.reasoning ?? "Default reasoning"}`
-						: "Model capability not verified"}
-				</p>
-				<p className="text-small text-muted-foreground">
-					Astra High is available only after this account completes a verification turn. Kinema never silently
-					switches model or billing method. Local review and export do not require a model.
-				</p>
-				{instructions && <output className="block whitespace-pre-wrap text-small">{instructions}</output>}
-				{model.message && <output className="text-small text-muted-foreground">{model.message}</output>}
-				<EditorCheck checked={background} onChange={setBackground} disabled={!owner}>
-					Allow the host to finish submitted requests after this device disconnects.
-				</EditorCheck>
-				{owner && (
+		<section className="space-y-3">
+			<div className="flex flex-wrap items-center justify-between gap-2">
+				<h2 className="text-regular font-semibold">ChatGPT</h2>
+				<span className="text-small text-muted-foreground">
+					{connected
+						? model.verifiedAt
+							? `${model.model} · ${model.reasoning}`
+							: "Connected"
+						: "Disconnected"}
+				</span>
+			</div>
+			{owner && (
+				<>
+					<EditorCheck
+						checked={connected ? model.backgroundAuthorized : background}
+						onChange={(authorized) =>
+							connected
+								? command.mutate({ path: "/model/background", body: { authorized } })
+								: setBackground(authorized)
+						}
+						disabled={command.isPending}
+					>
+						Keep working when I close Kinema
+					</EditorCheck>
 					<div className="flex flex-wrap gap-2">
-						<Button
-							type="button"
-							disabled={command.isPending || !background}
-							onClick={() => run("/model/connect", { backgroundAuthorized: background })}
-						>
-							Sign in with ChatGPT
-						</Button>
-						<Button
-							type="button"
-							disabled={command.isPending || model.status !== "connected"}
-							onClick={() => run("/model/verify")}
-						>
-							Verify model access
-						</Button>
-						<Button
-							type="button"
-							disabled={command.isPending}
-							onClick={() => run("/model/background", { authorized: background })}
-						>
-							Save background permission
-						</Button>
-						{model.status !== "disconnected" && (
-							<Button type="button" disabled={command.isPending} onClick={() => run("/model/disconnect")}>
-								Disconnect model
+						{connected ? (
+							<>
+								<Button
+									type="button"
+									variant={model.verifiedAt ? "secondary" : "primary"}
+									disabled={command.isPending}
+									onClick={() => command.mutate({ path: "/model/verify", body: {} })}
+								>
+									{testing ? "Testing…" : "Test model"}
+								</Button>
+								<Button
+									type="button"
+									variant="ghost"
+									disabled={command.isPending}
+									onClick={() =>
+										command.mutate(
+											{ path: "/model/disconnect", body: {} },
+											{ onSuccess: () => setBackground(false) },
+										)
+									}
+								>
+									Disconnect
+								</Button>
+							</>
+						) : (
+							<Button
+								type="button"
+								variant="primary"
+								disabled={command.isPending || !background}
+								onClick={() =>
+									command.mutate({ path: "/model/connect", body: { backgroundAuthorized: background } })
+								}
+							>
+								Sign in with ChatGPT
 							</Button>
 						)}
 					</div>
-				)}
-			</section>
-			<EditorError error={command.error} />
-		</div>
+					{command.data?.instructions && !(connected && command.variables?.path === "/model/connect") && (
+						<output className="block text-small">{command.data.instructions}</output>
+					)}
+					{model.message && (
+						<details className="text-small text-muted-foreground">
+							<summary className="cursor-pointer">Host sign-in details</summary>
+							{model.message}
+						</details>
+					)}
+					<EditorError error={command.error} />
+				</>
+			)}
+		</section>
 	);
 }

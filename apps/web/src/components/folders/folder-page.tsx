@@ -526,11 +526,15 @@ function ProjectView({
 				{ label: "Move to…", icon: <ArrowRightIcon />, shortcut: "Shift+M", onSelect: moveThisFolder },
 				{ label: "Copy link", icon: <LinkIcon />, onSelect: copyThisLink },
 				conformItem,
-				{
-					label: "Save as smart collection…",
-					icon: <StackIcon />,
-					onSelect: () => setCollectionDraft(folderViewDraft(project, tab, filters)),
-				},
+				...(isStandalone()
+					? []
+					: [
+							{
+								label: "Save as smart collection…",
+								icon: <StackIcon />,
+								onSelect: () => setCollectionDraft(folderViewDraft(project, tab, filters)),
+							},
+						]),
 				{ kind: "separator" },
 				{ label: "Delete folder…", icon: <TrashIcon />, tone: "destructive", onSelect: deleteThisFolder },
 			]
@@ -860,11 +864,13 @@ function ProjectView({
 								<ArrowRightIcon />
 								Move
 							</Button>
-							<AddToCollectionMenu
-								teamSlug={teamSlug}
-								videoIds={selected.map((video) => video.id)}
-								onAdded={selection.clear}
-							/>
+							{!isStandalone() && (
+								<AddToCollectionMenu
+									teamSlug={teamSlug}
+									videoIds={selected.map((video) => video.id)}
+									onAdded={selection.clear}
+								/>
+							)}
 							<Button
 								variant="ghost"
 								size="sm"

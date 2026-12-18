@@ -47,7 +47,7 @@ export function DriveProjects({ session, initialId }: { session: EditorSession; 
 	if (!projects.data) return <output>Loading folders…</output>;
 	const options = projects.data.projects;
 	const projectId = selected ?? options[0]?.id;
-	if (!projectId) return <p>Create a Kinema folder first, then link it to Google Drive.</p>;
+	if (!projectId) return <p>Create a Kinema folder first.</p>;
 	return (
 		<>
 			<EditorSelect
@@ -115,7 +115,9 @@ function DriveFolders({
 	return (
 		<div className="space-y-2">
 			<div className="flex items-center justify-between gap-2">
-				<h3 className="text-small font-semibold">Google Drive folders</h3>
+				<h3 className="min-w-0 truncate text-small font-semibold">
+					{options.find((option) => option.value === selected)?.label ?? "Choose a folder"}
+				</h3>
 				<Button
 					type="button"
 					size="sm"
@@ -130,19 +132,19 @@ function DriveFolders({
 			<EditorError error={folders.error} />
 			{folders.data?.incomplete && (
 				<p role="alert" className="text-small">
-					Google returned a partial list. Refresh or paste a folder link below.
+					Some folders are missing. Refresh or paste a link.
 				</p>
 			)}
 			{folders.data && (
 				<>
 					<EditorField
-						label="Search folders"
+						label="Search Drive"
 						type="search"
 						maxLength={256}
 						value={filter}
 						onChange={(event) => setFilter(event.target.value)}
 					/>
-					<div className="flex max-h-56 flex-col gap-1 overflow-y-auto rounded-md border border-border p-1">
+					<div className="flex max-h-40 flex-col gap-1 overflow-y-auto rounded-md border border-border p-1">
 						{matches.map((option) => (
 							<Button
 								key={option.value}
@@ -180,6 +182,7 @@ export function ProjectDrive({ session, projectId }: { session: EditorSession; p
 	if (!drive.data) return <output>Checking Google Drive…</output>;
 	return (
 		<DriveForm
+			key={String(drive.data.signedIn)}
 			session={session}
 			drive={drive.data}
 			base={base}
@@ -204,12 +207,13 @@ function DriveForm({
 	const [sourcing, setSourcing] = useState(drive.autonomousSourcing);
 	const [download, setDownload] = useState(String(drive.maxDownloadBytes));
 	const [cache, setCache] = useState(String(drive.maxCacheBytes));
-	const [scopeConsent, setScopeConsent] = useState(false);
+	const [consent, setConsent] = useState(false);
+	const scopeConsent = consent || drive.signedIn;
 	const command = useEditorCommand<EditorAuthorization>(session);
 	const folderId = driveFolderId(folder);
 	const signInFirst = drive.browserSignIn && !drive.signedIn && drive.status === "disconnected";
 	return (
-		<div className="space-y-4">
+		<div className="space-y-3">
 			{drive.status !== "disconnected" && (
 				<p className="text-small text-muted-foreground">
 					{drive.status} · Last scan{" "}
@@ -238,28 +242,30 @@ function DriveForm({
 					});
 				}}
 			>
-				{drive.configured && !signInFirst && (
+				{drive.configured && !signInFirst && drive.status !== "paused" && (
 					<>
-						<EditorField
-							label="Google Drive folder link or ID"
-							maxLength={2048}
-							placeholder="https://drive.google.com/drive/folders/…"
-							value={folder}
-							onChange={(event) => setFolder(event.target.value)}
-							required
-						/>
-						{folder && !folderId && (
-							<p role="alert" className="text-small text-destructive-ink">
-								Enter a Google Drive folder link or folder ID.
-							</p>
-						)}
+						<details className="space-y-2 text-small">
+							<summary className="cursor-pointer">Paste a folder link</summary>
+							<EditorField
+								label="Folder link or ID"
+								maxLength={2048}
+								placeholder="https://drive.google.com/drive/folders/…"
+								value={folder}
+								onChange={(event) => setFolder(event.target.value)}
+							/>
+							{folder && !folderId && (
+								<p role="alert" className="text-small text-destructive-ink">
+									Enter a Google Drive folder link or folder ID.
+								</p>
+							)}
+						</details>
 						<EditorCheck checked={descendants} onChange={setDescendants}>
 							Include subfolders
 						</EditorCheck>
 						<details className="space-y-3 text-small">
-							<summary className="cursor-pointer">Download limits and automatic sourcing</summary>
+							<summary className="cursor-pointer">Advanced</summary>
 							<EditorCheck checked={sourcing} onChange={setSourcing}>
-								Allow autonomous footage sourcing during Request edit. Ask remains read-only.
+								Let ChatGPT find footage for edits
 							</EditorCheck>
 							<EditorField
 								label="Maximum download bytes per job"
@@ -286,13 +292,11 @@ function DriveForm({
 				)}
 				{drive.configured ? (
 					<>
-						<p className="text-small text-muted-foreground">
-							Google grants read access to all Drive files. Kinema lists folder names for selection and reads
-							footage only inside the linked folder. Consider a separate viewer account.
-						</p>
-						<EditorCheck checked={scopeConsent} onChange={setScopeConsent}>
-							Allow offline read access and folder browsing.
-						</EditorCheck>
+						{!drive.signedIn && (
+							<EditorCheck checked={consent} onChange={setConsent}>
+								Allow offline read access to all Drive files
+							</EditorCheck>
+						)}
 						{signInFirst ? (
 							<Button
 								type="button"
@@ -308,18 +312,20 @@ function DriveForm({
 								Sign in with Google
 							</Button>
 						) : (
-							<Button
-								type="submit"
-								variant="primary"
-								disabled={command.isPending || !folderId || !scopeConsent || !drive.scope}
-							>
-								{drive.status === "disconnected" ? "Link folder" : "Save folder policy"}
-							</Button>
+							drive.status !== "paused" && (
+								<Button
+									type="submit"
+									variant="primary"
+									disabled={command.isPending || !folderId || !scopeConsent || !drive.scope}
+								>
+									{drive.status === "disconnected" ? "Link folder" : "Save changes"}
+								</Button>
+							)
 						)}
 					</>
 				) : (
-					<div className="space-y-2 border-t border-border pt-4 text-small">
-						<h3 className="font-semibold">Set up Google sign-in on this host</h3>
+					<details className="space-y-2 text-small">
+						<summary className="cursor-pointer">Set up Google sign-in</summary>
 						<p>
 							Enable the Drive API and create a Desktop app OAuth client in{" "}
 							<a
@@ -337,7 +343,7 @@ function DriveForm({
 							node --experimental-transform-types apps/host/src/connectors/sign-in.ts configure-google drive
 							.kinema host --consent &lt; ~/Downloads/kinema-drive.json
 						</code>
-					</div>
+					</details>
 				)}
 			</form>
 			{(drive.status !== "disconnected" || drive.signedIn) && (
@@ -349,7 +355,7 @@ function DriveForm({
 								disabled={command.isPending || drive.status !== "connected"}
 								onClick={() => command.mutate({ path: `${base}/drive/refresh`, body: {} })}
 							>
-								Refresh catalogue
+								Sync folder
 							</Button>
 							<Button
 								type="button"

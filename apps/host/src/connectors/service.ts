@@ -6,7 +6,7 @@ import { HostError } from "../db/repository.ts";
 import type { CredentialStore } from "./credentials.ts";
 import { DriveConnector, type DriveGrant, listDriveFolders } from "./drive.ts";
 import type { PlanModel } from "./model.ts";
-import { DRIVE_DISCLOSURE, DRIVE_SCOPE, type GoogleClient, HostOAuth } from "./oauth.ts";
+import { DRIVE_SCOPE, type GoogleClient, HostOAuth } from "./oauth.ts";
 import { assertOwner, type ConnectorRepository, type DriveConnection } from "./postgres.ts";
 
 export const HEADLESS_DISCLOSURE =
@@ -95,16 +95,16 @@ export class ConnectionService {
 	async modelStatus() {
 		const row = (
 			await this.repository.pool.query(
-				"SELECT state,background_authorized,verified_at,model,message FROM host_model_connection WHERE singleton",
+				"SELECT state,background_authorized,verified_at,model FROM host_model_connection WHERE singleton",
 			)
 		).rows[0];
 		return {
 			status: String(row?.state ?? "disconnected"),
 			model: row?.model ?? null,
-			reasoning: row?.verified_at ? "High" : null,
-			verifiedAt: row?.verified_at ?? null,
+			reasoning: this.options.model.verified && row?.verified_at ? "High" : null,
+			verifiedAt: this.options.model.verified ? (row?.verified_at ?? null) : null,
 			backgroundAuthorized: row?.background_authorized === true,
-			message: row?.message ?? HEADLESS_DISCLOSURE,
+			message: this.options.startSignIn ? null : HEADLESS_DISCLOSURE,
 		};
 	}
 	async driveStatus(projectId: string) {
@@ -177,25 +177,30 @@ export function createConnectionRoutes(service: ConnectionService) {
 				await transaction(repo.pool, async (db) => {
 					await assertOwner(db, owner);
 					await db.query(
-						"UPDATE host_model_connection SET state='connected',verified_at=NULL,model=NULL,message=$1 WHERE singleton",
-						[HEADLESS_DISCLOSURE],
+						"UPDATE host_model_connection SET state='connected',verified_at=NULL,model=NULL,message=NULL WHERE singleton",
 					);
 				});
 			});
-		return c.json({ instructions: HEADLESS_DISCLOSURE });
+		return c.json({
+			instructions: service.options.startSignIn ? "Finish signing in with ChatGPT." : HEADLESS_DISCLOSURE,
+		});
 	});
 	routes.post("/model/verify", async (c) => {
-		await service.options.oauth.accessToken("openai");
-		const capability = await service.options.model.verifyCapability(c.req.raw.signal);
+		const capability = await service.options.model
+			.verifyCapability(AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(60000)]))
+			.catch((error) => {
+				if (error instanceof HostError) throw error;
+				throw new HostError("model_test_failed", "ChatGPT didn’t complete the test. Try again.", 502);
+			});
 		await transaction(repo.pool, async (db) => {
 			await assertOwner(db, c.get("session").userId);
 			await db.query(
-				"UPDATE host_model_connection SET state='connected',verified_at=clock_timestamp(),model=$1,message=$2 WHERE singleton",
-				[capability.displayName, HEADLESS_DISCLOSURE],
+				"UPDATE host_model_connection SET state='connected',verified_at=clock_timestamp(),model=$1,message=NULL WHERE singleton",
+				[capability.displayName],
 			);
 		});
 		return c.json({
-			instructions: `GPT-6.3 Astra High completed a verification turn. ${HEADLESS_DISCLOSURE}`,
+			instructions: "Model test passed.",
 		});
 	});
 	routes.post("/model/background", async (c) => {
@@ -216,11 +221,9 @@ export function createConnectionRoutes(service: ConnectionService) {
 		);
 		const result = await service.options.oauth.disconnect("openai");
 		return c.json({
-			instructions:
-				(result.revoked
-					? "Model grant revoked. "
-					: "Locally disconnected; remote revocation is unconfirmed. Disconnect Kinema in ChatGPT Settings. ") +
-				HEADLESS_DISCLOSURE,
+			instructions: result.revoked
+				? "ChatGPT disconnected."
+				: "Disconnected locally. Revoke access in ChatGPT settings.",
 		});
 	});
 	routes.get("/projects/:id/drive", async (c) => c.json(await service.driveStatus(c.req.param("id"))));
@@ -304,14 +307,7 @@ export function createConnectionRoutes(service: ConnectionService) {
 				);
 			});
 		return c.json({
-			instructions:
-				DRIVE_DISCLOSURE +
-				" Autonomous sourcing stays blocked until an existing child and a newly uploaded child pass the live access check. " +
-				(connected
-					? "Refresh the catalogue."
-					: service.options.startSignIn
-						? "Complete Google sign-in in the host browser."
-						: "Complete Drive sign-in on the host and then resume the connection."),
+			instructions: connected ? "Folder linked." : "Finish Google sign-in on the host.",
 		});
 	});
 	for (const action of ["refresh", "pause", "resume", "disconnect"] as const)

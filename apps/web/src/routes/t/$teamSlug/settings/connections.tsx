@@ -23,6 +23,7 @@ function ConnectionsPage() {
 		queryFn: ({ signal }) => editorApi<EditorModel>("/model", { signal }),
 		enabled: session.data?.user?.role === "owner",
 		retry: false,
+		refetchInterval: (query) => (query.state.data?.status === "disconnected" ? 5000 : false),
 	});
 	return (
 		<SettingsPage section="connections" teamSlug={teamSlug}>
@@ -31,11 +32,11 @@ function ConnectionsPage() {
 			{session.data &&
 				(session.data.user?.role === "owner" ? (
 					<>
+						<EditorError error={model.error} />
+						{model.data && <ModelConnection session={session.data} model={model.data} />}
 						<Section title="Google Drive">
 							<DriveProjects session={session.data} />
 						</Section>
-						<EditorError error={model.error} />
-						{model.data && <ModelConnection session={session.data} model={model.data} />}
 					</>
 				) : (
 					<AdminOnlyPanel what="connections" />

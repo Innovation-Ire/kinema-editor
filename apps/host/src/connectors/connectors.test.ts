@@ -452,7 +452,7 @@ describe("plan model capability", () => {
 			async (url, init) => {
 				if (String(url).endsWith("/models"))
 					return json({
-						models: [{ display_name: "GPT-6.3 Astra", slug: "account-issued-slug", visibility: "list" }],
+						models: [{ display_name: "GPT-6.3-Astra", slug: "account-issued-slug", visibility: "list" }],
 					});
 				requests.push(JSON.parse(String(init?.body)));
 				return completed();
@@ -460,7 +460,7 @@ describe("plan model capability", () => {
 		);
 		await expect(model.turn([], "", signal())).rejects.toThrow("Verify");
 		expect(await model.verifyCapability(signal())).toEqual({
-			displayName: "GPT-6.3 Astra",
+			displayName: "GPT-6.3-Astra",
 			slug: "account-issued-slug",
 		});
 		await model.turn([{ role: "user", content: "hello" }], "safe", signal());
@@ -484,6 +484,17 @@ describe("plan model capability", () => {
 				signal(),
 			),
 		).rejects.toThrow("audio and video");
+	});
+	it("reports usage limits without exposing provider messages", async () => {
+		const model = new PlanModel(
+			async () => "token",
+			async () => new Response("private", { status: 429 }),
+		);
+		await expect(model.verifyCapability(signal())).rejects.toMatchObject({
+			code: "model_limited",
+			status: 429,
+		});
+		expect(model.verified).toBe(false);
 	});
 	it("refuses fallback or interrupted completion", async () => {
 		const missing = new PlanModel(

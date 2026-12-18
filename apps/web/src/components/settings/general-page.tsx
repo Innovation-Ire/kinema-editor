@@ -13,6 +13,7 @@ import { Input } from "#/components/ui/input.tsx";
 import { toastApiError } from "#/lib/api-errors.ts";
 import { useChangePassword, useSignOutEverywhere } from "#/lib/queries/auth.ts";
 import { useWhoAmI } from "#/lib/queries/whoami.ts";
+import { isStandalone } from "#/lib/standalone.ts";
 import { isDarkPalette, useTheme } from "#/lib/theme.tsx";
 import { PASSWORD_MIN_LENGTH } from "#shared/auth.ts";
 import { ROLE_LABEL } from "./members-page.tsx";
@@ -31,14 +32,7 @@ export function GeneralPage({ teamSlug }: { teamSlug: string }) {
 	const builtin = whoami?.via === "session";
 	return (
 		<SettingsPage section="general" teamSlug={teamSlug}>
-			<Section
-				title="Profile"
-				description={
-					builtin
-						? "Your name is the one you gave when you joined."
-						: "Your name and picture come from your Google account."
-				}
-			>
+			<Section title="Profile">
 				<CardList>
 					<CardRow
 						leading={<UserAvatar user={me} size={40} />}
@@ -48,7 +42,7 @@ export function GeneralPage({ teamSlug }: { teamSlug: string }) {
 					>
 						<KitTag>{ROLE_LABEL[me.role]}</KitTag>
 					</CardRow>
-					{builtin ? (
+					{isStandalone() ? null : builtin ? (
 						<BuiltinSignInRows />
 					) : (
 						<CardRow
@@ -60,7 +54,7 @@ export function GeneralPage({ teamSlug }: { teamSlug: string }) {
 			</Section>
 			<Section title="Appearance">
 				<CardList>
-					<CardRow label="Theme" hint="System follows your device’s light or dark setting.">
+					<CardRow label="Theme">
 						<SegmentedControl
 							aria-label="Theme"
 							stretch="mobile"
@@ -71,12 +65,12 @@ export function GeneralPage({ teamSlug }: { teamSlug: string }) {
 					</CardRow>
 				</CardList>
 			</Section>
-			<Section
-				title="Upload defaults"
-				description="Where a new upload starts. You can change both in the upload dialog."
-			>
+			<Section title="Upload defaults">
 				<CardList>
-					<CardRow label="Review copy" hint="4K review copies cost more to encode and store.">
+					<CardRow
+						label="Review copy"
+						hint={isStandalone() ? undefined : "4K costs more to encode and store."}
+					>
 						<SegmentedControl<UploadEncode>
 							aria-label="Review copy"
 							stretch="mobile"
@@ -88,7 +82,7 @@ export function GeneralPage({ teamSlug }: { teamSlug: string }) {
 							]}
 						/>
 					</CardRow>
-					<CardRow label="Kind" hint="For files dropped where no tab picks one.">
+					<CardRow label="Default type">
 						<SegmentedControl
 							aria-label="Kind"
 							stretch="mobile"

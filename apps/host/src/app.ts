@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import type { HostConfig } from "./config.ts";
+import { assertOwner } from "./connectors/postgres.ts";
 import { type Row, transaction } from "./db/pool.ts";
 import { appendEvent, assertProjectAccess, HostError, type HostRepository } from "./db/repository.ts";
 import { type EditorRouteServices, registerEditorRoutes } from "./editor-routes.ts";
@@ -150,6 +151,21 @@ export function createHostApp({ config, repository: repo, sessions, editor }: Ap
 	app.post("/api/editor/devices/:id/revoke", async (c) => {
 		await sessions.revoke(c.get("session").userId, c.req.param("id"));
 		return c.json({ ok: true });
+	});
+	app.get("/api/editor/storage", async (c) => {
+		await assertOwner(repo.pool, c.get("session").userId);
+		const { rows } = await repo.pool.query(
+			`SELECT kind, COUNT(*) AS files, SUM(size_bytes) AS bytes FROM (
+				SELECT DISTINCT 'media' AS kind, local_path, size_bytes FROM host_media WHERE status='ready'
+				UNION ALL
+				SELECT DISTINCT 'renders', local_path, size_bytes FROM host_artifacts
+				UNION ALL
+				SELECT DISTINCT 'attachments', blob_id, size_bytes FROM host_legacy_objects
+			) AS stored GROUP BY kind ORDER BY kind`,
+		);
+		return c.json({
+			usage: rows.map((row) => ({ kind: row.kind, files: Number(row.files), bytes: Number(row.bytes) })),
+		});
 	});
 	app.get("/api/editor/projects", async (c) => {
 		const userId = c.get("session").userId;

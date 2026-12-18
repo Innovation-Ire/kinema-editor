@@ -129,61 +129,51 @@ export function EditorSources({
 	return (
 		<section className="space-y-5 rounded-lg bg-inset p-4" aria-label="Source media and sequence creation">
 			<h2 className="text-regular font-semibold">Source media</h2>
-			<p className="text-small text-muted-foreground">
-				Import within an approved host root, or transfer a file from this device. A local path on this device
-				is not a path on the host. Only verified originals can initialize a sequence.
-			</p>
 			<EditorError error={catalogue.error} />
-			<form
-				className="space-y-3"
-				onSubmit={(event) => {
-					event.preventDefault();
-					const identity = JSON.stringify([rootId || roots[0]?.id, path.trim()]);
-					if (importAttempt.current?.body !== identity)
-						importAttempt.current = { body: identity, key: crypto.randomUUID() };
-					command.mutate(
-						{
-							path: `${base}/imports`,
-							body: {
-								rootId: rootId || roots[0]?.id,
-								relativePath: path.trim(),
-								idempotencyKey: importAttempt.current.key,
+			{roots.length > 0 && (
+				<form
+					className="space-y-3"
+					onSubmit={(event) => {
+						event.preventDefault();
+						const identity = JSON.stringify([rootId || roots[0]?.id, path.trim()]);
+						if (importAttempt.current?.body !== identity)
+							importAttempt.current = { body: identity, key: crypto.randomUUID() };
+						command.mutate(
+							{
+								path: `${base}/imports`,
+								body: {
+									rootId: rootId || roots[0]?.id,
+									relativePath: path.trim(),
+									idempotencyKey: importAttempt.current.key,
+								},
 							},
-						},
-						{
-							onSuccess: () => {
-								setPath("");
-								importAttempt.current = null;
+							{
+								onSuccess: () => {
+									setPath("");
+									importAttempt.current = null;
+								},
 							},
-						},
-					);
-				}}
-			>
-				{roots.length ? (
-					<>
-						<EditorSelect
-							label="Approved host root"
-							value={rootId || roots[0]?.id || ""}
-							options={roots.map((root) => ({ value: root.id, label: root.name }))}
-							onChange={setRootId}
-						/>
-						<EditorField
-							label="File or folder relative to this root"
-							required
-							value={path}
-							onChange={(event) => setPath(event.target.value)}
-							placeholder="shoot/camera-a"
-						/>
-						<Button type="submit" disabled={command.isPending || !path.trim()}>
-							Import host sources
-						</Button>
-					</>
-				) : (
-					<p className="text-small text-muted-foreground">
-						No host roots configured. Upload below, or configure an approved root on the host.
-					</p>
-				)}
-			</form>
+						);
+					}}
+				>
+					<EditorSelect
+						label="Source folder"
+						value={rootId || roots[0]?.id || ""}
+						options={roots.map((root) => ({ value: root.id, label: root.name }))}
+						onChange={setRootId}
+					/>
+					<EditorField
+						label="Relative path"
+						required
+						value={path}
+						onChange={(event) => setPath(event.target.value)}
+						placeholder="shoot/camera-a"
+					/>
+					<Button type="submit" disabled={command.isPending || !path.trim()}>
+						Import
+					</Button>
+				</form>
+			)}
 			<div className="space-y-3 border-t border-border pt-4">
 				<EditorField
 					label="Upload from this device"
@@ -203,11 +193,9 @@ export function EditorSources({
 							: ""}
 					</p>
 				)}
-				<p className="text-mini text-muted-foreground">
-					Checksums are computed incrementally before any bytes are uploaded. Keep this tab open during
-					transfer. Pause and resume use the host’s acknowledged offset. The host verifies file signatures,
-					checksums and streams before making media available.
-				</p>
+				{busy && (
+					<p className="text-mini text-muted-foreground">Keep this tab open until the upload finishes.</p>
+				)}
 				<div className="flex flex-wrap gap-2">
 					<Button
 						type="button"
@@ -215,14 +203,14 @@ export function EditorSources({
 						onClick={() => void transfer()}
 					>
 						{hashing
-							? `Computing SHA-256… ${Math.floor(hashProgress * 100)}%`
+							? `Preparing… ${Math.floor(hashProgress * 100)}%`
 							: upload
 								? "Resume transfer"
 								: "Upload file"}
 					</Button>
 					{busy && (
 						<Button type="button" onClick={() => controller.current?.abort()}>
-							{hashing ? "Cancel hashing" : "Pause transfer"}
+							{hashing ? "Cancel" : "Pause transfer"}
 						</Button>
 					)}
 					{upload && !busy && (
@@ -252,11 +240,9 @@ export function EditorSources({
 				</div>
 			</div>
 			<div className="space-y-2 border-t border-border pt-4">
-				{catalogue.isPending && <output>Loading source catalogue…</output>}
+				{catalogue.isPending && <output>Loading media…</output>}
 				{!catalogue.isPending && media.length === 0 && (
-					<p className="text-small text-muted-foreground">
-						No sources yet. Import or upload footage to begin.
-					</p>
+					<p className="text-small text-muted-foreground">No media yet.</p>
 				)}
 				{media.map((asset) => (
 					<div key={asset.id} className="flex items-center justify-between gap-3">
@@ -288,107 +274,107 @@ export function EditorSources({
 					</div>
 				))}
 			</div>
-			<form
-				className="space-y-3 border-t border-border pt-4"
-				onSubmit={(event) => {
-					event.preventDefault();
-					setError(null);
-					try {
-						const body = { name: name.trim(), sourceRanges: editorSourceRanges(selections, media) };
-						const serialized = JSON.stringify(body);
-						if (attempt.current?.body !== serialized)
-							attempt.current = { body: serialized, key: crypto.randomUUID() };
-						command.mutate(
-							{ path: `${base}/sequences`, body: { ...body, idempotencyKey: attempt.current.key } },
-							{ onSuccess: (result) => onCreated(result.id) },
-						);
-					} catch (error) {
-						setError(error);
-					}
-				}}
-			>
-				<h3 className="text-small font-semibold">New sequence snapshot</h3>
-				<p className="text-small text-muted-foreground">
-					Clips appear in the order below. Repeated uses keep independent trims. The host snapshots verified
-					source fingerprints; later catalogue changes never rewrite this revision.
-				</p>
-				{selections.map((selection, index) => (
-					<div key={selection.id} className="space-y-2 rounded-lg bg-card p-3">
-						<p className="text-small">
-							{index + 1}.{" "}
-							{media.find((asset) => asset.id === selection.mediaId)?.name ?? "Unavailable source"}
-						</p>
-						<div className="grid grid-cols-2 gap-2">
-							<EditorField
-								label="Source in frame"
-								type="number"
-								min={0}
-								step={1}
-								required
-								value={selection.start}
-								onChange={(event) =>
-									setSelections((values) =>
-										values.map((value) =>
-											value.id === selection.id ? { ...value, start: event.target.value } : value,
-										),
-									)
-								}
-							/>
-							<EditorField
-								label="Source out frame (exclusive)"
-								type="number"
-								min={1}
-								step={1}
-								required
-								value={selection.end}
-								onChange={(event) =>
-									setSelections((values) =>
-										values.map((value) =>
-											value.id === selection.id ? { ...value, end: event.target.value } : value,
-										),
-									)
-								}
-							/>
+			{selections.length > 0 && (
+				<form
+					className="space-y-3 border-t border-border pt-4"
+					onSubmit={(event) => {
+						event.preventDefault();
+						setError(null);
+						try {
+							const body = { name: name.trim(), sourceRanges: editorSourceRanges(selections, media) };
+							const serialized = JSON.stringify(body);
+							if (attempt.current?.body !== serialized)
+								attempt.current = { body: serialized, key: crypto.randomUUID() };
+							command.mutate(
+								{ path: `${base}/sequences`, body: { ...body, idempotencyKey: attempt.current.key } },
+								{ onSuccess: (result) => onCreated(result.id) },
+							);
+						} catch (error) {
+							setError(error);
+						}
+					}}
+				>
+					<h3 className="text-small font-semibold">New sequence</h3>
+					{selections.map((selection, index) => (
+						<div key={selection.id} className="space-y-2 rounded-lg bg-card p-3">
+							<p className="text-small">
+								{index + 1}.{" "}
+								{media.find((asset) => asset.id === selection.mediaId)?.name ?? "Unavailable source"}
+							</p>
+							<div className="grid grid-cols-2 gap-2">
+								<EditorField
+									label="Source in frame"
+									type="number"
+									min={0}
+									step={1}
+									required
+									value={selection.start}
+									onChange={(event) =>
+										setSelections((values) =>
+											values.map((value) =>
+												value.id === selection.id ? { ...value, start: event.target.value } : value,
+											),
+										)
+									}
+								/>
+								<EditorField
+									label="Source out frame (exclusive)"
+									type="number"
+									min={1}
+									step={1}
+									required
+									value={selection.end}
+									onChange={(event) =>
+										setSelections((values) =>
+											values.map((value) =>
+												value.id === selection.id ? { ...value, end: event.target.value } : value,
+											),
+										)
+									}
+								/>
+							</div>
+							<div className="flex gap-2">
+								<Button
+									type="button"
+									size="xs"
+									disabled={index === 0}
+									onClick={() =>
+										setSelections((values) => {
+											const next = [...values];
+											const previous = next[index - 1];
+											if (previous) {
+												next[index - 1] = selection;
+												next[index] = previous;
+											}
+											return next;
+										})
+									}
+								>
+									Move earlier
+								</Button>
+								<Button
+									type="button"
+									size="xs"
+									onClick={() =>
+										setSelections((values) => values.filter((value) => value.id !== selection.id))
+									}
+								>
+									Remove
+								</Button>
+							</div>
 						</div>
-						<div className="flex gap-2">
-							<Button
-								type="button"
-								size="xs"
-								disabled={index === 0}
-								onClick={() =>
-									setSelections((values) => {
-										const next = [...values];
-										const previous = next[index - 1];
-										if (previous) {
-											next[index - 1] = selection;
-											next[index] = previous;
-										}
-										return next;
-									})
-								}
-							>
-								Move earlier
-							</Button>
-							<Button
-								type="button"
-								size="xs"
-								onClick={() => setSelections((values) => values.filter((value) => value.id !== selection.id))}
-							>
-								Remove occurrence
-							</Button>
-						</div>
-					</div>
-				))}
-				<EditorField
-					label="New sequence name"
-					required
-					value={name}
-					onChange={(event) => setName(event.target.value)}
-				/>
-				<Button type="submit" disabled={command.isPending || selections.length === 0 || !name.trim()}>
-					Create sequence from sources
-				</Button>
-			</form>
+					))}
+					<EditorField
+						label="Sequence name"
+						required
+						value={name}
+						onChange={(event) => setName(event.target.value)}
+					/>
+					<Button type="submit" disabled={command.isPending || !name.trim()}>
+						Create sequence
+					</Button>
+				</form>
+			)}
 			<EditorError error={error || command.error} />
 		</section>
 	);

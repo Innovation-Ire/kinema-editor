@@ -67,6 +67,8 @@ export function PageError({
 	onRetry: () => void;
 	retrying?: boolean;
 }) {
+	if (error instanceof ApiRequestError && error.code === "standalone_unsupported")
+		return <PageState icon={<WarningIcon />} title="Unavailable on this host" />;
 	return (
 		<PageState
 			icon={<WarningIcon />}
