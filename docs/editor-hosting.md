@@ -250,7 +250,7 @@ it does not provision credentials or change repository authorization.
 
 ### Optional local speech evidence
 
-For speech evidence, provision an approved whisper.cpp-compatible executable and
+For speech evidence, provision an approved OpenAI Whisper CLI-compatible executable and
 model on the host, then set both `KINEMA_WHISPER_EXECUTABLE` and
 `KINEMA_WHISPER_MODEL` to their absolute paths. Kinema does not download either
 or fall back to hosted audio inference. Inspections are bounded to five minutes;

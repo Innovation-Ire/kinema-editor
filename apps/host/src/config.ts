@@ -19,7 +19,7 @@ export type HostConfig = {
 	transcription?: { executable: string; modelPath: string };
 };
 const identitySchema = z.object({ hostId: z.string().uuid(), setupToken: z.string().min(32) }).strict();
-export async function readConfig(env: NodeJS.ProcessEnv = process.env): Promise<HostConfig> {
+export async function readConfig(env: Record<string, string | undefined> = process.env): Promise<HostConfig> {
 	let transcription: HostConfig["transcription"];
 	if (env.KINEMA_WHISPER_EXECUTABLE || env.KINEMA_WHISPER_MODEL) {
 		const executable = env.KINEMA_WHISPER_EXECUTABLE;
