@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdtemp, mkdir, copyFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, copyFile, rm, writeFile, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -49,7 +49,7 @@ test("agent inspects and validates watched originals independently of staging im
 			ffmpeg: process.env.KINEMA_TEST_FFMPEG ?? "ffmpeg",
 			ffprobe: process.env.KINEMA_TEST_FFPROBE ?? "ffprobe",
 		});
-		const filename = join(source, "camera.mp4");
+		const filename = join(source, `${randomUUID()}.mp4`);
 		await run("ffmpeg", [
 			"-hide_banner",
 			"-loglevel",
@@ -133,7 +133,7 @@ test("agent inspects and validates watched originals independently of staging im
 			project_id: "project",
 			requester_id: "owner",
 			action: "edit",
-			instructions: "Inspect and trim the watched shot",
+			instructions: "Inspect the watched shot; trim it to twelve frames only if its image is blue.",
 			original_revision_id: "revision",
 		};
 		const repository = { pool, authorizeTool: async () => request } as unknown as HostRepository;
@@ -169,7 +169,48 @@ test("agent inspects and validates watched originals independently of staging im
 					turn: async (input: readonly ModelInput[]) => {
 						seen.push(structuredClone(input) as ModelInput[]);
 						assert.ok(actions.length);
-						return { text: JSON.stringify(actions.shift()), inputTokens: 1, outputTokens: 1 };
+						const action = actions.shift() as { action: string };
+						// Scripted visual evaluator, not live model inference: the decision uses returned JPEG pixels.
+						if (action.action === "propose" && inspect) {
+							const images = input
+								.flatMap((message) => (typeof message.content === "string" ? [] : message.content))
+								.filter((part) => part.type === "input_image");
+							assert.ok(images.length > 0, "The model must receive actual source stills");
+							const image = images[0]!;
+							assert.equal(image.type, "input_image");
+							if (image.type !== "input_image") throw new Error("Missing image evidence");
+							const jpeg = join(directory, `${randomUUID()}.jpg`),
+								pixel = join(directory, `${randomUUID()}.rgb`);
+							await writeFile(jpeg, Buffer.from(image.image_url.split(",")[1]!, "base64"));
+							await run("ffmpeg", [
+								"-hide_banner",
+								"-loglevel",
+								"error",
+								"-i",
+								jpeg,
+								"-vf",
+								"scale=1:1",
+								"-frames:v",
+								"1",
+								"-pix_fmt",
+								"rgb24",
+								"-f",
+								"rawvideo",
+								pixel,
+							]);
+							const rgb = await readFile(pixel);
+							await Promise.all([rm(jpeg), rm(pixel)]);
+							if (!(rgb[2]! > rgb[0]! + 100 && rgb[2]! > rgb[1]! + 100))
+								return {
+									text: JSON.stringify({
+										action: "clarify",
+										text: "The returned image is not blue; leave the shot unchanged.",
+									}),
+									inputTokens: 1,
+									outputTokens: 1,
+								};
+						}
+						return { text: JSON.stringify(action), inputTokens: 1, outputTokens: 1 };
 					},
 				},
 			};
