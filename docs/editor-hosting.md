@@ -150,7 +150,7 @@ whole-app crash leaves PostgreSQL running, restart the host with the same data
 directory: it can adopt that private cluster when no other host owns it. A second
 live host for the same directory is rejected. Do not kill another live host or
 remove its lock files to force startup. Long data paths use a private owner-only
-socket directory in the OS temporary directory; inspect the cluster's
+socket directory under `/tmp`, stable across `TMPDIR` changes; inspect the cluster's
 `kinema.conf` for the actual socket location when using administrative tools.
 
 ## Linux service

@@ -152,3 +152,44 @@ test("incompatible existing data is never reset", { skip: !native, timeout: 1200
 		await rm(root, { recursive: true, force: true });
 	}
 });
+
+test("long data roots preserve their socket and data across TMPDIR changes", {
+	skip: !native,
+	timeout: 120000,
+}, async () => {
+	const root = await mkdtemp(join(tmpdir(), "kinema-long-db-"));
+	const data = join(root, "persistent-".repeat(12));
+	const paths = await standalonePostgresPaths(env);
+	const db = new PrivatePostgres(paths, data);
+	const originalTmp = process.env.TMPDIR;
+	let socket: string | null = null;
+	try {
+		process.env.TMPDIR = "/tmp";
+		const firstUrl = await db.start();
+		socket = new URL(firstUrl).searchParams.get("host");
+		assert.ok(socket);
+		const pool = createPool(firstUrl);
+		try {
+			await pool.query("CREATE TABLE socket_probe (value text); INSERT INTO socket_probe VALUES ('saved')");
+		} finally {
+			await pool.end();
+		}
+		await db.stop();
+		await rm(socket, { recursive: true });
+		process.env.TMPDIR = root;
+		const nextUrl = await db.start();
+		assert.equal(nextUrl, firstUrl);
+		const restarted = createPool(nextUrl);
+		try {
+			assert.equal((await restarted.query("SELECT value FROM socket_probe")).rows[0]?.value, "saved");
+		} finally {
+			await restarted.end();
+		}
+	} finally {
+		if (originalTmp === undefined) delete process.env.TMPDIR;
+		else process.env.TMPDIR = originalTmp;
+		await db.stop();
+		if (socket) await rm(socket, { recursive: true, force: true });
+		await rm(root, { recursive: true, force: true });
+	}
+});

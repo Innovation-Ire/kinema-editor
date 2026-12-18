@@ -13,7 +13,6 @@ import {
 	rm,
 	writeFile,
 } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import pg, { type Client } from "pg";
@@ -83,11 +82,7 @@ export class PrivatePostgres {
 		const root = await realpath(this.root);
 		const data = join(root, "postgres");
 		let socket = join(root, "pg-socket");
-		if (Buffer.byteLength(join(socket, ".s.PGSQL.5432")) > 100)
-			socket = join(
-				tmpdir(),
-				`kinema-pg-${process.getuid?.() ?? "user"}-${createHash("sha256").update(root).digest("hex").slice(0, 20)}`,
-			);
+		// Keep the persisted cluster socket stable across changes to TMPDIR.
 		if (Buffer.byteLength(join(socket, ".s.PGSQL.5432")) > 100)
 			socket = join(
 				"/tmp",
