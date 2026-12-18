@@ -80,6 +80,7 @@ export type MediaServiceOptions<Context> = {
 	authorize: Authorize<Context>;
 	run: ToolRunner;
 	maxFileBytes?: number;
+	uploadOwner?: (context: Context) => string;
 };
 /** Internal service: route handlers must not serialize path/probe or expose importFile to remote callers. */
 export class MediaService<Context> {
@@ -136,6 +137,11 @@ export class MediaService<Context> {
 			throw new MediaError("invalid_upload", "Upload needs a bounded size and SHA-256 checksum.");
 		const record: UploadRecord = {
 			...input,
+			userId:
+				this.options.uploadOwner?.(context) ??
+				(context && typeof context === "object" && "userId" in context && typeof context.userId === "string"
+					? context.userId
+					: undefined),
 			id: randomUUID(),
 			projectId,
 			offset: 0,

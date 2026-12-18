@@ -234,8 +234,6 @@ export function compileRender(
 		"2",
 		"-r",
 		rate,
-		"-frames:v",
-		String(frames),
 		"-video_track_timescale",
 		String(document.frameRate.numerator),
 		"-map_metadata",

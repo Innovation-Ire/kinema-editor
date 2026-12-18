@@ -40,6 +40,7 @@ export type MediaProbe = {
 	sourceTimecode?: string;
 };
 export type UploadRecord = {
+	userId?: string;
 	id: string;
 	projectId: string;
 	filename: string;
