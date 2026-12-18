@@ -1,0 +1,202 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { mkdtemp, mkdir, copyFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { fixture } from "../../../../shared/editor/test-fixtures.ts";
+import { createAgentService, type AgentContext } from "../agent/service.ts";
+import { createPool } from "../db/pool.ts";
+import { migrate } from "../db/migrate.ts";
+import { PostgresMediaRepository } from "../db/media.ts";
+import type { HostRepository } from "../db/repository.ts";
+import { IndexedMediaService, LegacyLifecycle } from "../legacy/lifecycle.ts";
+import { DEFAULT_WORKSPACE_CONFIG } from "../../../desktop/src/host/watcher/config.ts";
+import { MediaService } from "../media/service.ts";
+import { createToolRunner } from "../media/process.ts";
+import type { ConnectionService } from "./service.ts";
+import type { ModelInput } from "./model.ts";
+
+const url = process.env.HOST_TEST_DATABASE_URL;
+test("agent inspects and validates watched originals independently of staging importer; forged outside originals fail", {
+	skip: !url,
+}, async () => {
+	const admin = createPool(url!),
+		schema = `agent_indexed_${randomUUID().replaceAll("-", "")}`;
+	const directory = await mkdtemp(join(tmpdir(), "agent-indexed-"));
+	let pool: ReturnType<typeof createPool> | undefined;
+	let watcher: LegacyLifecycle<AgentContext> | undefined;
+	try {
+		await admin.query(`CREATE SCHEMA ${schema}`);
+		const scoped = new URL(url!);
+		scoped.searchParams.set("options", `-c search_path=${schema}`);
+		pool = createPool(scoped.toString(), 4);
+		await migrate(pool);
+		await pool.query(
+			"INSERT INTO users(id,email,name,role,created_at) VALUES('owner','owner@example.test','Owner','admin',0)",
+		);
+		await pool.query("INSERT INTO host_owner(user_id,password_hash) VALUES('owner','unused-test-hash')");
+		await pool.query("INSERT INTO teams(id,name,slug,created_at) VALUES('team','Team','team',0)");
+		await pool.query(
+			"INSERT INTO projects(id,team_id,name,created_at,updated_at) VALUES('project','team','Project',0,0)",
+		);
+		const source = join(directory, "watched"),
+			staging = join(directory, "staging"),
+			outside = join(directory, "outside"),
+			root = join(directory, "managed");
+		await Promise.all([source, staging, outside].map((p) => mkdir(p)));
+		const run = createToolRunner({
+			ffmpeg: process.env.KINEMA_TEST_FFMPEG ?? "ffmpeg",
+			ffprobe: process.env.KINEMA_TEST_FFPROBE ?? "ffprobe",
+		});
+		const filename = join(source, "camera.mp4");
+		await run("ffmpeg", [
+			"-hide_banner",
+			"-loglevel",
+			"error",
+			"-f",
+			"lavfi",
+			"-i",
+			"color=c=blue:s=160x90:r=24",
+			"-t",
+			"1",
+			"-c:v",
+			"libx264",
+			"-threads",
+			"1",
+			"-pix_fmt",
+			"yuv420p",
+			filename,
+		]);
+		const mediaRepository = new PostgresMediaRepository(pool);
+		const authorize = async (context: AgentContext, project: string) => {
+			assert.equal(context.userId, "owner");
+			assert.equal(project, "project");
+		};
+		const media = new IndexedMediaService({
+			root,
+			importRoots: [source],
+			repository: mediaRepository,
+			authorize,
+			run,
+		});
+		const importer = new MediaService({
+			root,
+			importRoots: [staging],
+			repository: mediaRepository,
+			authorize,
+			run,
+		});
+		await media.initialize();
+		await importer.initialize();
+		watcher = new LegacyLifecycle({
+			pool,
+			media,
+			context: { userId: "owner" },
+			roots: [
+				{
+					id: "watch",
+					projectId: "project",
+					path: source,
+					config: { ...DEFAULT_WORKSPACE_CONFIG, folders: [{ path: "", kind: "raw" }], stabilityMs: 0 },
+				},
+			],
+		});
+		assert.deepEqual(await watcher.scan(), { indexed: 1, missing: 0, errors: 0, busy: false });
+		const record = (await mediaRepository.list("project"))[0]!;
+		assert.equal(record.path, filename);
+		await assert.rejects(
+			importer.resolve({ userId: "owner" }, "project", record.id),
+			/outside approved roots/,
+		);
+		const document = {
+			...fixture(),
+			tracks: [{ id: "V1", kind: "video" as const, role: "picture" as const }],
+			clips: [
+				{
+					id: "shot",
+					mediaId: record.id,
+					fingerprint: record.fingerprint,
+					streamIndex: 0,
+					sourceIn: 0,
+					sourceOut: 24,
+					timelineStart: 0,
+					duration: 24,
+					trackId: "V1",
+					linkedGroupId: null,
+					gainDb: 0,
+				},
+			],
+		};
+		const request = {
+			id: "request",
+			project_id: "project",
+			requester_id: "owner",
+			action: "edit",
+			instructions: "Inspect and trim the watched shot",
+			original_revision_id: "revision",
+		};
+		const repository = { pool, authorizeTool: async () => request } as unknown as HostRepository;
+		const connections = {
+			assertBackground: async () => {},
+			repository: {
+				remoteAsset: async () => null,
+				getDrive: async () => null,
+				candidates: async () => [{ assetId: record.id, description: "Watched shot" }],
+				reserveUsage: async () => ({ settle: async () => {} }),
+			},
+		} as unknown as ConnectionService;
+		const batch = [{ type: "trim", clipId: "shot", sourceIn: 0, sourceOut: 12, mode: "preserve" }];
+		const invoke = async (
+			assetId: string,
+			inspect: boolean,
+			selectedDocument = document,
+			agentMedia: MediaService<AgentContext> = media,
+		) => {
+			const actions: unknown[] = [
+				{ action: "search", query: "watched" },
+				...(inspect ? [{ action: "inspect", assetId }] : []),
+				{ action: "propose", batch, selections: [], explanation: "Trimmed the inspected shot" },
+			];
+			const seen: ModelInput[][] = [];
+			const config = {
+				repository,
+				media: agentMedia,
+				importer,
+				connections,
+				driveStagingDirectory: staging,
+				model: {
+					turn: async (input: readonly ModelInput[]) => {
+						seen.push(structuredClone(input) as ModelInput[]);
+						assert.ok(actions.length);
+						return { text: JSON.stringify(actions.shift()), inputTokens: 1, outputTokens: 1 };
+					},
+				},
+			};
+			const agent = createAgentService(config);
+			const result = await agent.run(
+				request,
+				selectedDocument,
+				{ id: "job", workerId: "worker", fence: "1" },
+				new AbortController().signal,
+			);
+			return { result, seen };
+		};
+		const success = await invoke(record.id, true);
+		assert.equal(success.result.kind, "candidate");
+		assert.match(JSON.stringify(success.seen), /data:image\/jpeg;base64/);
+		// The record has valid bytes and fingerprint, but no approved path: both tool paths must refuse it.
+		await assert.rejects(invoke(record.id, true, document, importer), /outside approved roots/);
+		const forbidden = join(outside, "forged.mp4");
+		await copyFile(filename, forbidden);
+		await pool.query("UPDATE host_media SET local_path=$2 WHERE id=$1", [record.id, forbidden]);
+		await assert.rejects(invoke(record.id, true), /outside approved roots/);
+		await assert.rejects(invoke(record.id, false), /outside approved roots/);
+	} finally {
+		await watcher?.stop();
+		await pool?.end();
+		await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+		await admin.end();
+		await rm(directory, { recursive: true, force: true });
+	}
+});
