@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import type { Client, Pool, Queryable, Row } from "../db/pool.ts";
 import type { CredentialStore } from "./credentials.ts";
 import { PlanModel } from "./model.ts";
@@ -145,7 +146,10 @@ describe("owner-only connection HTTP routes", () => {
 			body: '{"backgroundAuthorized":true}',
 			headers: { "content-type": "application/json" },
 		});
-		const body = await response.json();
+		const body = z
+			.object({ authorizationUrl: z.string().optional(), instructions: z.string() })
+			.strict()
+			.parse(await response.json());
 		expect(body.authorizationUrl).toBeUndefined();
 		expect(body.instructions).toContain("host-specific usage attribution");
 		expect(body.instructions).toContain("Kinema device-session revocation is separate");
