@@ -16,6 +16,7 @@ import { createToolRunner } from "./media/process.ts";
 import { createReviewMedia } from "./media/review.ts";
 import { ApprovedMediaRoots } from "./media/roots.ts";
 import { createMediaRoutes } from "./media/routes.ts";
+import { createMusicRoutes } from "./music/routes.ts";
 import { createRenderService } from "./render/core-adapter.ts";
 import { createArtifactRoutes } from "./render/routes.ts";
 import { SessionService } from "./security/sessions.ts";
@@ -99,6 +100,10 @@ export async function createRuntime(
 					},
 				}),
 			}),
+		);
+		app.route(
+			"/api/editor",
+			createMusicRoutes({ media, database: pool, directory: join(config.dataDir, "music-staging") }),
 		);
 		connectors.register(app);
 		app.route(

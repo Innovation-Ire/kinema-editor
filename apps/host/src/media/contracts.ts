@@ -12,6 +12,7 @@ export type MediaDescriptor = {
 	filename: string;
 };
 export type MediaRecord = {
+	musicProvenance?: Record<string, Record<string, unknown>>;
 	id: string;
 	projectId: string;
 	fingerprint: string;
@@ -63,7 +64,8 @@ export type TranscriptResult = { status: "ready" | "unavailable"; cues: Transcri
 export interface MediaRepository {
 	get(projectId: string, id: string): Promise<MediaRecord | null>;
 	/** Unique (projectId, fingerprint); return the existing record on a retry. */
-	put(record: MediaRecord): Promise<MediaRecord>;
+	/** Persist provenance with the original, merging on deduplication; guard runs before transaction commit. */
+	put(record: MediaRecord, beforeCommit?: () => Promise<void>): Promise<MediaRecord>;
 	relink(projectId: string, id: string, path: string): Promise<void>;
 	createUpload(record: UploadRecord): Promise<void>;
 	/** Hold a project-scoped advisory lock, including across filesystem work. */

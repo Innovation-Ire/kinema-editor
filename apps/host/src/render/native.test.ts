@@ -6,7 +6,7 @@ import { test } from "node:test";
 import type { MediaRecord } from "../media/contracts.ts";
 import { createToolRunner, FFMPEG_BASE } from "../media/process.ts";
 import { MediaService } from "../media/service.ts";
-import type { SequenceDocument } from "./compiler.ts";
+import { convertBoundary, type SequenceDocument } from "./compiler.ts";
 import { previewGraphics } from "./graphics.ts";
 import { RenderService } from "./service.ts";
 
@@ -303,6 +303,69 @@ test("native software render: mixed-rate A–B–gap–A with independent audio 
 				`preview frame ${offset + 48}`,
 			);
 			assert.ok(Math.abs((luminance - 16) / 65 - coverage) < 0.05, JSON.stringify(exposure));
+		}
+		for (const rate of [document.frameRate, { numerator: 30000, denominator: 1001 }]) {
+			const parityDocument = {
+				...document,
+				frameRate: rate,
+				clips: document.clips.map((clip) => {
+					const source = records.get(clip.mediaId);
+					assert.ok(source);
+					return {
+						...clip,
+						timelineStart: convertBoundary(clip.timelineStart, document.frameRate, rate),
+						duration:
+							convertBoundary(clip.sourceOut, source.descriptor.frameRate, rate) -
+							convertBoundary(clip.sourceIn, source.descriptor.frameRate, rate),
+					};
+				}),
+			};
+			const start = convertBoundary(48, document.frameRate, rate) + 1;
+			const end = start + 14;
+			for (const motion of ["still", "fade", "rise", "slide", "drift", "reveal", "orbit"] as const) {
+				const layers: NonNullable<SequenceDocument["graphics"]> = [
+					{
+						startFrame: start,
+						endFrame: end,
+						motion,
+						elements: [{ kind: "rect", x: 0.25, y: 0.25, width: 0.5, height: 0.5, color: "#ffffff" }],
+					},
+				];
+				const rendered = await renderer.render(
+					{},
+					{
+						projectId: "project",
+						revisionId: `parity-${rate.numerator}-${motion}`,
+						document: { ...parityDocument, graphics: layers },
+					},
+				);
+				const checkpoints = [start - 1, start, start + 1, start + 6, end - 1, end];
+				await run("ffmpeg", [
+					...FFMPEG_BASE,
+					"-i",
+					rendered.path,
+					"-vf",
+					`select='${checkpoints.map((f) => `eq(n,${f})`).join("+")}'`,
+					"-vsync",
+					"0",
+					join(root, `${motion}-%d.png`),
+				]);
+				for (const [index, frame] of checkpoints.entries()) {
+					const expected = await sharp(await previewGraphics(black, parityDocument, frame, layers))
+						.resize(320, 180)
+						.removeAlpha()
+						.raw()
+						.toBuffer();
+					const actual = await sharp(join(root, `${motion}-${index + 1}.png`))
+						.removeAlpha()
+						.raw()
+						.toBuffer();
+					assert.equal(actual.length, expected.length);
+					const error =
+						actual.reduce((sum, pixel, i) => sum + Math.abs(pixel - (expected[i] ?? 0)), 0) / actual.length;
+					assert.ok(error < 6, `${motion} frame ${frame}: mean pixel error ${error}`);
+				}
+			}
 		}
 		const cancelled = new AbortController();
 		await assert.rejects(

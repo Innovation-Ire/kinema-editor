@@ -15,6 +15,7 @@ function mediaRecord(row: Row): MediaRecord {
 		descriptor: MediaRecord["descriptor"];
 		probe: MediaRecord["probe"];
 		contentType: string;
+		musicProvenance?: MediaRecord["musicProvenance"];
 	};
 	if (!metadata?.descriptor || !metadata.probe || !metadata.contentType)
 		throw new Error("Media metadata is incomplete");
@@ -24,6 +25,7 @@ function mediaRecord(row: Row): MediaRecord {
 		fingerprint: String(row.sha256),
 		filename: String(row.original_name),
 		contentType: metadata.contentType,
+		...(metadata.musicProvenance ? { musicProvenance: metadata.musicProvenance } : {}),
 		size: safeNumber(row.size_bytes),
 		path: String(row.local_path),
 		descriptor: metadata.descriptor,
@@ -83,7 +85,7 @@ export class PostgresMediaRepository implements MediaRepository {
 			)
 		).rows.map(mediaRecord);
 	}
-	async put(record: MediaRecord): Promise<MediaRecord> {
+	async put(record: MediaRecord, beforeCommit?: () => Promise<void>): Promise<MediaRecord> {
 		if (
 			!Number.isSafeInteger(record.size) ||
 			record.size < 0 ||
@@ -92,10 +94,11 @@ export class PostgresMediaRepository implements MediaRepository {
 		)
 			throw new HostError("invalid_media", "Media descriptor does not match original", 400);
 		const work = async (db: Queryable) => {
+			await beforeCommit?.();
 			await db.query(
 				`INSERT INTO host_media(id,project_id,kind,original_name,local_path,sha256,size_bytes,status,metadata)
     VALUES($1,$2,'original',$3,$4,$5,$6,'ready',$7::jsonb)
-    ON CONFLICT(project_id,sha256,kind) DO NOTHING`,
+    ON CONFLICT(project_id,sha256,kind) ${record.musicProvenance ? `DO UPDATE SET metadata=jsonb_set(host_media.metadata,'{musicProvenance}',COALESCE(host_media.metadata->'musicProvenance','{}'::jsonb) || (EXCLUDED.metadata->'musicProvenance'))` : "DO NOTHING"}`,
 				[
 					record.id,
 					record.projectId,
@@ -107,6 +110,7 @@ export class PostgresMediaRepository implements MediaRepository {
 						descriptor: record.descriptor,
 						probe: record.probe,
 						contentType: record.contentType,
+						...(record.musicProvenance ? { musicProvenance: record.musicProvenance } : {}),
 					}),
 				],
 			);
@@ -155,6 +159,7 @@ export class PostgresMediaRepository implements MediaRepository {
 				);
 				await db.query("UPDATE host_media SET video_id=$2 WHERE id=$1", [saved.id, videoId]);
 			}
+			await beforeCommit?.();
 			return saved;
 		};
 		return this.uploads.getStore() ? work(this.db(record.projectId)) : transaction(this.pool, work);

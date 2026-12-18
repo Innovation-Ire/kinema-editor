@@ -53,6 +53,10 @@ const paint = z.object({
 	opacity: unit.optional(),
 });
 const bounds = paint.extend({ width: size, height: size });
+export const GraphicTextSchema = z
+	.string()
+	.max(512)
+	.regex(/^[^\p{Cc}\p{Cs}\p{Zl}\p{Zp}\uFFFE\uFFFF]*$/u, "Use a single line of XML-safe text.");
 export const GraphicsSchema = z
 	.array(
 		z
@@ -70,12 +74,7 @@ export const GraphicsSchema = z
 							paint
 								.extend({
 									kind: z.literal("text"),
-									text: z
-										.string()
-										.trim()
-										.min(1)
-										.max(100)
-										.regex(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u),
+									text: GraphicTextSchema.refine((text) => text.trim().length > 0, "Text cannot be blank."),
 									font: z.enum(["sans", "serif", "mono"]),
 									bold: z.boolean(),
 									align: z.enum(["left", "center", "right"]),
@@ -91,7 +90,26 @@ export const GraphicsSchema = z
 			.refine(
 				(layer) => layer.elements.length > 0 || layer.program !== undefined,
 				"A graphic needs elements or a program.",
-			),
+			)
+			.refine((layer) => layer.endFrame > layer.startFrame, {
+				message: "Graphic endFrame must be greater than startFrame.",
+				path: ["endFrame"],
+			})
+			.superRefine((layer, context) => {
+				for (const [index, element] of layer.elements.entries()) {
+					if (element.kind !== "rect" && element.kind !== "ellipse") continue;
+					for (const [position, extent] of [
+						["x", "width"],
+						["y", "height"],
+					] as const)
+						if (element[position] + element[extent] > 1.000001)
+							context.addIssue({
+								code: "custom",
+								message: "Graphic exceeds the frame.",
+								path: ["elements", index, extent],
+							});
+				}
+			}),
 	)
 	.max(12);
 export const SequenceDocumentSchema = z

@@ -3,10 +3,19 @@ import { media as descriptors, fixture } from "../../../../shared/editor/test-fi
 import type { ModelInput } from "../connectors/model.ts";
 import type { ConnectionService } from "../connectors/service.ts";
 import type { HostRepository } from "../db/repository.ts";
+import type { MediaRecord } from "../media/contracts.ts";
 import type { MediaService } from "../media/service.ts";
+import { musicFixture } from "../music/fixtures.ts";
+import { MUSIC_NOTICE, parseMusicTrack } from "../music/openverse.ts";
+import type { MusicService } from "../music/service.ts";
 import { type AgentContext, createAgentService } from "./service.ts";
 
-function setup(action: "ask" | "edit", actions: unknown[], importer?: MediaService<AgentContext>) {
+function setup(
+	action: "ask" | "edit",
+	actions: unknown[],
+	importer?: MediaService<AgentContext>,
+	music?: MusicService<AgentContext>,
+) {
 	const request = {
 		id: "request",
 		project_id: "project",
@@ -34,6 +43,7 @@ function setup(action: "ask" | "edit", actions: unknown[], importer?: MediaServi
 		},
 	} as unknown as HostRepository;
 	const media = {
+		options: { authorize: async () => {} },
 		async resolve(_context: unknown, _projectId: string, id: string) {
 			const descriptor = descriptors.find((item) => item.id === id);
 			if (!descriptor) throw new Error("Missing media");
@@ -99,6 +109,7 @@ function setup(action: "ask" | "edit", actions: unknown[], importer?: MediaServi
 		repository,
 		media,
 		importer,
+		music,
 		connections,
 		driveStagingDirectory: "/unused-fixture",
 		model: {
@@ -110,6 +121,9 @@ function setup(action: "ask" | "edit", actions: unknown[], importer?: MediaServi
 	});
 	return {
 		agent,
+		media,
+		repository,
+		connections,
 		request,
 		mutations,
 		seen,
@@ -349,4 +363,172 @@ it("stops a first cut repeating the same invalid plan", async () => {
 		),
 	).rejects.toMatchObject({ code: "invalid_cut" });
 	expect(f.seen).toHaveLength(2);
+});
+
+it("previews valid picture gaps on the export's black background without reading missing media", async () => {
+	const f = setup("ask", [
+		{ action: "frame", frame: 1 },
+		{ action: "reply", text: "Gap inspected" },
+	]);
+	const document = fixture();
+	document.clips = document.clips.filter((clip) => clip.timelineStart > 1);
+	const outcome = await f.agent.run(
+		f.request,
+		document,
+		{ id: "job", workerId: "worker", fence: "1" },
+		new AbortController().signal,
+	);
+	expect(outcome.kind).toBe("answer");
+	expect(JSON.stringify(f.seen[1])).toContain("timeline-gap");
+	expect(JSON.stringify(f.seen[1])).toContain("data:image/jpeg;base64,");
+});
+
+const searchMusic = { action: "music_search", query: "piano" };
+const importMusic = { action: "music_import", id: musicFixture.id };
+const musicLease = { id: "job", workerId: "worker", fence: "1" };
+function setupMusic(action: "ask" | "edit", actions: unknown[]) {
+	const calls: string[] = [];
+	const metadata = parseMusicTrack(musicFixture);
+	const provenance = {
+		...metadata,
+		catalog: "openverse" as const,
+		metadataCheckedAt: "2026-01-01T00:00:00Z",
+		notice: MUSIC_NOTICE,
+	};
+	const music: MusicService<AgentContext> = {
+		catalog: {
+			async search() {
+				calls.push("search");
+				return { tracks: [metadata], page: 1, nextPage: null, notice: MUSIC_NOTICE };
+			},
+		},
+		importer: {
+			async import(context, project, id, signal, authorize) {
+				expect([context.userId, context.lease, project, id]).toEqual([
+					"owner",
+					musicLease,
+					"project",
+					musicFixture.id,
+				]);
+				await authorize?.();
+				signal?.throwIfAborted();
+				calls.push("import");
+				return { record: (await f.media.resolve(context, project, "music")) as MediaRecord, provenance };
+			},
+		},
+	};
+	const f = setup(action, actions, undefined, music);
+	f.request.instructions = "Find and add CC0 music under dialogue";
+	return { ...f, calls, music };
+}
+it("music discovery in Ask is read-only and exposes source/license/quality metadata to the model", async () => {
+	const f = setupMusic("ask", [searchMusic, { action: "reply", text: "Candidate metadata only" }]);
+	await f.agent.run(f.request, fixture(), musicLease, new AbortController().signal);
+	expect(f.calls).toEqual(["search"]);
+	expect(f.mutations.every((mutation) => !mutation)).toBe(true);
+	expect(JSON.stringify(f.seen[1])).toContain("sourceUrl");
+	expect(JSON.stringify(f.seen[1])).toContain("licenseUrl");
+	expect(JSON.stringify(f.seen[1])).toContain("qualityNotice");
+});
+it("Ask music import is denied before catalog/download even if the model requests it", async () => {
+	const f = setupMusic("ask", [importMusic]);
+	await expect(f.agent.run(f.request, fixture(), musicLease, new AbortController().signal)).rejects.toThrow(
+		"Ask cannot import music",
+	);
+	expect(f.calls).toEqual([]);
+	expect(f.mutations).not.toContain(true);
+});
+it("authorized music edit imports selected media with durable and project checks, then proposes audio placement only", async () => {
+	const document = fixture();
+	document.clips = document.clips.filter((clip) => clip.id !== "music");
+	const clip = fixture().clips.find((item) => item.id === "music");
+	if (!clip) throw new Error("Missing fixture");
+	const selected = {
+		assetId: clip.mediaId,
+		fingerprint: clip.fingerprint,
+		startFrame: clip.sourceIn,
+		endFrame: clip.sourceOut,
+		reason: "Selected CC0 candidate; quality unverified",
+	};
+	const f = setupMusic("edit", [
+		searchMusic,
+		importMusic,
+		{
+			action: "propose",
+			batch: [{ type: "insert", mode: "preserve", clips: [clip] }],
+			selections: [selected],
+			explanation: "Preview-quality music, verify source terms; not legal clearance",
+		},
+	]);
+	const projectActions: string[] = [];
+	f.media.options.authorize = async (_context, _project, action) => {
+		projectActions.push(action);
+	};
+	const before = structuredClone(document);
+	const result = await f.agent.run(f.request, document, musicLease, new AbortController().signal);
+	expect(result).toMatchObject({
+		kind: "candidate",
+		batch: [{ type: "insert", mode: "preserve", clips: [clip] }],
+		selections: [selected],
+	});
+	expect(f.calls).toEqual(["search", "import"]);
+	expect(f.mutations).toContain(true);
+	expect(projectActions).toEqual(["read", "import"]);
+	expect(document).toEqual(before);
+	expect(JSON.stringify(f.seen[2])).toContain("verifiedMusicImport");
+	expect(JSON.stringify(f.seen[2])).not.toContain("untrustedEvidence");
+});
+it("durable mutation denial or revoked background consent prevents the selected import", async () => {
+	for (const mode of ["durable", "background", "project"] as const) {
+		const f = setupMusic("edit", [searchMusic, importMusic]);
+		const authorize = f.repository.authorizeTool.bind(f.repository);
+		f.repository.authorizeTool = async (lease, mutation) => {
+			if (mutation && mode === "durable") throw new Error("durable revoked");
+			if (mutation && mode === "background")
+				f.connections.assertBackground = async () => {
+					throw new Error("background revoked");
+				};
+			return authorize(lease, mutation);
+		};
+		f.media.options.authorize = async (_context, _project, action) => {
+			if (action === "import" && mode === "project") throw new Error("project revoked");
+		};
+		await expect(f.agent.run(f.request, fixture(), musicLease, new AbortController().signal)).rejects.toThrow(
+			"revoked",
+		);
+		expect(f.calls).toEqual(["search"]);
+	}
+});
+it("cancelled music discovery cannot proceed to import", async () => {
+	const f = setupMusic("edit", [searchMusic, importMusic]);
+	const controller = new AbortController();
+	const search = f.music.catalog.search;
+	f.music.catalog.search = async (...args) => {
+		const result = await search(...args);
+		controller.abort();
+		return result;
+	};
+	await expect(f.agent.run(f.request, fixture(), musicLease, controller.signal)).rejects.toThrow();
+	expect(f.calls).toEqual(["search"]);
+});
+it("selected music cannot be proposed as picture", async () => {
+	const clip = fixture().clips.find((item) => item.id === "music");
+	if (!clip) throw new Error("Missing fixture");
+	const f = setupMusic("edit", [
+		searchMusic,
+		importMusic,
+		{
+			action: "propose",
+			batch: [
+				{ type: "insert", mode: "preserve", clips: [{ ...clip, id: "invalid-picture", trackId: "V1" }] },
+			],
+			selections: [],
+			explanation: "Wrong placement",
+		},
+		{ action: "clarify", text: "Use audio only" },
+	]);
+	expect((await f.agent.run(f.request, fixture(), musicLease, new AbortController().signal)).kind).toBe(
+		"clarification",
+	);
+	expect(JSON.stringify(f.seen.at(-1))).toContain("only be placed as audio");
 });
