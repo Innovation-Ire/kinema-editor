@@ -6,7 +6,7 @@ import type { HostRepository } from "../db/repository.ts";
 import type { MediaService } from "../media/service.ts";
 import { type AgentContext, createAgentService } from "./service.ts";
 
-function setup(action: "ask" | "edit", actions: unknown[]) {
+function setup(action: "ask" | "edit", actions: unknown[], importer?: MediaService<AgentContext>) {
 	const request = {
 		id: "request",
 		project_id: "project",
@@ -79,6 +79,7 @@ function setup(action: "ask" | "edit", actions: unknown[]) {
 	const agent = createAgentService({
 		repository,
 		media,
+		importer,
 		connections,
 		driveStagingDirectory: "/unused-fixture",
 		model: {
@@ -159,6 +160,39 @@ it("passes targeted source frames and adjacent sampling to media.inspect and cli
 		startFrame: 30,
 		endFrame: 42,
 		transcript: [{ startFrame: 30, endFrame: 42, text: "A local transcript" }],
+	});
+	expect(f.thumbnails()).toBe(2);
+});
+
+it("retains indexed source resolution, targeted inspection and validation when a staging importer is supplied", async () => {
+	const importer = new Proxy({} as MediaService<AgentContext>, {
+		get() {
+			throw new Error("Staging importer must not resolve or inspect indexed sources");
+		},
+	});
+	const f = setup(
+		"edit",
+		[
+			{ action: "search", query: "camera" },
+			{ action: "inspect", assetId: "A", startFrame: 30, endFrame: 42, sampleCount: 2, adjacentFrames: 1 },
+			{
+				action: "propose",
+				batch: [{ type: "gain", clipId: "music", gainDb: -12 }],
+				selections: [],
+				explanation: "Adjust indexed music",
+			},
+		],
+		importer,
+	);
+	const result = await f.agent.run(
+		f.request,
+		fixture(),
+		{ id: "job", workerId: "worker", fence: "1" },
+		new AbortController().signal,
+	);
+	expect(result).toMatchObject({
+		kind: "candidate",
+		batch: [{ type: "gain", clipId: "music", gainDb: -12 }],
 	});
 	expect(f.thumbnails()).toBe(2);
 });

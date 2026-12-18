@@ -16,6 +16,7 @@ export class PostgresDownloadSink<Context> implements DownloadSink {
 		private readonly options: {
 			pool: Pool;
 			media: MediaService<Context>;
+			importer?: MediaService<Context>;
 			context: Context;
 			directory: string;
 			contentType: string;
@@ -145,7 +146,7 @@ export class PostgresDownloadSink<Context> implements DownloadSink {
 		const legacy = md5.digest("hex");
 		if ((entry.sha256 && entry.sha256 !== checksum) || (entry.md5 && entry.md5 !== legacy))
 			throw new Error("Drive checksum mismatch");
-		const media = await this.options.media.importFile(
+		const media = await (this.options.importer ?? this.options.media).importFile(
 			this.options.context,
 			entry.projectId,
 			this.path,

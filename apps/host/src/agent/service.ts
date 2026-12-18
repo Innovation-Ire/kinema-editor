@@ -18,9 +18,10 @@ export type AgentContext = { userId: string; lease?: Lease };
 export type AgentServiceOptions = {
 	repository: HostRepository;
 	media: MediaService<AgentContext>;
+	importer?: MediaService<AgentContext>;
 	model: AgentModel;
 	connections: ConnectionService;
-	/** Private directory included in media.options.importRoots; never a user-supplied path. */
+	/** Private directory included in the importer's approved import roots; never a user-supplied path. */
 	driveStagingDirectory: string;
 	dailyModelTokens?: number;
 };
@@ -116,6 +117,7 @@ export function createAgentService(options: AgentServiceOptions) {
 						const sink = new PostgresDownloadSink({
 							pool: options.repository.pool,
 							media: options.media,
+							importer: options.importer,
 							context,
 							directory: options.driveStagingDirectory,
 							contentType: metadata.mimeType,
