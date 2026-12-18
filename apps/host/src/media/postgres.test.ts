@@ -1,22 +1,21 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { Hono } from "hono";
 import { Pool } from "pg";
-import { PostgresMediaRepository } from "./postgres.ts";
+import { PostgresMediaRepository } from "../db/media.ts";
+import { migrate } from "../db/migrate.ts";
 import { createMediaRoutes, type MediaRouteEnv } from "./routes.ts";
 import { MediaService } from "./service.ts";
 
 const connectionString = process.env.HOST_TEST_DATABASE_URL;
-const migrations = process.env.HOST_TEST_MIGRATIONS;
 test("native PostgreSQL upload persistence, concurrency, HTTP isolation and retry", {
-	skip: !connectionString || !migrations,
+	skip: !connectionString,
 }, async () => {
 	assert.ok(connectionString);
-	assert.ok(migrations);
 	const admin = new Pool({ connectionString });
 	const schema = `media_test_${randomUUID().replaceAll("-", "")}`;
 	const root = await mkdtemp(join(tmpdir(), "kinema-media-pg-"));
@@ -26,8 +25,8 @@ test("native PostgreSQL upload persistence, concurrency, HTTP isolation and retr
 		const url = new URL(connectionString);
 		url.searchParams.set("options", `-c search_path=${schema}`);
 		pool = new Pool({ connectionString: url.toString(), max: 1 });
-		await pool.query(await readFile(join(migrations, "0001_application.sql"), "utf8"));
-		await pool.query(await readFile(join(migrations, "0002_host.sql"), "utf8"));
+		await migrate(pool);
+		await migrate(pool);
 		await pool.query(
 			"INSERT INTO users(id,email,name,created_at) VALUES('owner','owner@example.test','Owner',0)",
 		);
@@ -35,9 +34,7 @@ test("native PostgreSQL upload persistence, concurrency, HTTP isolation and retr
 		await pool.query(
 			"INSERT INTO projects(id,team_id,name,created_at,updated_at) VALUES('project','team','Project',0,0),('other','team','Other',0,0)",
 		);
-		let repository = new PostgresMediaRepository(pool, root);
-		await repository.initialize();
-		await repository.initialize();
+		let repository = new PostgresMediaRepository(pool);
 		const authorize = async (context: { userId: string }, project: string) => {
 			if (context.userId !== "owner" || project !== "project")
 				throw Object.assign(new Error("denied"), { status: 403 });
@@ -78,11 +75,12 @@ test("native PostgreSQL upload persistence, concurrency, HTTP isolation and retr
 			size: payload.length,
 			checksum,
 		});
-		assert.equal(
-			(await pool.query("SELECT user_id,temporary_path FROM host_uploads WHERE id=$1", [upload.id])).rows[0]
-				.user_id,
-			"owner",
-		);
+		const storedUpload = (
+			await pool.query("SELECT project_id,checksum FROM host_media_transfers WHERE id=$1", [upload.id])
+		).rows[0];
+		assert.ok(storedUpload);
+		assert.equal(storedUpload.project_id, "project");
+		assert.equal(storedUpload.checksum, checksum);
 		const writes = await Promise.all([
 			media.appendUpload({ userId: "owner" }, "project", upload.id, 0, payload.subarray(0, 100)),
 			media.appendUpload({ userId: "owner" }, "project", upload.id, 0, payload.subarray(0, 100)),
@@ -90,7 +88,7 @@ test("native PostgreSQL upload persistence, concurrency, HTTP isolation and retr
 		assert.deepEqual(writes, [100, 100]);
 		await pool.end();
 		pool = new Pool({ connectionString: url.toString(), max: 1 });
-		repository = new PostgresMediaRepository(pool, root);
+		repository = new PostgresMediaRepository(pool);
 		media = service();
 		assert.equal((await media.uploadStatus({ userId: "owner" }, "project", upload.id)).offset, 100);
 		await media.appendUpload({ userId: "owner" }, "project", upload.id, 100, payload.subarray(100));
@@ -102,10 +100,7 @@ test("native PostgreSQL upload persistence, concurrency, HTTP isolation and retr
 		assert.equal((await repository.list("project")).length, 1);
 		assert.equal((await repository.get("project", original.id))?.descriptor.id, original.id);
 		assert.equal(await repository.get("other", original.id), null);
-		await pool.query("UPDATE host_media SET metadata=metadata || $2::jsonb WHERE id=$1", [
-			original.id,
-			JSON.stringify({ transcript: [{ start: 0, end: 1, text: "hello" }] }),
-		]);
+		await repository.putTranscript("project", original.id, [{ start: 0, end: 1, text: "hello" }]);
 		assert.equal((await repository.transcript("project", original.id))?.[0]?.text, "hello");
 		const app = new Hono<MediaRouteEnv>();
 		app.use("*", async (c, next) => {
