@@ -166,14 +166,19 @@ export function createAgentService(options: AgentServiceOptions) {
 						status,
 					});
 				},
-				search: async () => {
+				search: async (_request, query, _signal, cursor) => {
 					await authorize(false);
-					if (request.action === "edit") {
+					if (request.action === "edit" && !cursor) {
 						const grant = await options.connections.repository.getDrive(request.projectId);
 						if (grant?.state === "active" && grant.autonomousSourcing && grant.limits.liveGate)
 							await options.connections.scan(request.requesterId, grant, signal);
 					}
-					return options.connections.repository.candidates(request.projectId, request.action === "edit");
+					return options.connections.repository.candidates(
+						request.projectId,
+						request.action === "edit",
+						query,
+						cursor,
+					);
 				},
 				inspect: async (_request, assetId) => {
 					const record = await resolve(assetId);

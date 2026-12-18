@@ -155,3 +155,41 @@ describe("owner-only connection HTTP routes", () => {
 		expect(body.instructions).toContain("Kinema device-session revocation is separate");
 	});
 });
+
+it("binds query and keyset cursor to both authorized catalogue branches with a bounded lookahead", async () => {
+	const f = fixture();
+	const repo = new ConnectorRepository(f.pool);
+	await repo.candidates("project", true, "rare 100%_clip", "opaque-last");
+	const query = f.queries.at(-1);
+	expect(query?.values).toEqual(["project", true, "rare 100%_clip", "opaque-last"]);
+	expect(query?.sql).toContain("strpos(lower(description),lower($3))");
+	expect(query?.sql).toContain("LIMIT 51");
+	expect(query?.sql).toContain('asset_id COLLATE "C">$4');
+	expect(query?.sql).toContain("d.project_id=$1");
+	expect(query?.sql).toContain("c.media_id IS NULL");
+	await repo.candidates("project", false, "*");
+	expect(f.queries.at(-1)?.values).toEqual(["project", false, "*", null]);
+	await expect(repo.candidates("project", false, " ")).rejects.toThrow("Invalid search");
+});
+
+it("returns fifty matches and a continuation instead of permanently clipping later assets", async () => {
+	const all = Array.from({ length: 121 }, (_, index) => ({
+		asset_id: `asset-${String(index).padStart(3, "0")}`,
+		description: "matching camera",
+	}));
+	const query: Queryable["query"] = async <T extends Row>(_sql: string, values: unknown[] = []) => ({
+		rows: all
+			.filter((row) => values[3] === null || row.asset_id > String(values[3]))
+			.slice(0, 51) as unknown as T[],
+		rowCount: 51,
+	});
+	const repo = new ConnectorRepository({ query } as Pool);
+	const first = await repo.candidates("project", true, "matching");
+	const second = await repo.candidates("project", true, "matching", first.nextCursor);
+	const third = await repo.candidates("project", true, "matching", second.nextCursor);
+	expect([first.items.length, second.items.length, third.items.length]).toEqual([50, 50, 21]);
+	expect(third.nextCursor).toBeUndefined();
+	expect(new Set([...first.items, ...second.items, ...third.items].map((item) => item.assetId)).size).toBe(
+		121,
+	);
+});

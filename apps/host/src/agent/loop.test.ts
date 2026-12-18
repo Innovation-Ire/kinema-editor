@@ -51,10 +51,12 @@ function fixture(actions: unknown[]) {
 		},
 		async status() {},
 		async search() {
-			return [
-				{ assetId: "opaque", description: "Camera clip" },
-				{ assetId: "decoy", description: "Best crowd wide.mov" },
-			];
+			return {
+				items: [
+					{ assetId: "opaque", description: "Camera clip" },
+					{ assetId: "decoy", description: "Best crowd wide.mov" },
+				],
+			};
 		},
 		async inspect() {
 			return evidence;
@@ -165,4 +167,31 @@ describe("bounded host agent", () => {
 		controller.abort();
 		await expect(runAgent(request, f.model, f.ports, controller.signal)).rejects.toThrow();
 	});
+});
+
+it("pages only with returned query-bound cursors and permits inspected results from later pages", async () => {
+	const f = fixture([
+		{ action: "search", query: "camera" },
+		{ action: "search", query: "camera", cursor: "page-one" },
+		inspect,
+		{ action: "reply", text: "Found later footage" },
+	]);
+	const calls: Array<string | undefined> = [];
+	f.ports.search = async (_request, _query, _signal, cursor) => {
+		calls.push(cursor);
+		return cursor
+			? { items: [{ assetId: "opaque", description: "Later camera clip" }] }
+			: { items: [{ assetId: "page-one", description: "First camera clip" }], nextCursor: "page-one" };
+	};
+	expect(await runAgent(request, f.model, f.ports, signal())).toMatchObject({ kind: "answer" });
+	expect(calls).toEqual([undefined, "page-one"]);
+	expect(JSON.stringify(f.inputs)).toContain("nextCursor");
+	const forged = fixture([{ action: "search", query: "camera", cursor: "unreturned" }]);
+	await expect(runAgent(request, forged.model, forged.ports, signal())).rejects.toThrow("not returned");
+	const changed = fixture([
+		{ action: "search", query: "camera" },
+		{ action: "search", query: "different", cursor: "page-one" },
+	]);
+	changed.ports.search = async () => ({ items: [], nextCursor: "page-one" });
+	await expect(runAgent(request, changed.model, changed.ports, signal())).rejects.toThrow("not returned");
 });

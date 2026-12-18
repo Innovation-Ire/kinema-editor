@@ -59,7 +59,7 @@ function setup(action: "ask" | "edit", actions: unknown[]) {
 			},
 			async candidates(_project: string, remote: boolean) {
 				remoteSearch = remote;
-				return [{ assetId: "A", description: "Opaque camera clip" }];
+				return { items: [{ assetId: "A", description: "Opaque camera clip" }] };
 			},
 			async reserveUsage() {
 				return { async settle() {} };

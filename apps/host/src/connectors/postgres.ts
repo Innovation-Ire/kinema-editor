@@ -137,33 +137,33 @@ export class ConnectorRepository {
 			},
 		};
 	}
-	async candidates(projectId: string, includeRemote: boolean) {
-		const local = (
+	async candidates(projectId: string, includeRemote: boolean, query: string, cursor?: string) {
+		const normalized = query.trim();
+		if (!normalized || normalized.length > 2000 || (cursor !== undefined && (cursor.length > 256 || !cursor)))
+			throw new HostError("invalid_search", "Invalid search query or cursor", 400);
+		// Literal case-insensitive substring matching; '*' explicitly browses the full catalogue.
+		const rows = (
 			await this.pool.query(
-				"SELECT id,original_name FROM host_media WHERE project_id=$1 AND kind='original' AND status='ready' ORDER BY created_at DESC,id LIMIT 60",
-				[projectId],
+				`WITH candidates AS (
+ SELECT id AS asset_id,original_name AS description FROM host_media
+ WHERE project_id=$1 AND kind='original' AND status='ready'
+ UNION ALL
+ SELECT c.discovery->>'assetId' AS asset_id,c.original_name AS description
+ FROM host_drive_catalog c JOIN host_drive_connections d ON d.id=c.connection_id
+ WHERE $2::boolean AND d.project_id=$1 AND d.state='active' AND d.autonomous_sourcing
+ AND d.limits->'liveGate' IS NOT NULL AND c.can_download AND c.media_id IS NULL
+ AND c.discovery->>'assetId' IS NOT NULL
+ ) SELECT asset_id,description FROM candidates
+ WHERE ($3='*' OR strpos(lower(description),lower($3))>0)
+ AND ($4::text IS NULL OR asset_id COLLATE "C">$4 COLLATE "C")
+ ORDER BY asset_id COLLATE "C" LIMIT 51`,
+				[projectId, includeRemote, normalized, cursor ?? null],
 			)
 		).rows;
-		const candidates = local.map((row) => ({
-			assetId: String(row.id),
-			description: String(row.original_name),
-		}));
-		if (includeRemote) {
-			const remote = (
-				await this.pool.query(
-					`SELECT c.connection_id,c.file_id,c.version,c.original_name,c.media_id,c.discovery FROM host_drive_catalog c JOIN host_drive_connections d ON d.id=c.connection_id
- WHERE d.project_id=$1 AND d.state='active' AND d.autonomous_sourcing AND d.limits->'liveGate' IS NOT NULL AND c.can_download ORDER BY c.original_name,c.file_id LIMIT 40`,
-					[projectId],
-				)
-			).rows;
-			for (const row of remote)
-				if (!row.media_id)
-					candidates.push({
-						assetId: String((row.discovery as Record<string, unknown>).assetId),
-						description: String(row.original_name),
-					});
-		}
-		return candidates;
+		const items = rows
+			.slice(0, 50)
+			.map((row) => ({ assetId: String(row.asset_id), description: String(row.description) }));
+		return { items, nextCursor: rows.length > 50 ? items.at(-1)?.assetId : undefined };
 	}
 	async remoteAsset(
 		projectId: string,
