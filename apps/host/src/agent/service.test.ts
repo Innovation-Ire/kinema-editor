@@ -38,14 +38,24 @@ function setup(action: "ask" | "edit", actions: unknown[]) {
 			if (!descriptor) throw new Error("Missing media");
 			return { id, projectId: "project", fingerprint: descriptor.fingerprint, descriptor };
 		},
-		async thumbnail() {
-			thumbnails++;
-			return new Response(new Uint8Array([255, 216, 255]), {
-				headers: { "content-type": "image/jpeg", "content-length": "3" },
-			});
-		},
-		async transcript() {
-			return { status: "ready", cues: [{ start: 1, end: 2, text: "A local transcript" }] };
+		async inspect(
+			_context: unknown,
+			_project: string,
+			_id: string,
+			options: { startSeconds?: number; endSeconds?: number; sampleCount: number; adjacentFrames: number },
+		) {
+			if (options.startSeconds !== undefined)
+				expect(options).toEqual({ startSeconds: 1.25, endSeconds: 1.75, sampleCount: 2, adjacentFrames: 1 });
+			thumbnails += options.sampleCount;
+			const startFrame = Math.floor((options.startSeconds ?? 0) * 24),
+				endFrame = Math.ceil((options.endSeconds ?? 100) * 24);
+			return {
+				fingerprint: "hash-a",
+				startFrame,
+				endFrame,
+				stills: [{ frame: startFrame, mime: "image/jpeg", base64: "/9j/" }],
+				transcript: { status: "ready", cues: [{ start: 1, end: 2, text: "A local transcript" }] },
+			};
 		},
 	} as unknown as MediaService<AgentContext>;
 	const connections = {
@@ -128,4 +138,27 @@ it("concrete ports reject forbidden restore payloads", async () => {
 			new AbortController().signal,
 		),
 	).rejects.toThrow("explicit restore");
+});
+
+it("passes targeted source frames and adjacent sampling to media.inspect and clips transcript cues", async () => {
+	const f = setup("ask", [
+		{ action: "search", query: "camera" },
+		{ action: "inspect", assetId: "A", startFrame: 30, endFrame: 42, sampleCount: 2, adjacentFrames: 1 },
+		{ action: "reply", text: "Checked target" },
+	]);
+	await f.agent.run(
+		f.request,
+		fixture(),
+		{ id: "job", workerId: "worker", fence: "1" },
+		new AbortController().signal,
+	);
+	const content = f.seen.at(-1)?.at(-1)?.content;
+	if (!Array.isArray(content) || content[0]?.type !== "input_text") throw new Error("Missing evidence");
+	const evidence = JSON.parse(content[0].text).untrustedEvidence;
+	expect(evidence).toMatchObject({
+		startFrame: 30,
+		endFrame: 42,
+		transcript: [{ startFrame: 30, endFrame: 42, text: "A local transcript" }],
+	});
+	expect(f.thumbnails()).toBe(2);
 });

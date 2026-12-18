@@ -195,3 +195,26 @@ it("pages only with returned query-bound cursors and permits inspected results f
 	changed.ports.search = async () => ({ items: [], nextCursor: "page-one" });
 	await expect(runAgent(request, changed.model, changed.ports, signal())).rejects.toThrow("not returned");
 });
+
+it("rejects invalid range controls and adjacent samples exceeding the existing six-image budget", async () => {
+	for (const range of [
+		{ startFrame: 2 },
+		{ startFrame: 10, endFrame: 2 },
+		{ startFrame: 1.5, endFrame: 4 },
+		{ sampleCount: 3, adjacentFrames: 1 },
+		{ sampleCount: 0 },
+		{ adjacentFrames: 3 },
+	]) {
+		const f = fixture([
+			{ action: "search", query: "camera" },
+			{ action: "inspect", assetId: "opaque", ...range },
+		]);
+		let inspected = false;
+		f.ports.inspect = async () => {
+			inspected = true;
+			throw new Error("Unexpected inspection");
+		};
+		await expect(runAgent(request, f.model, f.ports, signal())).rejects.toThrow();
+		expect(inspected).toBe(false);
+	}
+});

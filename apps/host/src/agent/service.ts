@@ -180,68 +180,38 @@ export function createAgentService(options: AgentServiceOptions) {
 						cursor,
 					);
 				},
-				inspect: async (_request, assetId) => {
+				inspect: async (_request, assetId, _signal, range = {}) => {
 					const record = await resolve(assetId);
-					const descriptor = record.descriptor;
-					const rate = descriptor.frameRate.numerator / descriptor.frameRate.denominator;
-					const evidence: Evidence = {
-						assetId,
-						fingerprint: record.fingerprint,
-						startFrame: 0,
-						endFrame: descriptor.durationFrames,
-						stills: [],
-						transcript: [],
-					};
-					if (descriptor.hasVideo) {
-						const frames = [
-							...new Set(
-								Array.from({ length: 6 }, (_, i) =>
-									Math.min(descriptor.durationFrames - 1, Math.floor((i * descriptor.durationFrames) / 6)),
-								),
-							),
-						];
-						for (const frame of frames) {
-							await authorize(false);
-							const image = await options.media.thumbnail(
-								context,
-								request.projectId,
-								record.id,
-								frame / rate,
-								640,
-								signal,
-							);
-							if (
-								!image.ok ||
-								image.headers.get("content-type") !== "image/jpeg" ||
-								Number(image.headers.get("content-length")) > 1_500_000
-							) {
-								await image.body?.cancel();
-								throw new Error("Invalid or oversized source still");
-							}
-							const bytes = await image.arrayBuffer();
-							if (bytes.byteLength > 1_500_000) throw new Error("Source still exceeds inspection budget");
-							evidence.stills.push({
-								frame,
-								mime: "image/jpeg",
-								base64: Buffer.from(bytes).toString("base64"),
-							});
-						}
-					}
-					const transcript = await options.media.transcript(
+					const rate = record.descriptor.frameRate.numerator / record.descriptor.frameRate.denominator;
+					await authorize(false);
+					const inspected = await options.media.inspect(
 						context,
 						request.projectId,
 						record.id,
-						0,
-						descriptor.durationFrames / rate,
+						{
+							startSeconds: range.startFrame === undefined ? undefined : range.startFrame / rate,
+							endSeconds: range.endFrame === undefined ? undefined : range.endFrame / rate,
+							sampleCount: range.sampleCount ?? 6,
+							adjacentFrames: range.adjacentFrames ?? 0,
+						},
+						signal,
 					);
-					evidence.transcript = transcript.cues
-						.slice(0, 500)
-						.map((cue) => ({
-							startFrame: Math.max(0, Math.floor(cue.start * rate)),
-							endFrame: Math.min(descriptor.durationFrames, Math.ceil(cue.end * rate)),
-							text: cue.text.slice(0, 4000),
-						}))
-						.filter((cue) => cue.endFrame > cue.startFrame);
+					await authorize(false);
+					const evidence: Evidence = {
+						assetId,
+						fingerprint: inspected.fingerprint,
+						startFrame: inspected.startFrame,
+						endFrame: inspected.endFrame,
+						stills: inspected.stills,
+						transcript: inspected.transcript.cues
+							.slice(0, 500)
+							.map((cue) => ({
+								startFrame: Math.max(inspected.startFrame, Math.floor(cue.start * rate)),
+								endFrame: Math.min(inspected.endFrame, Math.ceil(cue.end * rate)),
+								text: cue.text.slice(0, 4000),
+							}))
+							.filter((cue) => cue.endFrame > cue.startFrame),
+					};
 					return evidence;
 				},
 				materialize: async (_request, selected) => {
