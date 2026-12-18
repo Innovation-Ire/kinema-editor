@@ -114,7 +114,15 @@ and database, localhost/private socket only, with SCRAM authentication; grant th
 role access only to the Kinema database. Use a migration role separately if your
 operational policy requires restricting DDL in the serving process.
 
-Install `kinema-host.service` under `/etc/systemd/system`, review every path and
+For a fresh system, `sudo deployment/linux/install.sh --install /absolute/release`
+installs the built `dist` tree, creates a restricted non-login user, preserves
+existing configuration, and installs the service **without starting it**. It
+refuses existing installations/accounts rather than mutating them unexpectedly.
+The release must contain staged native tools and migration resources; provision
+PostgreSQL separately. This command performs no downloads or package installation.
+Review its changes before running it as an administrator.
+
+Alternatively, install `kinema-host.service` under `/etc/systemd/system`, review every path and
 then `systemctl daemon-reload && systemctl enable --now kinema-host`. It runs with
 no capabilities, a read-only system and approved originals, no home access, and
 only `/var/lib/kinema` writable. Add owner-approved read-only media mounts via a

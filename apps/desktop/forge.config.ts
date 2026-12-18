@@ -17,7 +17,7 @@ const distribution = resolve("../../dist");
 const config: ForgeConfig = {
 	hooks: {
 		prePackage: async () => {
-			for (const path of ["host/main.mjs", "editor-client/index.html", "tools/postgres/bin/postgres", "tools/postgres/bin/initdb", "tools/postgres/bin/pg_ctl", "tools/ffmpeg/bin/ffmpeg", "tools/ffmpeg/bin/ffprobe"]) {
+			for (const path of ["host/main.mjs", "host/migrations", "editor-client/index.html", "tools/manifest.json", "tools/postgres/bin/postgres", "tools/postgres/bin/initdb", "tools/postgres/bin/pg_ctl", "tools/ffmpeg/bin/ffmpeg", "tools/ffmpeg/bin/ffprobe"]) {
 				try { await access(join(distribution, path), path.includes("/bin/") ? constants.X_OK : constants.R_OK); }
 				catch { throw new Error(`Standalone package incomplete: build/provision dist/${path} before packaging. No tool downloads or system fallback are performed.`); }
 			}
