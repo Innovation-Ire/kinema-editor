@@ -172,10 +172,11 @@ export async function acceptEditorSession(client: QueryClient, next: EditorSessi
 		await clearEditorIdentity(client);
 	return next;
 }
-export function useEditorSession() {
+export function useEditorSession(enabled = true) {
 	const client = useQueryClient();
 	return useQuery({
 		queryKey: editorSessionKey(),
+		enabled,
 		queryFn: async ({ signal }) => {
 			const next = await editorApi<EditorSession>("/session", { signal });
 			signal.throwIfAborted();

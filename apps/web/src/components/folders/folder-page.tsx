@@ -4,6 +4,7 @@
 // here (or into the folder under the pointer); cards and tiles drag onto
 // folders to move.
 
+import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type ChangeEvent, type ReactNode, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -13,7 +14,7 @@ import {
 	CreateCollectionDialog,
 	folderViewDraft,
 } from "#/components/collections/collection-dialogs.tsx";
-import { DriveDialog } from "#/components/editor/project-drive.tsx";
+import { DriveDialog, DriveFiles, type DriveListing } from "#/components/editor/project-drive.tsx";
 import { ConformDialog } from "#/components/folders/conform-dialog.tsx";
 import { isVideoFile, type MovePayload } from "#/components/folders/dnd.ts";
 import {
@@ -89,6 +90,7 @@ import { KeyTooltip } from "#/components/ui/tooltip.tsx";
 import { ApiRequestError } from "#/lib/api.ts";
 import { apiErrorText, toastApiError } from "#/lib/api-errors.ts";
 import { useRegisterCommands } from "#/lib/commands.ts";
+import { editorApi, editorKey, editorPath, useEditorSession } from "#/lib/queries/editor.ts";
 import {
 	type FolderPage as FolderPageData,
 	useFolder,
@@ -218,6 +220,15 @@ function ProjectView({
 	const updateVideos = useUpdateVideos(project.id);
 	const deleteVideos = useDeleteVideos(project.id);
 	const counts = useFolderCounts(project.id, { enabled: children.length > 0 }).data;
+	const session = useEditorSession(isStandalone() && canEdit);
+	const drive = useQuery({
+		queryKey: [...(session.data ? editorKey(session.data) : ["editor"]), "drive-files", project.id],
+		queryFn: ({ signal }) =>
+			editorApi<DriveListing>(`${editorPath("projects", project.id)}/drive/files`, { signal }),
+		enabled: isStandalone() && canEdit && session.data?.user?.role === "owner",
+		retry: false,
+		gcTime: 0,
+	});
 
 	const [sort, setSort] = useViewPreference("folder.sort", "newest", FOLDER_SORTS);
 	const [view, setView] = useViewPreference<ViewMode>(`folder.view.${tab}`, tab === "raw" ? "list" : "grid", [
@@ -255,11 +266,24 @@ function ProjectView({
 	const allCuts = useMemo(() => data.videos.filter((video) => video.kind === "cut"), [data.videos]);
 	/* "3 looks" on a cut whose current version has named variants. */
 	const looks = useVariantCounts(project.id, allCuts);
+	const remote = useMemo(() => {
+		const files = filters.length ? [] : [...(drive.data?.files ?? [])];
+		if (sort === "size") files.sort((a, b) => b.bytes - a.bytes);
+		if (sort === "oldest") files.sort((a, b) => a.createdAt - b.createdAt);
+		if (sort === "newest") files.sort((a, b) => b.createdAt - a.createdAt);
+		return {
+			all: files,
+			photos: files.filter((file) => photoType({ name: file.name, type: file.mimeType ?? "" })),
+			raw: files.filter((file) => file.mimeType?.startsWith("video/")),
+			cuts: [],
+		};
+	}, [drive.data, filters, sort]);
+	const showDrive = drive.data?.linked && (remote[tab].length > 0 || showFolders);
 	const tabCounts: Record<FolderTab, number> = {
-		all: (filters.length === 0 ? children.length : 0) + filtered.length,
+		all: (filters.length === 0 ? children.length : 0) + filtered.length + remote.all.length,
 		cuts: byTab.cuts.length,
-		photos: byTab.photos.length,
-		raw: byTab.raw.length,
+		photos: byTab.photos.length + remote.photos.length,
+		raw: byTab.raw.length + remote.raw.length,
 	};
 
 	const orderedIds = useMemo(() => videos.map((video) => video.id), [videos]);
@@ -611,7 +635,11 @@ function ProjectView({
 	);
 	const viewControls = (
 		<>
-			<SortMenu value={sort} onChange={setSort} options={FOLDER_SORTS} />
+			<SortMenu
+				value={sort}
+				onChange={setSort}
+				options={data.videos.length ? FOLDER_SORTS : FOLDER_SORTS.filter((option) => option !== "length")}
+			/>
 			<ViewToggle value={view} onChange={setView} />
 		</>
 	);
@@ -619,7 +647,11 @@ function ProjectView({
 	const deleteCount = deleting?.length ?? 0;
 
 	let content: ReactNode;
-	if (isEmpty) {
+	if (!folders.length && !videos.length && showDrive) {
+		content = null;
+	} else if (isEmpty && (drive.isLoading || (session.isLoading && isStandalone()))) {
+		content = <MediaGridSkeleton folders={0} cards={4} />;
+	} else if (isEmpty && tab === "all" && !filters.length) {
 		content = canEdit ? (
 			<EmptyPanel
 				drop
@@ -750,7 +782,7 @@ function ProjectView({
 				actions={
 					canEdit ? (
 						<>
-							{isStandalone() && <DriveDialog projectId={project.id} />}
+							{isStandalone() && <DriveDialog projectId={project.id} linked={drive.data?.linked} />}
 							<KeyTooltip label="Upload" shortcut={formatShortcut("U")} side="bottom">
 								{isPhone ? (
 									<Button variant="ghost" size="icon-lg" aria-label="Upload" onClick={upload}>
@@ -769,7 +801,7 @@ function ProjectView({
 				menuLabel="More for this folder"
 				menu={headerMenu}
 			/>
-			{isEmpty ? null : (
+			{isEmpty && !remote.all.length && !filters.length ? null : (
 				<PageToolbar
 					label="Folder view"
 					className="h-12 gap-5 max-md:gap-1 max-md:pr-2"
@@ -794,7 +826,7 @@ function ProjectView({
 									</ToggleGroupItem>
 								))}
 							</ToggleGroup>
-							{isPhone ? null : filterBar}
+							{isPhone || isEmpty ? null : filterBar}
 						</>
 					}
 					end={
@@ -819,7 +851,7 @@ function ProjectView({
 										<div className="flex items-center justify-between [&_button]:min-h-11 [&_button]:min-w-11 [&_[data-slot=toggle-group]]:h-12">
 											{viewControls}
 										</div>
-										<div className="[&>div]:flex-wrap [&_button]:min-h-11">{filterBar}</div>
+										{!isEmpty && <div className="[&>div]:flex-wrap [&_button]:min-h-11">{filterBar}</div>}
 									</SheetDialogBody>
 								</SheetDialogContent>
 							</Dialog>
@@ -831,6 +863,16 @@ function ProjectView({
 			)}
 			<PageBody width="fluid">
 				{content}
+				{drive.error && <PageError error={drive.error} onRetry={() => void drive.refetch()} />}
+				{showDrive && session.data && drive.data && (
+					<DriveFiles
+						session={session.data}
+						projectId={project.id}
+						listing={drive.data}
+						files={remote[tab]}
+						view={view}
+					/>
+				)}
 
 				<FloatingActionBar
 					count={selected.length}

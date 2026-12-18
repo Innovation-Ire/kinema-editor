@@ -136,6 +136,41 @@ test("integrated host: real PostgreSQL, verified upload, native render, edits, r
 			409,
 		);
 		assert.deepEqual(await json(drivePath), drive);
+		await t.test("Drive files show only completed scans for active links", async () => {
+			assert.equal((await call(`${drivePath}/files`, "GET", undefined, false)).status, 401);
+			assert.deepEqual(await json(`${drivePath}/files`), { linked: false, files: [] });
+			const pool = host.repository.pool;
+			await pool.query(
+				"INSERT INTO host_drive_connections(id,project_id,credential_ref,root_folder_id,state,limits) VALUES('test-drive',$1,'test','root','active','{}')",
+				[projectId],
+			);
+			const assetId = `drive:${randomUUID()}`;
+			await pool.query(
+				`INSERT INTO host_drive_catalog(connection_id,file_id,version,original_name,parent_id,size_bytes,can_download,discovery,seen_scan_id)
+			VALUES('test-drive','file','1','Photo.jpg','nested',123,true,$1,'scan'),('test-drive','removed','1','Missing.jpg','nested',123,false,$1,'old')`,
+				[JSON.stringify({ assetId, folderName: "Shoot", mimeType: "image/jpeg" })],
+			);
+			assert.deepEqual((await json(`${drivePath}/files`)).files, []);
+			await pool.query("UPDATE host_drive_connections SET last_complete_scan_at=now() WHERE id='test-drive'");
+			assert.deepEqual(await json(`${drivePath}/files`), {
+				linked: true,
+				scanned: true,
+				folderName: "Shoot",
+				files: [
+					{
+						id: assetId,
+						bytes: 123,
+						createdAt: 0,
+						name: "Photo.jpg",
+						mimeType: "image/jpeg",
+						url: "https://drive.google.com/file/d/file/view",
+					},
+				],
+			});
+			await json(`${drivePath}/pause`, "POST", {});
+			assert.deepEqual((await json(`${drivePath}/files`)).files, []);
+			assert.equal((await call(`${drivePath}/files/${encodeURIComponent(assetId)}/thumbnail`)).status, 404);
+		});
 		assert.equal((await call(`/projects/${projectId}/uploads`, "POST", {}, false)).status, 401);
 		const source = join(directory, "fixture.mp4");
 		await run(ffmpeg, [

@@ -316,6 +316,29 @@ describe("Drive folder picker", () => {
 });
 
 describe("root-scoped Drive", () => {
+	it("requests only scoped thumbnails without sending the token to the image host", async () => {
+		let previews = 0;
+		const photo = { ...clip, thumbnailLink: "https://lh3.googleusercontent.com/thumb" };
+		const connector = new DriveConnector(
+			{ projectId: "p", connectionId: "c", rootId: "root", includeDescendants: true },
+			{ authorize: async () => {}, accessToken: async () => "private" },
+			async (input, init) => {
+				const url = new URL(input);
+				if (url.hostname === "www.googleapis.com") return json(url.pathname.endsWith("/root") ? root : photo);
+				expect(init?.headers).toBeUndefined();
+				expect(init?.redirect).toBe("error");
+				previews++;
+				return new Response(new Uint8Array([255, 216, 255, 1]), {
+					headers: { "content-type": "image/jpeg" },
+				});
+			},
+		);
+		expect((await connector.thumbnail("clip", "1", signal()))?.type).toBe("image/jpeg");
+		expect(await connector.thumbnail("clip", "2", signal())).toBeNull();
+		photo.thumbnailLink = "https://lh3.googleusercontent.com.example.org/thumb";
+		expect(await connector.thumbnail("clip", "1", signal())).toBeNull();
+		expect(previews).toBe(1);
+	});
 	it("collects every page and ignores shortcuts and trash", async () => {
 		const fixture = driveFixture({
 			list: (page) =>
@@ -343,6 +366,7 @@ describe("root-scoped Drive", () => {
 			),
 		).toBe(2);
 		expect(entries).toHaveLength(2);
+		expect(entries[0]).toMatchObject({ folderName: "shoot", mimeType: "video/quicktime" });
 	});
 	it("never commits a partial scan as complete", async () => {
 		const fixture = driveFixture({ list: () => ({ files: [clip], nextPageToken: "next" }) });
