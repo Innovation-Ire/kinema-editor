@@ -1,3 +1,6 @@
+import { access } from "node:fs/promises";
+import { constants } from "node:fs";
+import { resolve, join } from "node:path";
 import { FuseV1Options, FuseVersion } from "@electron/fuses";
 import { MakerDMG } from "@electron-forge/maker-dmg";
 import { MakerZIP } from "@electron-forge/maker-zip";
@@ -10,9 +13,19 @@ import { buildEnv } from "./src/shared/build-env.ts";
 // different app to macOS: new data folder, keychain items and permissions.
 const APP_BUNDLE_ID = buildEnv().KINEMA_DESKTOP_BUNDLE_ID?.trim() || "dev.kinema.desktop";
 
+const distribution = resolve("../../dist");
 const config: ForgeConfig = {
+	hooks: {
+		prePackage: async () => {
+			for (const path of ["host/main.mjs", "editor-client/index.html", "tools/postgres/bin/postgres", "tools/postgres/bin/initdb", "tools/postgres/bin/pg_ctl", "tools/ffmpeg/bin/ffmpeg", "tools/ffmpeg/bin/ffprobe"]) {
+				try { await access(join(distribution, path), path.includes("/bin/") ? constants.X_OK : constants.R_OK); }
+				catch { throw new Error(`Standalone package incomplete: build/provision dist/${path} before packaging. No tool downloads or system fallback are performed.`); }
+			}
+		},
+	},
 	packagerConfig: {
 		asar: true,
+		extraResource: [join(distribution, "host"), join(distribution, "editor-client"), join(distribution, "tools")],
 		name: "Kinema",
 		executableName: "Kinema",
 		appBundleId: APP_BUNDLE_ID,

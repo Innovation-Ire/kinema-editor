@@ -1,0 +1,41 @@
+[Unit]
+Description=Kinema Editor host
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=kinema
+Group=kinema
+WorkingDirectory=/opt/kinema
+EnvironmentFile=/etc/kinema/host.env
+ExecStart=/usr/bin/node /opt/kinema/dist/host/main.mjs
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=90
+KillSignal=SIGTERM
+KillMode=mixed
+UMask=0077
+StateDirectory=kinema
+StateDirectoryMode=0700
+RuntimeDirectory=kinema
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictRealtime=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+AmbientCapabilities=
+ReadWritePaths=/var/lib/kinema
+# Grant read-only access only to owner-approved originals; add further paths explicitly.
+ReadOnlyPaths=/srv/kinema-media
+
+[Install]
+WantedBy=multi-user.target

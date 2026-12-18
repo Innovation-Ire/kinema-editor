@@ -1,5 +1,6 @@
 // Kinema Desktop main process: the website in a locked-down window, plus the
 // local host (the real Worker on 127.0.0.1) for workspaces on this Mac.
+import { startEditorShell } from "./editor-shell.ts";
 import { execFile } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync, statSync, writeSync } from "node:fs";
@@ -67,7 +68,7 @@ if (process.env.KINEMA_DESKTOP_USER_DATA) app.setPath("userData", process.env.KI
 const muted = benchHidden || process.argv.includes("--mute-audio") || process.env.KINEMA_DESKTOP_MUTE === "1";
 if (muted) app.commandLine.appendSwitch("mute-audio");
 
-protocol.registerSchemesAsPrivileged([SCHEME_PRIVILEGES]);
+protocol.registerSchemesAsPrivileged([SCHEME_PRIVILEGES, { scheme: "kinema-editor", privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 
 function log(level: "info" | "warn" | "error", message: string, extra?: unknown): void {
 	const line = `[kinema] ${level} ${message}${extra === undefined ? "" : ` ${JSON.stringify(extra)}`}`;
@@ -82,12 +83,13 @@ if (!app.requestSingleInstanceLock()) {
 } else {
 	app.on("second-instance", (_event, argv) => {
 		const link = findDeepLink(argv);
+		if (!benchHidden && process.env.KINEMA_DESKTOP_LEGACY !== "1") { app.emit("activate"); return; }
 		if (link) void handleDeepLink(link);
 		else void showWindow();
 	});
 	app.on("open-url", (event, url) => {
 		event.preventDefault();
-		if (benchHidden) return;
+		if (benchHidden || process.env.KINEMA_DESKTOP_LEGACY !== "1") return;
 		if (ready) void handleDeepLink(url);
 		else pendingLinks.push(url);
 	});
@@ -356,6 +358,10 @@ async function startOffload(): Promise<void> {
 }
 
 async function start(): Promise<void> {
+	if (!benchHidden && process.env.KINEMA_DESKTOP_LEGACY !== "1") {
+		await startEditorShell();
+		return;
+	}
 	if (benchHidden && process.platform === "darwin") app.setActivationPolicy("accessory");
 	workspaces = new WorkspaceList(join(app.getPath("userData"), "workspaces.json"));
 	for (const w of await workspaces.load()) {
