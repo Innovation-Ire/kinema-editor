@@ -115,6 +115,11 @@ test("integrated host: real PostgreSQL, verified upload, native render, edits, r
 		assert.equal(drive.status, "disconnected");
 		assert.equal(drive.scope, "https://www.googleapis.com/auth/drive.readonly");
 		assert.equal(drive.configured, false);
+		assert.equal(drive.signedIn, false);
+		assert.equal((await call(`${drivePath}/folders`, "GET", undefined, false)).status, 401);
+		await json(`${drivePath}/folders`, "GET", undefined, 409);
+		await json(`${drivePath}/authorize`, "POST", { scopeConsent: false }, 400);
+		await json(`${drivePath}/authorize`, "POST", { scopeConsent: true }, 409);
 		await json(
 			`${drivePath}/connect`,
 			"POST",

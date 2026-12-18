@@ -2,21 +2,13 @@ import { useState } from "react";
 import { Button } from "#/components/ui/button.tsx";
 import {
 	type EditorAuthorization,
-	type EditorSequence,
+	type EditorModel,
 	type EditorSession,
 	useEditorCommand,
 } from "#/lib/queries/editor.ts";
 import { EditorCheck, EditorError } from "./editor-controls.tsx";
-import { ProjectDrive } from "./project-drive.tsx";
 
-export function EditorConnections({
-	session,
-	sequence,
-}: {
-	session: EditorSession;
-	sequence: EditorSequence;
-}) {
-	const { model } = sequence;
+export function ModelConnection({ session, model }: { session: EditorSession; model: EditorModel }) {
 	const owner = session.user?.role === "owner";
 	const [background, setBackground] = useState(model.backgroundAuthorized);
 	const command = useEditorCommand<EditorAuthorization>(session);
@@ -85,12 +77,6 @@ export function EditorConnections({
 					</div>
 				)}
 			</section>
-			{owner && (
-				<section className="space-y-3 border-t border-border pt-4">
-					<h2 className="text-regular font-semibold">Google Drive footage</h2>
-					<ProjectDrive session={session} projectId={sequence.projectId} />
-				</section>
-			)}
 			<EditorError error={command.error} />
 		</div>
 	);

@@ -1,16 +1,20 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { z } from "zod";
 import { transaction } from "../db/pool.ts";
 import { HostError } from "../db/repository.ts";
 import type { CredentialStore } from "./credentials.ts";
-import { DriveConnector, type DriveGrant } from "./drive.ts";
+import { DriveConnector, type DriveGrant, listDriveFolders } from "./drive.ts";
 import type { PlanModel } from "./model.ts";
 import { DRIVE_DISCLOSURE, DRIVE_SCOPE, type GoogleClient, HostOAuth } from "./oauth.ts";
 import { assertOwner, type ConnectorRepository, type DriveConnection } from "./postgres.ts";
 
 export const HEADLESS_DISCLOSURE =
 	"Complete sign-in on the host using its system browser, or provision the protected session from your local Kinema sign-in over a secure administrator channel. Transferred ChatGPT sessions currently lack host-specific usage attribution and host-specific revocation. Kinema device-session revocation is separate. Never paste model credentials into this browser.";
+function driveReference(projectId: string, grant: DriveConnection | null) {
+	return grant?.credentialRef ?? `drive-${createHash("sha256").update(projectId).digest("hex")}`;
+}
+
 export type ConnectionOptions = {
 	repository: ConnectorRepository;
 	credentials: CredentialStore;
@@ -123,6 +127,11 @@ export class ConnectionService {
 			maxCacheBytes: grant?.limits.maxCacheBytes ?? 10 * 1024 ** 3,
 			scope: DRIVE_SCOPE,
 			configured: Boolean(this.options.google),
+			browserSignIn: Boolean(this.options.startSignIn),
+			signedIn: Boolean(
+				this.options.google &&
+					(await this.options.credentials.read(`${driveReference(projectId, grant)}-oauth-drive`)),
+			),
 		};
 	}
 	async scan(userId: string, grant: DriveConnection, signal: AbortSignal) {
@@ -215,6 +224,37 @@ export function createConnectionRoutes(service: ConnectionService) {
 		});
 	});
 	routes.get("/projects/:id/drive", async (c) => c.json(await service.driveStatus(c.req.param("id"))));
+	routes.post("/projects/:id/drive/authorize", async (c) => {
+		z.object({ scopeConsent: z.literal(true) })
+			.strict()
+			.parse(await c.req.json());
+		if (!service.options.google || !service.options.startSignIn)
+			throw new HostError("drive_unconfigured", "Set up Google sign-in on the host first.", 409);
+		const projectId = c.req.param("id");
+		const grant = await repo.getDrive(projectId);
+		if (grant?.state === "active" || grant?.state === "paused")
+			throw new HostError("drive_linked", "Disconnect the linked folder before changing accounts.", 409);
+		const oauth = service.driveOAuth(driveReference(projectId, grant));
+		const owner = c.get("session").userId;
+		await service.options.startSignIn(oauth, "drive", async () => {
+			await assertOwner(repo.pool, owner, projectId);
+		});
+		return c.json({ instructions: "Finish signing in with Google in the host browser." });
+	});
+	routes.get("/projects/:id/drive/folders", async (c) => {
+		const pageToken = z.string().min(1).max(4096).optional().parse(c.req.query("pageToken"));
+		const projectId = c.req.param("id");
+		const grant = await repo.getDrive(projectId);
+		if (grant?.state === "paused")
+			throw new HostError("drive_paused", "Resume Drive to browse folders.", 409);
+		const oauth = service.driveOAuth(driveReference(projectId, grant));
+		const token = await oauth.accessToken("drive").catch(() => {
+			throw new HostError("drive_sign_in", "Sign in to Google Drive again on the host.", 409);
+		});
+		const page = await listDriveFolders(token, pageToken, c.req.raw.signal);
+		await assertOwner(repo.pool, c.get("session").userId, projectId);
+		return c.json(page);
+	});
 	routes.post("/projects/:id/drive/connect", async (c) => {
 		const input = folderSchema.parse(await c.req.json());
 		if (!service.options.google)
@@ -224,7 +264,7 @@ export function createConnectionRoutes(service: ConnectionService) {
 		const prior = await repo.getDrive(projectId);
 		if (prior) service.stop(prior.connectionId);
 		const id = prior?.connectionId ?? randomUUID();
-		const credentialRef = prior?.credentialRef ?? `drive-${randomUUID()}`;
+		const credentialRef = driveReference(projectId, prior);
 		await transaction(repo.pool, async (db) => {
 			await assertOwner(db, owner, projectId);
 			await db.query(
@@ -277,6 +317,14 @@ export function createConnectionRoutes(service: ConnectionService) {
 	for (const action of ["refresh", "pause", "resume", "disconnect"] as const)
 		routes.post(`/projects/:id/drive/${action}`, async (c) => {
 			const grant = await repo.getDrive(c.req.param("id"));
+			if (!grant && action === "disconnect") {
+				const result = await service.driveOAuth(driveReference(c.req.param("id"), null)).disconnect("drive");
+				return c.json({
+					instructions: result.revoked
+						? "Google account disconnected."
+						: "Remove Kinema from Google account access to confirm revocation.",
+				});
+			}
 			if (!grant) throw new HostError("not_found", "No linked Drive folder", 404);
 			if (action === "refresh") {
 				const count = await service.scan(c.get("session").userId, grant, c.req.raw.signal);

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { SheetDialogBody, SheetDialogContent, SheetDialogHeader } from "#/components/kit/sheet-dialog.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import { Dialog, DialogClose, DialogTrigger } from "#/components/ui/dialog.tsx";
@@ -40,7 +40,7 @@ function DriveDestination({ projectId }: { projectId?: string }) {
 	return <DriveProjects session={session.data} initialId={projectId} />;
 }
 
-function DriveProjects({ session, initialId }: { session: EditorSession; initialId?: string }) {
+export function DriveProjects({ session, initialId }: { session: EditorSession; initialId?: string }) {
 	const projects = useEditorProjects(session);
 	const [selected, setSelected] = useState(initialId);
 	if (projects.error) return <EditorError error={projects.error} />;
@@ -61,22 +61,144 @@ function DriveProjects({ session, initialId }: { session: EditorSession; initial
 	);
 }
 
-type DriveStatus = EditorDrive & { configured: boolean };
+type DriveStatus = EditorDrive & { configured: boolean; signedIn: boolean; browserSignIn: boolean };
+type DriveFolder = { id: string; name: string; parentId?: string };
+
+function DriveFolders({
+	session,
+	base,
+	selected,
+	onSelect,
+}: {
+	session: EditorSession;
+	base: string;
+	selected?: string;
+	onSelect: (value: string) => void;
+}) {
+	const [filter, setFilter] = useState("");
+	const folders = useQuery({
+		queryKey: [...editorKey(session), "drive-folders", base],
+		queryFn: async ({ signal }) => {
+			const found = new Map<string, DriveFolder>();
+			const tokens = new Set<string>();
+			let incomplete = false;
+			let pageToken: string | undefined;
+			do {
+				const page = await editorApi<{ folders: DriveFolder[]; nextPageToken?: string; incomplete: boolean }>(
+					`${base}/drive/folders${pageToken ? `?pageToken=${encodeURIComponent(pageToken)}` : ""}`,
+					{ signal },
+				);
+				for (const folder of page.folders) found.set(folder.id, folder);
+				incomplete ||= page.incomplete;
+				pageToken = page.nextPageToken;
+				if (pageToken && tokens.has(pageToken))
+					throw new Error("Google Drive repeated a page. Refresh the folder list.");
+				if (pageToken) tokens.add(pageToken);
+			} while (pageToken);
+			return { items: [...found.values()], incomplete };
+		},
+		gcTime: 0,
+		retry: false,
+		refetchOnWindowFocus: false,
+	});
+	const options = useMemo(() => {
+		const items = folders.data?.items ?? [];
+		const names = new Map(items.map((item) => [item.id, item.name]));
+		return items.map((item) => {
+			const parent = item.parentId && names.get(item.parentId);
+			return { value: item.id, label: parent ? `${parent} / ${item.name}` : item.name };
+		});
+	}, [folders.data]);
+	const matches = options.filter((option) =>
+		option.label.toLowerCase().includes(filter.trim().toLowerCase()),
+	);
+	return (
+		<div className="space-y-2">
+			<div className="flex items-center justify-between gap-2">
+				<h3 className="text-small font-semibold">Google Drive folders</h3>
+				<Button
+					type="button"
+					size="sm"
+					variant="ghost"
+					disabled={folders.isFetching}
+					onClick={() => void folders.refetch()}
+				>
+					Refresh
+				</Button>
+			</div>
+			{folders.isPending && <output>Loading folders…</output>}
+			<EditorError error={folders.error} />
+			{folders.data?.incomplete && (
+				<p role="alert" className="text-small">
+					Google returned a partial list. Refresh or paste a folder link below.
+				</p>
+			)}
+			{folders.data && (
+				<>
+					<EditorField
+						label="Search folders"
+						type="search"
+						maxLength={256}
+						value={filter}
+						onChange={(event) => setFilter(event.target.value)}
+					/>
+					<div className="flex max-h-56 flex-col gap-1 overflow-y-auto rounded-md border border-border p-1">
+						{matches.map((option) => (
+							<Button
+								key={option.value}
+								type="button"
+								variant={selected === option.value ? "secondary" : "ghost"}
+								aria-pressed={selected === option.value}
+								className="shrink-0 justify-start"
+								onClick={() => onSelect(option.value)}
+							>
+								<span className="truncate">{option.label}</span>
+							</Button>
+						))}
+						{!matches.length && (
+							<p className="p-2 text-small text-muted-foreground">
+								{filter ? "No matching folders." : "No folders found."}
+							</p>
+						)}
+					</div>
+				</>
+			)}
+		</div>
+	);
+}
 
 export function ProjectDrive({ session, projectId }: { session: EditorSession; projectId: string }) {
 	const base = editorPath("projects", projectId);
+	const [waitingUntil, setWaitingUntil] = useState(0);
 	const drive = useQuery({
 		queryKey: [...editorKey(session), "drive", projectId],
 		queryFn: ({ signal }) => editorApi<DriveStatus>(`${base}/drive`, { signal }),
-		refetchInterval: (query) => (query.state.data?.status === "paused" ? 3000 : false),
+		refetchInterval: (query) => (!query.state.data?.signedIn && Date.now() < waitingUntil ? 3000 : false),
 		retry: false,
 	});
 	if (drive.error) return <EditorError error={drive.error} />;
 	if (!drive.data) return <output>Checking Google Drive…</output>;
-	return <DriveForm session={session} drive={drive.data} base={base} />;
+	return (
+		<DriveForm
+			session={session}
+			drive={drive.data}
+			base={base}
+			onSignIn={() => setWaitingUntil(Date.now() + 300000)}
+		/>
+	);
 }
 
-function DriveForm({ session, drive, base }: { session: EditorSession; drive: DriveStatus; base: string }) {
+function DriveForm({
+	session,
+	drive,
+	base,
+	onSignIn,
+}: {
+	session: EditorSession;
+	drive: DriveStatus;
+	base: string;
+	onSignIn: () => void;
+}) {
 	const [folder, setFolder] = useState(drive.folderId ?? "");
 	const [descendants, setDescendants] = useState(drive.includeDescendants);
 	const [sourcing, setSourcing] = useState(drive.autonomousSourcing);
@@ -85,6 +207,7 @@ function DriveForm({ session, drive, base }: { session: EditorSession; drive: Dr
 	const [scopeConsent, setScopeConsent] = useState(false);
 	const command = useEditorCommand<EditorAuthorization>(session);
 	const folderId = driveFolderId(folder);
+	const signInFirst = drive.browserSignIn && !drive.signedIn && drive.status === "disconnected";
 	return (
 		<div className="space-y-4">
 			{drive.status !== "disconnected" && (
@@ -94,11 +217,14 @@ function DriveForm({ session, drive, base }: { session: EditorSession; drive: Dr
 					{editorBytes(drive.cacheBytes)}
 				</p>
 			)}
+			{drive.configured && drive.signedIn && drive.status !== "paused" && (
+				<DriveFolders session={session} base={base} selected={folderId} onSelect={setFolder} />
+			)}
 			<form
 				className="space-y-3"
 				onSubmit={(event) => {
 					event.preventDefault();
-					if (!folderId || !scopeConsent || !drive.configured) return;
+					if (!folderId || !scopeConsent || !drive.configured || signInFirst) return;
 					command.mutate({
 						path: `${base}/drive/connect`,
 						body: {
@@ -112,64 +238,84 @@ function DriveForm({ session, drive, base }: { session: EditorSession; drive: Dr
 					});
 				}}
 			>
-				<EditorField
-					label="Google Drive folder link or ID"
-					maxLength={2048}
-					placeholder="https://drive.google.com/drive/folders/…"
-					value={folder}
-					onChange={(event) => setFolder(event.target.value)}
-					required
-				/>
-				{folder && !folderId && (
-					<p role="alert" className="text-small text-destructive-ink">
-						Enter a Google Drive folder link or folder ID.
-					</p>
+				{drive.configured && !signInFirst && (
+					<>
+						<EditorField
+							label="Google Drive folder link or ID"
+							maxLength={2048}
+							placeholder="https://drive.google.com/drive/folders/…"
+							value={folder}
+							onChange={(event) => setFolder(event.target.value)}
+							required
+						/>
+						{folder && !folderId && (
+							<p role="alert" className="text-small text-destructive-ink">
+								Enter a Google Drive folder link or folder ID.
+							</p>
+						)}
+						<EditorCheck checked={descendants} onChange={setDescendants}>
+							Include subfolders
+						</EditorCheck>
+						<details className="space-y-3 text-small">
+							<summary className="cursor-pointer">Download limits and automatic sourcing</summary>
+							<EditorCheck checked={sourcing} onChange={setSourcing}>
+								Allow autonomous footage sourcing during Request edit. Ask remains read-only.
+							</EditorCheck>
+							<EditorField
+								label="Maximum download bytes per job"
+								type="number"
+								max={Number.MAX_SAFE_INTEGER}
+								min={1}
+								step={1}
+								required
+								value={download}
+								onChange={(event) => setDownload(event.target.value)}
+							/>
+							<EditorField
+								label="Maximum cache bytes"
+								type="number"
+								max={Number.MAX_SAFE_INTEGER}
+								min={1}
+								step={1}
+								required
+								value={cache}
+								onChange={(event) => setCache(event.target.value)}
+							/>
+						</details>
+					</>
 				)}
-				<EditorCheck checked={descendants} onChange={setDescendants}>
-					Include subfolders
-				</EditorCheck>
-				<details className="space-y-3 text-small">
-					<summary className="cursor-pointer">Download limits and automatic sourcing</summary>
-					<EditorCheck checked={sourcing} onChange={setSourcing}>
-						Allow autonomous footage sourcing during Request edit. Ask remains read-only.
-					</EditorCheck>
-					<EditorField
-						label="Maximum download bytes per job"
-						type="number"
-						max={Number.MAX_SAFE_INTEGER}
-						min={1}
-						step={1}
-						required
-						value={download}
-						onChange={(event) => setDownload(event.target.value)}
-					/>
-					<EditorField
-						label="Maximum cache bytes"
-						type="number"
-						max={Number.MAX_SAFE_INTEGER}
-						min={1}
-						step={1}
-						required
-						value={cache}
-						onChange={(event) => setCache(event.target.value)}
-					/>
-				</details>
 				{drive.configured ? (
 					<>
 						<p className="text-small text-muted-foreground">
-							Google grants read access to all files in this account. Kinema limits reads to the selected
-							folder. Consider a separate viewer account.
+							Google grants read access to all Drive files. Kinema lists folder names for selection and reads
+							footage only inside the linked folder. Consider a separate viewer account.
 						</p>
 						<EditorCheck checked={scopeConsent} onChange={setScopeConsent}>
-							Allow offline read access under these limits.
+							Allow offline read access and folder browsing.
 						</EditorCheck>
-						<Button
-							type="submit"
-							variant="primary"
-							disabled={command.isPending || !folderId || !scopeConsent || !drive.scope}
-						>
-							{drive.status === "disconnected" ? "Link folder" : "Save folder policy"}
-						</Button>
+						{signInFirst ? (
+							<Button
+								type="button"
+								variant="primary"
+								disabled={command.isPending || !scopeConsent}
+								onClick={() =>
+									command.mutate(
+										{ path: `${base}/drive/authorize`, body: { scopeConsent } },
+										{ onSuccess: onSignIn },
+									)
+								}
+							>
+								Sign in with Google
+							</Button>
+						) : (
+							<Button
+								type="submit"
+								variant="primary"
+								disabled={command.isPending || !folderId || !scopeConsent || !drive.scope}
+							>
+								{drive.status === "disconnected" ? "Link folder" : "Save folder policy"}
+							</Button>
+						)}
 					</>
 				) : (
 					<div className="space-y-2 border-t border-border pt-4 text-small">
@@ -194,27 +340,31 @@ function DriveForm({ session, drive, base }: { session: EditorSession; drive: Dr
 					</div>
 				)}
 			</form>
-			{drive.status !== "disconnected" && (
+			{(drive.status !== "disconnected" || drive.signedIn) && (
 				<div className="flex flex-wrap gap-2">
-					<Button
-						type="button"
-						disabled={command.isPending || drive.status !== "connected"}
-						onClick={() => command.mutate({ path: `${base}/drive/refresh`, body: {} })}
-					>
-						Refresh catalogue
-					</Button>
-					<Button
-						type="button"
-						disabled={command.isPending}
-						onClick={() =>
-							command.mutate({
-								path: `${base}/drive/${drive.status === "paused" ? "resume" : "pause"}`,
-								body: {},
-							})
-						}
-					>
-						{drive.status === "paused" ? "Resume" : "Pause"}
-					</Button>
+					{drive.status !== "disconnected" && (
+						<>
+							<Button
+								type="button"
+								disabled={command.isPending || drive.status !== "connected"}
+								onClick={() => command.mutate({ path: `${base}/drive/refresh`, body: {} })}
+							>
+								Refresh catalogue
+							</Button>
+							<Button
+								type="button"
+								disabled={command.isPending}
+								onClick={() =>
+									command.mutate({
+										path: `${base}/drive/${drive.status === "paused" ? "resume" : "pause"}`,
+										body: {},
+									})
+								}
+							>
+								{drive.status === "paused" ? "Resume" : "Pause"}
+							</Button>
+						</>
+					)}
 					<Button
 						type="button"
 						disabled={command.isPending}
@@ -225,7 +375,7 @@ function DriveForm({ session, drive, base }: { session: EditorSession; drive: Dr
 				</div>
 			)}
 			<EditorError error={command.error} />
-			{command.data?.instructions && (
+			{command.data?.instructions && !(drive.signedIn && command.variables?.path.endsWith("/authorize")) && (
 				<output className="block text-small">{command.data.instructions}</output>
 			)}
 		</div>

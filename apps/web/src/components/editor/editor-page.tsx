@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
-import { DriveDialog } from "#/components/editor/project-drive.tsx";
+import { DriveDialog, ProjectDrive } from "#/components/editor/project-drive.tsx";
 import { SegmentedControl } from "#/components/kit/segmented-control.tsx";
 import { Button } from "#/components/ui/button.tsx";
 import {
@@ -16,7 +16,7 @@ import {
 import { isStandalone } from "#/lib/standalone.ts";
 import type { Annotation } from "#shared/annotations.ts";
 import { EditorAccess } from "./editor-access.tsx";
-import { EditorConnections } from "./editor-connections.tsx";
+import { ModelConnection } from "./editor-connections.tsx";
 import { EditorError, EditorField, EditorSelect } from "./editor-controls.tsx";
 import { EditorConversation } from "./editor-conversation.tsx";
 import { EditorExport } from "./editor-export.tsx";
@@ -415,7 +415,17 @@ function EditorSequenceView({
 					{tab === "export" && (
 						<EditorExport key={revision.id} session={session} sequenceId={sequence.id} revision={revision} />
 					)}
-					{tab === "connections" && <EditorConnections session={session} sequence={sequence} />}
+					{tab === "connections" && (
+						<div className="space-y-6 overflow-y-auto">
+							<ModelConnection session={session} model={sequence.model} />
+							{session.user?.role === "owner" && (
+								<section className="space-y-3 border-t border-border pt-4">
+									<h2 className="text-regular font-semibold">Google Drive footage</h2>
+									<ProjectDrive session={session} projectId={sequence.projectId} />
+								</section>
+							)}
+						</div>
+					)}
 				</aside>
 			</div>
 		</>

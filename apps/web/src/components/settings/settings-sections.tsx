@@ -6,6 +6,7 @@ import {
 	GearIcon,
 	HardDrivesIcon,
 	KeyIcon,
+	LinkIcon,
 	ListBulletsIcon,
 	ShieldCheckIcon,
 	UsersIcon,
@@ -14,6 +15,7 @@ import {
 import type { SettingsRailGroup } from "#/components/molecules/settings-rail.tsx";
 import { settingsPath } from "#/components/shell/paths.ts";
 import { useRegisterCommands } from "#/lib/commands.ts";
+import { isStandalone } from "#/lib/standalone.ts";
 
 /* Every settings page, in the rail's order and groups. The rail, the phone
    list, the header's title and ⌘K all read this one table. */
@@ -21,6 +23,7 @@ import { useRegisterCommands } from "#/lib/commands.ts";
 export type SettingsSectionId =
 	| "general"
 	| "notifications"
+	| "connections"
 	| "members"
 	| "storage"
 	| "qc"
@@ -43,6 +46,17 @@ const GROUPS: readonly { heading: string; sections: readonly SettingsSection[] }
 		heading: "Account",
 		sections: [
 			{ id: "general", label: "General", icon: <GearIcon />, keywords: ["profile", "theme", "appearance"] },
+			...(isStandalone()
+				? [
+						{
+							id: "connections" as const,
+							label: "Connections",
+							icon: <LinkIcon />,
+							adminOnly: true,
+							keywords: ["google", "drive", "folders", "chatgpt"],
+						},
+					]
+				: []),
 			{ id: "notifications", label: "Notifications", icon: <BellIcon />, keywords: ["desktop", "inbox"] },
 		],
 	},

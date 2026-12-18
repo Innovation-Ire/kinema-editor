@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { type CredentialStore, hostId, LinuxCredentialStore } from "./credentials.ts";
-import { type DownloadSink, DriveConnector, type DriveFile } from "./drive.ts";
+import { type DownloadSink, DriveConnector, type DriveFile, listDriveFolders } from "./drive.ts";
 import { PlanModel } from "./model.ts";
 import { HostOAuth, OPENAI_SCOPES } from "./oauth.ts";
 
@@ -275,6 +275,46 @@ function sinkFixture(offset = 0, version = "1") {
 	return { sink, writes, promoted: () => promoted };
 }
 const budget = () => ({ remainingBytes: 16, maxFileBytes: 16, chunkBytes: 4 });
+describe("Drive folder picker", () => {
+	it("lists only folder metadata across shared and personal drives with opaque pagination", async () => {
+		const result = await listDriveFolders("test", "page+2", signal(), async (input, init) => {
+			const url = new URL(String(input));
+			expect(url.origin).toBe("https://www.googleapis.com");
+			expect(url.searchParams.get("q")).toBe(
+				"mimeType = 'application/vnd.google-apps.folder' and trashed = false",
+			);
+			expect(url.searchParams.get("corpora")).toBe("allDrives");
+			expect(url.searchParams.get("includeItemsFromAllDrives")).toBe("true");
+			expect(url.searchParams.get("pageToken")).toBe("page+2");
+			expect(init?.redirect).toBe("error");
+			expect(new Headers(init?.headers).get("authorization")).toBe("Bearer test");
+			return json({
+				files: [{ ...root, trashed: false, parents: ["parent"], owners: ["private"] }],
+				nextPageToken: "next",
+				incompleteSearch: true,
+			});
+		});
+		expect(result).toEqual({
+			folders: [{ id: "root", name: "shoot", parentId: "parent" }],
+			nextPageToken: "next",
+			incomplete: true,
+		});
+	});
+	it("rejects unexpected content, loops and expired authorization", async () => {
+		for (const body of [
+			{ files: [clip] },
+			{ files: [{ ...root, trashed: true }] },
+			{ files: [], nextPageToken: "same" },
+		])
+			await expect(listDriveFolders("test", "same", signal(), async () => json(body))).rejects.toThrow(
+				"invalid folder list",
+			);
+		await expect(listDriveFolders("test", undefined, signal(), async () => json({}, 401))).rejects.toThrow(
+			"expired",
+		);
+	});
+});
+
 describe("root-scoped Drive", () => {
 	it("collects every page and ignores shortcuts and trash", async () => {
 		const fixture = driveFixture({
