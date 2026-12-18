@@ -1,7 +1,20 @@
 import { spawnSync } from "node:child_process";
-import { readFile, readdir } from "node:fs/promises";
-import { join } from "node:path";
+import { existsSync } from "node:fs";
+import { readdir, readFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
 
+// Use configured or approved workspace tools without hiding optional native coverage.
+for (const tool of ["FFMPEG", "FFPROBE"] as const) {
+	const nativePath = resolve(`.hoplite/native/bin/${tool.toLowerCase()}`);
+	const configured =
+		process.env[`KINEMA_TEST_${tool}`] ??
+		process.env[`KINEMA_${tool}`] ??
+		(existsSync(nativePath) ? nativePath : undefined);
+	if (configured) {
+		process.env[`KINEMA_TEST_${tool}`] = configured;
+		process.env[`KINEMA_${tool}`] ??= configured;
+	}
+}
 const native: string[] = [];
 const unit: string[] = [];
 for (const directory of ["apps/host/src", "shared/editor"]) {

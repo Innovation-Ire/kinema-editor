@@ -1,18 +1,20 @@
 import { join } from "node:path";
-import { createConnectorRuntime, type ConnectorRuntimeOptions } from "./connectors/connector-runtime.ts";
-import { createArtifactRoutes } from "./render/routes.ts";
-import { createLegacyService } from "./legacy/index.ts";
 import { createHostApp } from "./app.ts";
 import type { HostConfig } from "./config.ts";
+import { type ConnectorRuntimeOptions, createConnectorRuntime } from "./connectors/connector-runtime.ts";
 import { PostgresMediaRepository } from "./db/media.ts";
 import { migrate } from "./db/migrate.ts";
 import { createPool, transaction } from "./db/pool.ts";
-import { assertProjectAccess, HostRepository } from "./db/repository.ts";
+import { assertProjectAccess, HostError, HostRepository } from "./db/repository.ts";
 import { type JobContext, JobRunner, type RunnerOptions } from "./jobs/runner.ts";
+import { createLegacyService } from "./legacy/index.ts";
 import { createToolRunner } from "./media/process.ts";
+import { createReviewMedia } from "./media/review.ts";
+import { ApprovedMediaRoots } from "./media/roots.ts";
 import { createMediaRoutes } from "./media/routes.ts";
 import { MediaService } from "./media/service.ts";
 import { createRenderService } from "./render/core-adapter.ts";
+import { createArtifactRoutes } from "./render/routes.ts";
 import { SessionService } from "./security/sessions.ts";
 
 export async function createRuntime(
@@ -83,6 +85,16 @@ export async function createRuntime(
 		createMediaRoutes({
 			media,
 			list: (project, limit, after) => mediaRepository.list(project, limit, after),
+			roots: new ApprovedMediaRoots({
+				media,
+				roots: config.mediaRoots,
+				identityKey: config.setupToken,
+				assertOwner: async ({ userId }) => {
+					const owner = await pool.query("SELECT user_id FROM host_owner WHERE user_id=$1", [userId]);
+					if (!owner.rowCount)
+						throw new HostError("forbidden", "Only the host owner can access approved roots", 403);
+				},
+			}),
 		}),
 	);
 	connectors.register(app);
@@ -94,7 +106,17 @@ export async function createRuntime(
 			assertProjectAccess,
 		}),
 	);
-	const legacy = createLegacyService({ pool, sessions, config: { origin: config.origin } });
+	const legacy = createLegacyService({
+		pool,
+		sessions,
+		config: { origin: config.origin, dataDir: config.dataDir },
+		media: createReviewMedia({
+			pool,
+			media,
+			artifactRoot: join(config.dataDir, "artifacts"),
+			thumbnailRoot: join(config.dataDir, "thumbnails"),
+		}),
+	});
 	app.all("/api/*", (c) => legacy.fetch(c.req.raw));
 	let runner: JobRunner | undefined;
 	return {
