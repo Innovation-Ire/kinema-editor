@@ -37,6 +37,20 @@ describe("resumableSha256", () => {
 		expect(hasher.digestHex()).toBe(reference(bytes(100), bytes(10)));
 	});
 
+	test("digest preserves checkpoints across padding boundaries and resumed updates", async () => {
+		for (const length of [0, 55, 56, 63, 64, 65, 127, 128]) {
+			const data = bytes(length);
+			const tail = bytes(137, 11);
+			const hasher = (await resumableSha256()).update(data);
+			const checkpoint = hasher.save();
+			expect(hasher.digestHex()).toBe(reference(data));
+			expect(hasher.digestHex()).toBe(reference(data));
+			expect(hasher.save()).toEqual(checkpoint);
+			expect((await resumableSha256(hasher.save())).update(tail).digestHex()).toBe(reference(data, tail));
+			expect(hasher.update(tail).digestHex()).toBe(reference(data, tail));
+		}
+	});
+
 	test("lengths past 4 GiB survive a checkpoint", async () => {
 		// A state as if 4 GiB + 100 bytes were hashed, resumed by both hashers.
 		const seed = new Sha256().update(bytes(64 * 3)).save();
