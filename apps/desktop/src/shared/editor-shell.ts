@@ -10,7 +10,14 @@ export type EditorShellBridge = {
 export function editorServerOrigin(value: unknown): string {
 	if (typeof value !== "string") throw new Error("Enter an HTTPS server address.");
 	const url = new URL(value.trim());
-	if (url.protocol !== "https:" || url.username || url.password || url.pathname !== "/" || url.search || url.hash)
+	if (
+		url.protocol !== "https:" ||
+		url.username ||
+		url.password ||
+		url.pathname !== "/" ||
+		url.search ||
+		url.hash
+	)
 		throw new Error("Use an HTTPS origin without credentials, path, query or fragment.");
 	return url.origin;
 }

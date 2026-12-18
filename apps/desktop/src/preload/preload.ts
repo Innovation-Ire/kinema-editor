@@ -1,4 +1,3 @@
-import { EDITOR_SETUP_URL, EDITOR_SHELL_CHANNEL, type EditorShellBridge } from "../shared/editor-shell.ts";
 // window.kinemaDesktop v1 (apps/desktop/BRIDGE.md). Exposed only on Kinema
 // origins. The bridge nonce that unlocks kinema-local://api stays in this
 // isolated world; page scripts never see it or the window's API key.
@@ -16,6 +15,7 @@ import {
 	type PresenterEvent,
 	type PublishOptions,
 } from "../shared/bridge.ts";
+import { EDITOR_SETUP_URL, EDITOR_SHELL_CHANNEL, type EditorShellBridge } from "../shared/editor-shell.ts";
 import { DESKTOP_ORIGINS } from "../shared/origins.ts";
 
 // Kept in step with src/main/config.ts KINEMA_ORIGINS; main re-checks every IPC call anyway.
@@ -156,6 +156,8 @@ if (ORIGINS.includes(location.origin) || (devOrigin && location.origin === devOr
 }
 
 if (location.href === EDITOR_SETUP_URL) {
-	const editorShell: EditorShellBridge = { invoke: (action, origin) => ipcRenderer.invoke(EDITOR_SHELL_CHANNEL, action, origin) };
+	const editorShell: EditorShellBridge = {
+		invoke: (action, origin) => ipcRenderer.invoke(EDITOR_SHELL_CHANNEL, action, origin),
+	};
 	contextBridge.exposeInMainWorld("kinemaEditorShell", editorShell);
 }

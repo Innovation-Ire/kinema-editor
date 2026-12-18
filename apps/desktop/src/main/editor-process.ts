@@ -1,10 +1,16 @@
 import { randomUUID } from "node:crypto";
-import { app, utilityProcess, type UtilityProcess } from "electron";
-import { chmod, readFile } from "node:fs/promises";
 import { createWriteStream } from "node:fs";
-import { writeFileAtomically } from "./atomic-file.ts";
+import { chmod, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { approvedMediaRoots, checkEditorRuntime, editorRuntimePaths, freeLoopbackPort, PrivatePostgres } from "./editor-runtime.ts";
+import { app, type UtilityProcess, utilityProcess } from "electron";
+import { writeFileAtomically } from "./atomic-file.ts";
+import {
+	approvedMediaRoots,
+	checkEditorRuntime,
+	editorRuntimePaths,
+	freeLoopbackPort,
+	PrivatePostgres,
+} from "./editor-runtime.ts";
 
 export class EditorProcess {
 	private child: UtilityProcess | null = null;
@@ -29,7 +35,8 @@ export class EditorProcess {
 			let port: number;
 			try {
 				port = Number(await readFile(portPath, "utf8"));
-				if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error("Invalid saved host port.");
+				if (!Number.isInteger(port) || port < 1024 || port > 65535)
+					throw new Error("Invalid saved host port.");
 			} catch (error) {
 				if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
 				port = await freeLoopbackPort();
@@ -38,7 +45,8 @@ export class EditorProcess {
 			const origin = `http://127.0.0.1:${port}`;
 			const instanceId = randomUUID();
 			const env: Record<string, string> = {};
-			for (const [key, value] of Object.entries(process.env)) if (value !== undefined && key !== "ELECTRON_RUN_AS_NODE") env[key] = value;
+			for (const [key, value] of Object.entries(process.env))
+				if (value !== undefined && key !== "ELECTRON_RUN_AS_NODE") env[key] = value;
 			Object.assign(env, {
 				DATABASE_URL: databaseUrl,
 				KINEMA_DATA_DIR: dataDir,
@@ -51,13 +59,22 @@ export class EditorProcess {
 				KINEMA_FFMPEG: paths.ffmpeg,
 				KINEMA_FFPROBE: paths.ffprobe,
 			});
-			const child = utilityProcess.fork(paths.entry, [], { serviceName: "Kinema Editor Host", stdio: "pipe", env });
+			const child = utilityProcess.fork(paths.entry, [], {
+				serviceName: "Kinema Editor Host",
+				stdio: "pipe",
+				env,
+			});
 			this.child = child;
 			// Host diagnostics stay in owner-only storage, never renderer-facing errors.
 			const logPath = join(dataDir, "host.log");
 			const output = createWriteStream(logPath, { flags: "a", mode: 0o600 });
-			output.on("open", () => { void chmod(logPath, 0o600).catch(() => undefined); });
-			output.on("error", () => { child.stdout?.resume(); child.stderr?.resume(); });
+			output.on("open", () => {
+				void chmod(logPath, 0o600).catch(() => undefined);
+			});
+			output.on("error", () => {
+				child.stdout?.resume();
+				child.stderr?.resume();
+			});
 			child.stdout?.pipe(output, { end: false });
 			child.stderr?.pipe(output, { end: false });
 			child.once("exit", () => output.end());
@@ -65,33 +82,59 @@ export class EditorProcess {
 				const wasReady = this.origin !== null;
 				if (this.child === child) this.child = null;
 				this.origin = null;
-				if (!this.stopping && wasReady) this.onFailure("The host stopped. Reopen Host on this Mac to recover; saved projects remain on disk.");
+				if (!this.stopping && wasReady)
+					this.onFailure(
+						"The host stopped. Reopen Host on this Mac to recover; saved projects remain on disk.",
+					);
 			});
 			for (let attempt = 0; attempt < 120; attempt++) {
-				if (this.child !== child) throw new Error("Host exited during startup. Check host.log in the host data directory and the database migrations.");
+				if (this.child !== child)
+					throw new Error(
+						"Host exited during startup. Check host.log in the host data directory and the database migrations.",
+					);
 				try {
-					const response = await fetch(`${origin}/health`, { redirect: "error", signal: AbortSignal.timeout(1000) });
+					const response = await fetch(`${origin}/health`, {
+						redirect: "error",
+						signal: AbortSignal.timeout(1000),
+					});
 					if (response.ok && this.child === child) {
-						const health = await response.json() as { instanceId?: string };
-						if (health.instanceId === instanceId) { this.origin = origin; return origin; }
+						const health = (await response.json()) as { instanceId?: string };
+						if (health.instanceId === instanceId) {
+							this.origin = origin;
+							return origin;
+						}
 					}
-				} catch { /* The host may still be migrating. */ }
+				} catch {
+					/* The host may still be migrating. */
+				}
 				await new Promise((resolve) => setTimeout(resolve, 500));
 			}
 			throw new Error("Host did not become healthy. Retry after checking the installed host build.");
-		} catch (error) { await this.stop(); throw error; }
+		} catch (error) {
+			await this.stop();
+			throw error;
+		}
 	}
 
 	async stop(): Promise<void> {
 		this.stopping = true;
 		const child = this.child;
-		if (child) await new Promise<void>((resolve, reject) => {
-			const timeout = setTimeout(() => child.kill(), 15_000);
-			const deadline = setTimeout(() => reject(new Error("Host did not stop; the database remains running to protect active writes.")), 25_000);
-			child.once("exit", () => { clearTimeout(timeout); clearTimeout(deadline); resolve(); });
-			// The headless entry must accept this same request as SIGTERM.
-			child.postMessage({ type: "shutdown" });
-		});
+		if (child)
+			await new Promise<void>((resolve, reject) => {
+				const timeout = setTimeout(() => child.kill(), 15_000);
+				const deadline = setTimeout(
+					() =>
+						reject(new Error("Host did not stop; the database remains running to protect active writes.")),
+					25_000,
+				);
+				child.once("exit", () => {
+					clearTimeout(timeout);
+					clearTimeout(deadline);
+					resolve();
+				});
+				// The headless entry must accept this same request as SIGTERM.
+				child.postMessage({ type: "shutdown" });
+			});
 		this.child = null;
 		this.origin = null;
 		await this.database?.stop();
