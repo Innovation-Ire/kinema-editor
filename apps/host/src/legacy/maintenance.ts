@@ -1,4 +1,4 @@
-import { transaction, type Pool } from "../db/pool.ts";
+import { type Pool, transaction } from "../db/pool.ts";
 import type { PostgresObjectStore } from "./objects.ts";
 /** Call from the host's maintenance lifecycle; no child-owned timers or filesystem roots. */
 export async function maintainLegacyStores(pool: Pool, objects?: PostgresObjectStore) {

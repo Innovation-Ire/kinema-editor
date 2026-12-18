@@ -1,9 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
-import { open, unlink, readdir, stat } from "node:fs/promises";
+import { open, readdir, stat, unlink } from "node:fs/promises";
 import { join } from "node:path";
-import { transaction, type Pool, type Queryable, type Row } from "../db/pool.ts";
+import { type Pool, type Queryable, type Row, transaction } from "../db/pool.ts";
 import { HostError } from "../db/repository.ts";
-import { privateDirectory, openContained, writeAll, fingerprint } from "../media/files.ts";
+import { fingerprint, openContained, privateDirectory, writeAll } from "../media/files.ts";
 import { serveFile } from "../media/service.ts";
 
 /** Disk bytes with PostgreSQL-only metadata. Immutable blobs make replacement crash-safe. */
@@ -265,7 +265,7 @@ export class PostgresObjectStore {
 		if (filename)
 			response.headers.set(
 				"Content-Disposition",
-				`attachment; filename*=UTF-8\'\'${encodeURIComponent(filename)}`,
+				`attachment; filename*=UTF-8''${encodeURIComponent(filename)}`,
 			);
 		return response;
 	}

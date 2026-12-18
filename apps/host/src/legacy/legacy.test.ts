@@ -1,20 +1,20 @@
-import { getDb } from "../../../worker/db/client.ts";
-import { ensureDefaultTeam, currentTeam, defaultTeam } from "../../../worker/bootstrap.ts";
-import { maintainLegacyStores } from "./maintenance.ts";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PostgresObjectStore } from "./objects.ts";
-import { PostgresWatcherIndex } from "./watcher.ts";
 import { test } from "node:test";
-import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
-import { createPool, type Pool } from "../db/pool.ts";
+import { currentTeam, defaultTeam, ensureDefaultTeam } from "../../../worker/bootstrap.ts";
+import { getDb } from "../../../worker/db/client.ts";
 import { migrate } from "../db/migrate.ts";
+import { createPool, type Pool } from "../db/pool.ts";
 import { SessionService } from "../security/sessions.ts";
-import { createLegacyService } from "./service.ts";
 import { LegacyDatabase } from "./database.ts";
+import { maintainLegacyStores } from "./maintenance.ts";
+import { PostgresObjectStore } from "./objects.ts";
+import { createLegacyService } from "./service.ts";
 import { postgresSql } from "./sql.ts";
+import { PostgresWatcherIndex } from "./watcher.ts";
 
 test("SQL compatibility preserves literals and fails closed", () => {
 	assert.equal(postgresSql("select '?' as text, ? as value", 1), "select '?' as text , $1 as value");

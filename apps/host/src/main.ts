@@ -11,7 +11,7 @@ try {
 	runtime.start();
 	registerClient(runtime.app, config);
 	await listen(runtime.app, config, () => runtime.close());
-	console.info(`Kinema host is listening at ${config.origin}`);
+	process.stdout.write(`Kinema host is listening at ${config.origin}\n`);
 } catch (error) {
 	await runtime.close();
 	throw error;

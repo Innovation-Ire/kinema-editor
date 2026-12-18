@@ -1,39 +1,39 @@
-import { bulkUpdateVideosBody, updateVideoBody, reorderVersionsBody } from "#shared/contract.ts";
-import { parseBody, requireWrite } from "../../../worker/api/access.ts";
-import { join } from "node:path";
-import { PostgresObjectStore } from "./objects.ts";
-import { attachmentsRoutes } from "./attachments.ts";
-import { bindAttachmentStorage, receiveAttachment } from "./attachment-storage.ts";
-import { legacyTrashRoutes } from "./trash.ts";
-import { legacyMemberRoutes } from "./members.ts";
 import { randomUUID } from "node:crypto";
+import { join } from "node:path";
 import { eq } from "drizzle-orm";
-import { Hono, type ErrorHandler } from "hono";
+import { type ErrorHandler, Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
+import { bulkUpdateVideosBody, reorderVersionsBody, updateVideoBody } from "#shared/contract.ts";
+import { parseBody, requireWrite } from "../../../worker/api/access.ts";
 import { commentsRoutes } from "../../../worker/api/comments.ts";
 import { foldersRoutes } from "../../../worker/api/folders.ts";
-import { videosRoutes } from "../../../worker/api/videos.ts";
-import { versionsRoutes } from "../../../worker/api/versions.ts";
+import { buildPrincipal } from "../../../worker/api/key-scope.ts";
 import { linksRoutes } from "../../../worker/api/links.ts";
-import { searchRoutes } from "../../../worker/api/search.ts";
 import { metadataRoutes } from "../../../worker/api/metadata.ts";
-import { socialRoutes } from "../../../worker/api/social.ts";
+import { searchRoutes } from "../../../worker/api/search.ts";
 import { selectsRoutes } from "../../../worker/api/selects.ts";
+import { socialRoutes } from "../../../worker/api/social.ts";
 import { stringoutsRoutes } from "../../../worker/api/stringouts.ts";
 import { teamRoutes } from "../../../worker/api/teams.ts";
+import { versionsRoutes } from "../../../worker/api/versions.ts";
+import { videosRoutes } from "../../../worker/api/videos.ts";
 import { whoamiRoutes } from "../../../worker/api/whoami.ts";
-import { buildPrincipal } from "../../../worker/api/key-scope.ts";
 import { getDb } from "../../../worker/db/client.ts";
 import { users } from "../../../worker/db/schema.ts";
 import type { AppEnv } from "../../../worker/http.ts";
 import { errorBody, isErrorCode } from "../../../worker/http.ts";
-import { HostError } from "../db/repository.ts";
 import type { Pool } from "../db/pool.ts";
-import type { SessionService, AuthenticatedSession } from "../security/sessions.ts";
+import { HostError } from "../db/repository.ts";
+import type { AuthenticatedSession, SessionService } from "../security/sessions.ts";
+import { bindAttachmentStorage, receiveAttachment } from "./attachment-storage.ts";
+import { attachmentsRoutes } from "./attachments.ts";
 import { LegacyDatabase } from "./database.ts";
-import { UnsupportedLegacySql } from "./sql.ts";
 import { legacyEvents } from "./events.ts";
+import { legacyMemberRoutes } from "./members.ts";
+import { PostgresObjectStore } from "./objects.ts";
+import { UnsupportedLegacySql } from "./sql.ts";
+import { legacyTrashRoutes } from "./trash.ts";
 
 export type LegacyMedia = {
 	/** Must enforce the same session/project authorization as the editor media routes. */
@@ -124,7 +124,10 @@ export function createLegacyService(options: LegacyOptions) {
 		const owner = await pool.query("SELECT user_id FROM host_owner WHERE user_id=$1", [session.userId]);
 		if (!owner.rows.length)
 			throw new HostError("forbidden", "Standalone review is restricted to the host owner", 403);
-		if (objects) await (ready ??= objects.initialize());
+		if (objects) {
+			ready ??= objects.initialize();
+			await ready;
+		}
 		if (upload && c.req.method === "PUT") {
 			if (!objects) return disabled(c);
 			c.res = await receiveAttachment(objects, session, c.req.raw, upload[1]!, sessions.origin);

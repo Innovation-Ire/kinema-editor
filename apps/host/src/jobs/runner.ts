@@ -11,8 +11,8 @@ import { applyEdits, validateSequence } from "../../../../shared/editor/sequence
 import type { Row } from "../db/pool.ts";
 import { HostError, type HostRepository, type Lease } from "../db/repository.ts";
 import type { MediaService } from "../media/service.ts";
-import type { Artifact } from "../render/service.ts";
 import type { createRenderService } from "../render/core-adapter.ts";
+import type { Artifact } from "../render/service.ts";
 
 export type JobContext = { userId: string; lease?: Lease };
 export type AgentResult =

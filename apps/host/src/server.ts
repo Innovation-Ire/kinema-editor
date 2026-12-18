@@ -1,4 +1,4 @@
-import { serve, type HttpBindings } from "@hono/node-server";
+import { type HttpBindings, serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import type { Hono } from "hono";
 import type { HostEnv } from "./app.ts";

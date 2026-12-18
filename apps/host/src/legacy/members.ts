@@ -1,11 +1,11 @@
 import { Hono } from "hono";
 import { updateMemberBody } from "#shared/contract.ts";
-import type { AppEnv } from "../../../worker/http.ts";
 import { parseBody, requireAdmin } from "../../../worker/api/access.ts";
+import { currentTeam } from "../../../worker/bootstrap.ts";
+import { emitEvent } from "../../../worker/events/emit.ts";
+import type { AppEnv } from "../../../worker/http.ts";
 import { HostError } from "../db/repository.ts";
 import { legacyConnection } from "./trash.ts";
-import { emitEvent } from "../../../worker/events/emit.ts";
-import { currentTeam } from "../../../worker/bootstrap.ts";
 export const legacyMemberRoutes = new Hono<AppEnv>();
 legacyMemberRoutes.patch("/team/members/:id", async (c) => {
 	requireAdmin(c.var.user);

@@ -3,11 +3,11 @@ import { lstat, readdir, realpath } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import { DEFAULT_WORKSPACE_CONFIG, type WorkspaceConfig } from "../../../desktop/src/host/watcher/config.ts";
 import { classify, contentTypeFor, isIgnoredDir } from "../../../desktop/src/host/watcher/rules.ts";
+import type { Pool } from "../db/pool.ts";
 import { MediaError, type MediaRecord } from "../media/contracts.ts";
 import { fingerprint, openContained, within } from "../media/files.ts";
 import { probeMedia } from "../media/process.ts";
 import { MediaService, serveFile, validateDeclaration, validateSignature } from "../media/service.ts";
-import type { Pool } from "../db/pool.ts";
 import { PostgresWatcherIndex } from "./watcher.ts";
 
 /** Use this MediaService for hosts that enable indexing in place. No source files are written. */

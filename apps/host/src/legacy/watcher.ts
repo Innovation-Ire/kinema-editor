@@ -1,6 +1,6 @@
+import { isAbsolute } from "node:path";
 import type { FolderKind } from "../../../desktop/src/host/watcher/config.ts";
 import type { Queryable, Row } from "../db/pool.ts";
-import { isAbsolute } from "node:path";
 export type WorkspaceRow = {
 	id: string;
 	root: string;

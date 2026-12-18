@@ -1,15 +1,16 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdtemp, mkdir, writeFile, readFile, readdir, rename, rm, symlink } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
-import { createPool } from "../db/pool.ts";
-import { migrate } from "../db/migrate.ts";
-import { PostgresMediaRepository } from "../db/media.ts";
 import { DEFAULT_WORKSPACE_CONFIG } from "../../../desktop/src/host/watcher/config.ts";
+import { PostgresMediaRepository } from "../db/media.ts";
+import { migrate } from "../db/migrate.ts";
+import { createPool } from "../db/pool.ts";
 import { IndexedMediaService, LegacyLifecycle } from "./lifecycle.ts";
 import { PostgresWatcherIndex } from "./watcher.ts";
+
 const url = process.env.HOST_TEST_DATABASE_URL;
 test("PostgreSQL watcher indexes approved roots in place and survives changes, missing sources and restart", {
 	skip: !url,

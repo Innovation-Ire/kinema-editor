@@ -15,23 +15,6 @@ import {
 	completeAttachmentBody,
 	createAttachmentBody,
 } from "#shared/operations/attachments.ts";
-import type { CommentRow, Db, UserRow, VideoRow } from "../../../worker/db/client.ts";
-import { type CommentAttachmentRow, commentAttachments } from "../../../worker/db/schema/attachments.ts";
-import { comments, users, videos } from "../../../worker/db/schema.ts";
-import { emitEvent } from "../../../worker/events/emit.ts";
-import { type AppEnv, apiError, newId } from "../../../worker/http.ts";
-import { signalVideo } from "../../../worker/rooms/signal.ts";
-import {
-	abortMultipart,
-	completeMultipart,
-	deleteObjectS3,
-	headObjectSize,
-	presignGet,
-	presignPut,
-	R2Error,
-	signUploadParts,
-	startMultipart,
-} from "./attachment-storage.ts";
 import {
 	afterResponse,
 	getVideoOr404,
@@ -49,6 +32,23 @@ import {
 import { cursorOffset, offsetPage, operationQuery, parseQuery } from "../../../worker/api/conventions.ts";
 import { hydrateComments, loadUsersById, toUserSummary } from "../../../worker/api/mappers.ts";
 import { folderTeamId } from "../../../worker/api/video-store.ts";
+import type { CommentRow, Db, UserRow, VideoRow } from "../../../worker/db/client.ts";
+import { type CommentAttachmentRow, commentAttachments } from "../../../worker/db/schema/attachments.ts";
+import { comments, users, videos } from "../../../worker/db/schema.ts";
+import { emitEvent } from "../../../worker/events/emit.ts";
+import { type AppEnv, apiError, newId } from "../../../worker/http.ts";
+import { signalVideo } from "../../../worker/rooms/signal.ts";
+import {
+	abortMultipart,
+	completeMultipart,
+	deleteObjectS3,
+	headObjectSize,
+	presignGet,
+	presignPut,
+	R2Error,
+	signUploadParts,
+	startMultipart,
+} from "./attachment-storage.ts";
 
 export const attachmentsRoutes = new Hono<AppEnv>();
 

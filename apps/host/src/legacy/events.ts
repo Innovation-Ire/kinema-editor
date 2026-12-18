@@ -1,12 +1,12 @@
 import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
 import { EVENT_TYPES } from "#shared/api.ts";
+import { folderIdSubtreeSql } from "../../../worker/api/folder-scope.ts";
+import { buildPrincipal } from "../../../worker/api/key-scope.ts";
 import { getDb } from "../../../worker/db/client.ts";
 import { events, users } from "../../../worker/db/schema.ts";
-import { buildPrincipal } from "../../../worker/api/key-scope.ts";
 import { filterVisible, toKinemaEvents } from "../../../worker/events/visibility.ts";
-import { folderIdSubtreeSql } from "../../../worker/api/folder-scope.ts";
-import { HostError } from "../db/repository.ts";
 import type { Pool } from "../db/pool.ts";
+import { HostError } from "../db/repository.ts";
 import type { SessionService } from "../security/sessions.ts";
 import { LegacyDatabase } from "./database.ts";
 

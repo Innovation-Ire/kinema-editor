@@ -2,9 +2,9 @@ import { createHash, randomBytes } from "node:crypto";
 import { ATTACHMENT_PART_SIZE_BYTES } from "#shared/operations/attachments.ts";
 import type { Queryable } from "../db/pool.ts";
 import { HostError } from "../db/repository.ts";
+import { validateSignature } from "../media/service.ts";
 import type { AuthenticatedSession } from "../security/sessions.ts";
 import type { PostgresObjectStore } from "./objects.ts";
-import { validateSignature } from "../media/service.ts";
 export class R2Error extends Error {
 	code = "storage_error";
 }

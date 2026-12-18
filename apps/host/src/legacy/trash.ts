@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
-import type { AppEnv } from "../../../worker/http.ts";
 import { requireWrite } from "../../../worker/api/access.ts";
-import { emitEvent } from "../../../worker/events/emit.ts";
 import { currentTeam } from "../../../worker/bootstrap.ts";
-import { HostError } from "../db/repository.ts";
+import { emitEvent } from "../../../worker/events/emit.ts";
+import type { AppEnv } from "../../../worker/http.ts";
 import type { Row } from "../db/pool.ts";
+import { HostError } from "../db/repository.ts";
 import type { LegacyDatabase } from "./database.ts";
 export const legacyConnection = (env: Env) => (env.DB as unknown as LegacyDatabase).connection;
 const tables = [

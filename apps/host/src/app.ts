@@ -1,12 +1,12 @@
-import type { HttpBindings } from "@hono/node-server";
 import { randomUUID } from "node:crypto";
+import type { HttpBindings } from "@hono/node-server";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
-import { registerEditorRoutes, type EditorRouteServices } from "./editor-routes.ts";
 import type { HostConfig } from "./config.ts";
 import { type Row, transaction } from "./db/pool.ts";
 import { appendEvent, assertProjectAccess, HostError, type HostRepository } from "./db/repository.ts";
+import { type EditorRouteServices, registerEditorRoutes } from "./editor-routes.ts";
 import type { AuthenticatedSession, SessionService } from "./security/sessions.ts";
 
 export type HostEnv = { Bindings: HttpBindings; Variables: { session: AuthenticatedSession; peer: string } };
