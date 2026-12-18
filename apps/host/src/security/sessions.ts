@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from "node:crypto";
+import { createHmac, createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from "node:crypto";
 import { type Pool, type Row, transaction } from "../db/pool.ts";
 import { HostError } from "../db/repository.ts";
 
@@ -29,7 +29,7 @@ export async function verifyPassword(password: string, encoded: string): Promise
 
 export type AuthenticatedSession = { id: string; userId: string; csrfHash: string; expiresAt: Date };
 export type SessionGrant = { session: AuthenticatedSession; token: string; csrfToken: string; cookie: string };
-export type SecurityConfig = { origin: string; setupToken: string; allowLoopbackHttp?: boolean; sessionDays?: number };
+export type SecurityConfig = { origin: string; setupToken: string; allowLoopbackHttp?: boolean; sessionDays?: number; csrfSecret?: string };
 
 export class SessionService {
  readonly origin: string;
@@ -44,6 +44,7 @@ export class SessionService {
   const loopback = ["localhost","127.0.0.1","[::1]"].includes(url.hostname);
   if (url.protocol !== "https:" && !(url.protocol === "http:" && loopback && config.allowLoopbackHttp)) throw new Error("Remote host access requires HTTPS");
   if (config.setupToken.length < 32) throw new Error("The host setup token must contain at least 32 characters");
+  if (config.csrfSecret !== undefined && config.csrfSecret.length < 32) throw new Error("CSRF secret must contain at least 32 characters");
   if (config.sessionDays !== undefined && (!Number.isFinite(config.sessionDays) || config.sessionDays <= 0 || config.sessionDays > 90)) throw new Error("Invalid session lifetime");
   this.origin = url.origin;
   this.secure = url.protocol === "https:";
@@ -81,6 +82,12 @@ export class SessionService {
   if (Number(row.hits) > limit) throw new HostError("rate_limited","Too many requests; try again later",429);
  }
 
+ /** Stable across reloads and tabs; keep csrfSecret (or setupToken fallback) durable on the host. */
+ csrf(session: Pick<AuthenticatedSession,"id" | "userId">): string {
+  return createHmac("sha256",this.config.csrfSecret ?? this.config.setupToken)
+   .update(`kinema-csrf-v1\0${session.id}\0${session.userId}`).digest("base64url");
+ }
+
  async bootstrap(input: {setupToken: string; email: string; name: string; password: string}, peer: string): Promise<string> {
   await this.rateLimit(`bootstrap:${peer}`,5,900);
   if (!equal(tokenHash(input.setupToken),tokenHash(this.config.setupToken))) throw new HostError("setup_denied","Setup token is invalid",403);
@@ -93,6 +100,10 @@ export class SessionService {
    const id = randomUUID(); const now = Date.now();
    await db.query("INSERT INTO users(id,email,name,role,created_at,updated_at,email_verified) VALUES($1,$2,$3,'admin',$4,$4,false)",[id,email,input.name.trim(),now]);
    await db.query("INSERT INTO host_owner(user_id,password_hash) VALUES($1,$2)",[id,passwordHash]);
+   const teamId=randomUUID(); const projectId=randomUUID();
+   await db.query("INSERT INTO teams(id,name,slug,created_at) VALUES($1,'My workspace','personal',$2)",[teamId,now]);
+   await db.query("INSERT INTO projects(id,team_id,name,created_at,updated_at) VALUES($1,$2,'My project',$3,$3)",[projectId,teamId,now]);
+   await db.query("INSERT INTO host_project_members(project_id,user_id,role,can_download) VALUES($1,$2,'owner',true)",[projectId,id]);
    await db.query("INSERT INTO users(id,email,name,role,created_at,updated_at,removed_at,email_verified) VALUES('kinema-agent','kinema-agent@invalid.local','Kinema Agent','viewer',$1,$1,$1,false) ON CONFLICT(id) DO NOTHING",[now]);
    return id;
   });
@@ -108,8 +119,8 @@ export class SessionService {
   const verified = await verifyPassword(password,String(owner?.password_hash ?? dummy));
   if (!owner || !verified) throw new HostError("invalid_credentials","Email or password is incorrect",401);
   const token = randomBytes(32).toString("base64url");
-  const csrfToken = randomBytes(32).toString("base64url");
   const id = randomUUID();
+  const csrfToken = this.csrf({id,userId:String(owner.user_id)});
   const expiresAt = new Date(Date.now()+(this.config.sessionDays ?? 30)*86400000);
   await transaction(this.pool,async(db) => {
    const active = (await db.query("SELECT id FROM users WHERE id=$1 AND removed_at IS NULL FOR SHARE",[owner.user_id])).rows[0];
