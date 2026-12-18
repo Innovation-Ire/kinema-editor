@@ -92,3 +92,25 @@ metadata; compile/execute them on both Mac architectures; relocate/ad-hoc sign;
 and distribute the GPL-covered tools and corresponding sources. Missing GPG or
 pkg-config tooling needs a separate pinned proposal. No CI settings, dependency
 manifests, source downloads or native builds are changed by this document.
+
+## Repository-owned staging recipe and manifest boundary
+
+The existing `apps/desktop/scripts/prepare-package.mjs` is the package entrypoint:
+first build client/host assets, then run `scripts/editor/stage-tools.ts darwin
+<arm64|x64>` against the absolute approved `KINEMA_TOOLS_SOURCE`. It does not
+fetch or compile sources. Staging requires real thin Mach-O executables of the
+requested architecture, the PostgreSQL bin/lib/share layout and FFmpeg tools;
+it rejects escaping/absolute symlinks and refuses to overwrite an existing stage.
+The staged `dist/tools/manifest.json` contains `platform`, `arch` and a `files`
+map of relative regular-file paths to SHA-256 digests. This inventories supplied
+bytes, not authenticity, license clearance or successful relocation.
+
+Before an approved source-build recipe can replace manual provisioning, its
+release provenance manifest must additionally record exact source URLs/digests,
+authenticity-verification evidence, compiler/SDK/build-tool versions, deployment
+target, configure arguments, dependency inspection results, license/source-bundle
+locations, relocation/signing steps and per-architecture acceptance results.
+Those fields are a required future release record, not claims made by the current
+staging manifest. GPG/keyring and pkg-config supply, minimum macOS target and
+source/license authorization remain unresolved inputs. Accordingly, no executable
+source-build recipe is represented as finished or reproducible today.
