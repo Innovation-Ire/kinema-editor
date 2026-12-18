@@ -15,6 +15,8 @@ type MediaEvent =
 	| "onVolumeChange"
 	| "onRateChange"
 	| "onPlay"
+	| "onWaiting"
+	| "onCanPlay"
 	| "onPlaying"
 	| "onPause"
 	| "onEnded"
@@ -49,6 +51,8 @@ export function MediaVideo({ ref, ...props }: Props) {
 				onVolumeChange={props.onVolumeChange}
 				onRateChange={props.onRateChange}
 				onPlay={props.onPlay}
+				onWaiting={props.onWaiting}
+				onCanPlay={props.onCanPlay}
 				onPlaying={props.onPlaying}
 				onPause={props.onPause}
 				onEnded={props.onEnded}

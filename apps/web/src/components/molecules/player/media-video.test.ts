@@ -2,13 +2,31 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { MediaVideo } from "./media-video.tsx";
-import { nativeVideo, type PlayerElement } from "./player-store.ts";
+import { createPlayerStore, nativeVideo, type PlayerElement, retryLocalPlayback } from "./player-store.ts";
 
 vi.mock("@mux/mux-video/react", () => {
 	throw new Error("Local playback must not load the Mux runtime");
 });
 
 describe("native local media", () => {
+	it.each([true, false])("preserves time, rate and paused=%s when retrying a failed stream", (paused) => {
+		const store = createPlayerStore({ currentTime: 18.4, paused, rate: 1.5 });
+		const player = {
+			currentTime: 0,
+			playbackRate: 1,
+			load() {
+				this.currentTime = 0;
+				this.playbackRate = 1;
+			},
+			play: vi.fn(async () => {}),
+		};
+		retryLocalPlayback(player as unknown as HTMLVideoElement, store);
+		expect(player.currentTime).toBe(18.4);
+		expect(player.playbackRate).toBe(1.5);
+		expect(player.play).toHaveBeenCalledTimes(paused ? 0 : 1);
+		expect(store.get().buffering).toBe(true);
+	});
+
 	it("renders a native video without cloud attributes or loading Mux", () => {
 		const html = renderToStaticMarkup(
 			createElement(MediaVideo, {

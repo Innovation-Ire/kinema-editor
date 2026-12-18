@@ -266,10 +266,44 @@ export function registerEditorRoutes(app: Hono<Env>, services: EditorRouteServic
 			compatibility:
 				input.format === "mp4"
 					? []
-					: ["One-way OTIO handoff. Relink originals when exporting without media."],
+					: [
+							"One-way OTIO handoff. Relink originals when exporting without media.",
+							...(doc.graphics?.length
+								? ["Graphics are stored as Kinema metadata. Use MP4 for visible overlays."]
+								: []),
+						],
 		};
 		return { id: hash({ userId, projectId: seq.project_id, ...payload, snapshot: doc }), ...payload };
 	};
+	app.get("/api/editor/projects/:id/review", async (c) => {
+		const userId = c.get("session").userId;
+		const projectId = id.parse(c.req.param("id"));
+		const videoId = id.parse(c.req.query("video"));
+		const row = await transaction(repo.pool, async (db) => {
+			await assertProjectAccess(db, userId, projectId, "read");
+			return (
+				await db.query(
+					`SELECT s.id AS sequence_id,r.id AS revision_id,r.snapshot,h.video_id AS current_video_id,
+ (SELECT q.id FROM host_requests q WHERE q.sequence_id=s.id AND (q.id=p.request_id OR q.original_video_id=p.video_id OR (q.original_revision_id=p.revision_id AND q.action IN ('edit','ask'))) AND q.requester_id=$3 ORDER BY q.created_at DESC LIMIT 1) AS request_id
+ FROM host_publications p JOIN host_revisions r ON r.id=p.revision_id JOIN host_sequences s ON s.id=r.sequence_id
+ JOIN host_publications h ON h.revision_id=s.head_revision_id
+ WHERE s.project_id=$1 AND p.video_id=$2`,
+					[projectId, videoId, userId],
+				)
+			).rows[0];
+		});
+		if (!row) return c.json(null);
+		const doc = SequenceDocumentSchema.parse(row.snapshot);
+		return c.json({
+			sequenceId: row.sequence_id,
+			revisionId: row.revision_id,
+			currentVideoId: row.current_video_id,
+			durationFrames: durationFrames(doc),
+			frameRate: doc.frameRate,
+			job: row.request_id ? await jobFor(String(row.request_id)) : null,
+			model: await services.modelStatus(userId),
+		});
+	});
 	app.get("/api/editor/sequences/:id", async (c) => {
 		const userId = c.get("session").userId;
 		const seq = await access(userId, c.req.param("id"));
@@ -435,6 +469,47 @@ export function registerEditorRoutes(app: Hono<Env>, services: EditorRouteServic
 			),
 		});
 	});
+	app.get("/api/editor/jobs/:id/activity", async (c) => {
+		const job = (
+			await repo.pool.query("SELECT request_id,sequence_id,created_at FROM host_jobs WHERE id=$1", [
+				id.parse(c.req.param("id")),
+			])
+		).rows[0];
+		if (!job) throw new HostError("not_found", "Job not found", 404);
+		const seq = await access(c.get("session").userId, String(job.sequence_id));
+		const stages: Record<string, string> = {
+			"request.queued": "Queued",
+			"request.working": "Loading timeline",
+			"request.rendering": "Preparing render",
+			"request.cancelled": "Stopped",
+			"request.failed": "Failed",
+			"request.awaiting_clarification": "Needs input",
+			"request.completed": "Complete",
+			"revision.published": "Published",
+		};
+		const rows = (
+			await repo.pool.query(
+				`SELECT id,created_at,type,data->>'status' AS status,data->>'tool' AS tool FROM host_events
+ WHERE project_id=$1 AND data->>'requestId'=$2 ORDER BY id DESC LIMIT 200`,
+				[seq.project_id, job.request_id],
+			)
+		).rows;
+		return c.json({
+			startedAt: iso(job.created_at),
+			events: rows.reverse().flatMap((row) => {
+				const label = row.type === "request.progress" ? row.status : stages[String(row.type)];
+				if (typeof label !== "string" || label.length > 120) return [];
+				return [
+					{
+						id: String(row.id),
+						at: iso(row.created_at),
+						label,
+						tool: typeof row.tool === "string" && /^[a-z.]{1,48}$/.test(row.tool) ? row.tool : null,
+					},
+				];
+			}),
+		});
+	});
 	app.get("/api/editor/jobs/:id", async (c) => {
 		const row = (
 			await repo.pool.query("SELECT request_id,sequence_id FROM host_jobs WHERE id=$1", [c.req.param("id")])
@@ -471,6 +546,7 @@ export function registerEditorRoutes(app: Hono<Env>, services: EditorRouteServic
 			(await revision(repo.pool, String(seq.id), input.toRevisionId)).snapshot,
 		);
 		const changes: string[] = [];
+		if (hash(from.graphics ?? []) !== hash(to.graphics ?? [])) changes.push("Changed graphic layers.");
 		for (const clip of from.clips) {
 			const next = to.clips.find((c) => c.id === clip.id);
 			if (!next) changes.push(`Removed occurrence ${clip.id}`);
@@ -882,6 +958,20 @@ export function registerEditorRoutes(app: Hono<Env>, services: EditorRouteServic
 			throw new HostError("invalid_annotation", "Drawing frame is outside this revision.", 400);
 		if (input.range && input.range.endFrame > durationFrames(doc))
 			throw new HostError("invalid_range", "Selected range exceeds this revision", 400);
+		if (
+			input.reviewVideoId &&
+			(input.origin ||
+				input.followUpRequestId ||
+				input.action === "discussion" ||
+				!input.range ||
+				input.text.length > 10000)
+		) {
+			throw new HostError(
+				"invalid_review",
+				"Choose a time and write a review request of up to 10,000 characters.",
+				400,
+			);
+		}
 		if (input.origin) {
 			const originRevision = await revision(repo.pool, String(seq.id), input.origin.revisionId);
 			const origin = (
@@ -975,10 +1065,21 @@ export function registerEditorRoutes(app: Hono<Env>, services: EditorRouteServic
 			idempotencyKey: input.idempotencyKey,
 			selectedRange: input.range,
 			profile: { annotation: input.annotation, annotationFrame: input.annotationFrame, origin: input.origin },
-			originalVideoId: input.origin?.videoId,
+			originalVideoId: input.origin?.videoId ?? input.reviewVideoId,
+			reviewAnchor:
+				input.reviewVideoId && input.range
+					? {
+							seconds: (input.range.startFrame * doc.frameRate.denominator) / doc.frameRate.numerator,
+							end:
+								input.range.endFrame > input.range.startFrame + 1
+									? (input.range.endFrame * doc.frameRate.denominator) / doc.frameRate.numerator
+									: null,
+						}
+					: undefined,
 			parentCommentId: input.origin?.parentId,
 			originCommentId: input.origin?.commentId,
-			originRevisionId: input.origin?.revisionId,
+			originRevisionId:
+				input.origin?.revisionId ?? (input.reviewVideoId ? input.expectedRevisionId : undefined),
 			followUpRequestId: input.followUpRequestId,
 		});
 		return c.json(await jobFor(String(req.id)), 202);

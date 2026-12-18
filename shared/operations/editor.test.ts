@@ -136,6 +136,7 @@ test("edits require owner and database-resolved project authorization on every c
 test("cross-project job reads and mutations fail closed", async () => {
 	for (const [id, body] of [
 		["get_job", undefined],
+		["job_activity", undefined],
 		["cancel_job", {}],
 		["retry_job", { idempotencyKey: "retry" }],
 	] as const) {

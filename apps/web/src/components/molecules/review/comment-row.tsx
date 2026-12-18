@@ -269,6 +269,7 @@ export function CommentRow({
 	/** Under the body: "2 replies". */
 	footer?: ReactNode;
 }) {
+	const agent = useContext(EditorCommentActionsContext);
 	const [awake, setAwake] = useState(TOUCH);
 	const [editing, setEditing] = useState(false);
 	const [confirming, setConfirming] = useState(false);
@@ -416,6 +417,23 @@ export function CommentRow({
 						/>
 					</Button>
 				) : null}
+				{agent?.requestEdit &&
+					!editing &&
+					!isReply &&
+					!optimistic &&
+					!via &&
+					!comment.resolved &&
+					comment.text && (
+						<Button
+							type="button"
+							variant="text"
+							size="xs"
+							className="w-fit"
+							onClick={() => agent.requestEdit?.(comment)}
+						>
+							Request edit
+						</Button>
+					)}
 				{reactions?.bar}
 				{footer}
 			</div>

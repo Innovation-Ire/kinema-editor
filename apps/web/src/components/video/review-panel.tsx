@@ -1,4 +1,5 @@
 import { type Dispatch, type RefObject, type SetStateAction, useMemo, useState } from "react";
+import { EditorCommentActionsContext } from "#/components/editor/editor-comment-actions.tsx";
 import { XIcon } from "#/components/icons/icons.tsx";
 import type { PlayerStore, TimeSpan } from "#/components/molecules/player/player-store.ts";
 import type { useStoryboard } from "#/components/molecules/player/storyboard-preview.tsx";
@@ -23,6 +24,7 @@ import { InfoPanel } from "./info-panel.tsx";
 import { QcSection, SeenBySection, ShotsStrip } from "./info-sections.tsx";
 import { LinkedFootage } from "./linked-footage.tsx";
 import { MetadataSection } from "./metadata.tsx";
+import { useReviewAgent } from "./review-agent.tsx";
 import { FollowingCommentList } from "./review-following.tsx";
 import type { CommentPermissions, CommentThread } from "./threads.ts";
 import { type TranscriptDraft, TranscriptPanel } from "./transcript-panel.tsx";
@@ -129,6 +131,7 @@ export function useReviewPanel({
 	const photo = isPhoto(video.codec);
 	const [draft, setDraft] = useState<TranscriptDraft | null>(null);
 
+	const agent = useReviewAgent(video, teamSlug, store, selection, actions.seek, ready);
 	const canExport = threads.length > 0;
 	const commentsToolbar = useMemo(
 		() => (
@@ -149,24 +152,26 @@ export function useReviewPanel({
 			count: openCount,
 			toolbar: commentsToolbar,
 			render: () => (
-				<FollowingCommentList
-					store={store}
-					timeOrdered={timeOrdered}
-					frame={frame}
-					clickedId={clickedId}
-					threads={shownThreads}
-					status={commentsQuery.status}
-					onRetry={commentsQuery.refetch}
-					expanded={view.expanded}
-					filtered={shownThreads.length < threads.length}
-					frameRate={frameRate}
-					withHours={withHours}
-					permissions={permissions}
-					actions={actions}
-					storyboard={storyboard}
-					canDraw={canAnnotate}
-					reactionsFor={reactionsFor}
-				/>
+				<EditorCommentActionsContext.Provider value={agent?.actions ?? null}>
+					<FollowingCommentList
+						store={store}
+						timeOrdered={timeOrdered}
+						frame={frame}
+						clickedId={clickedId}
+						threads={shownThreads}
+						status={commentsQuery.status}
+						onRetry={commentsQuery.refetch}
+						expanded={view.expanded}
+						filtered={shownThreads.length < threads.length}
+						frameRate={frameRate}
+						withHours={withHours}
+						permissions={permissions}
+						actions={actions}
+						storyboard={storyboard}
+						canDraw={canAnnotate}
+						reactionsFor={reactionsFor}
+					/>
+				</EditorCommentActionsContext.Provider>
 			),
 		},
 		{
@@ -279,7 +284,16 @@ export function useReviewPanel({
 			tabs={tabs}
 			tab={tab}
 			onTabChange={setTab}
-			composer={tab === "comments" ? composer : undefined}
+			composer={
+				tab === "comments" ? (
+					<>
+						{agent?.controls}
+						<div hidden={agent?.writing} className={agent ? "mt-2" : undefined}>
+							{composer}
+						</div>
+					</>
+				) : undefined
+			}
 			chromeHidden={isPhone && composerFocused}
 			className="min-h-0 flex-1"
 			headerAction={

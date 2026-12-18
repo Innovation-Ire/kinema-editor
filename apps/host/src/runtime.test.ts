@@ -569,6 +569,198 @@ test("integrated host: real PostgreSQL, verified upload, native render, edits, r
 			requiredRow(await host.repository.pool.query("SELECT count(*) AS count FROM host_publications")).count,
 			publicationsBefore,
 		);
+		await t.test(
+			"video comments queue one timecoded request and publish the replacement title in the same stack",
+			async (t) => {
+				const { ConnectionService } = await import(new URL("./connectors/service.ts", runtimeUrl).href);
+				const { createAgentService } = await import(new URL("./agent/service.ts", runtimeUrl).href);
+				t.mock.method(ConnectionService.prototype, "modelStatus", async () => ({
+					status: "connected",
+					verifiedAt: new Date().toISOString(),
+					backgroundAuthorized: true,
+					model: "fixture",
+					reasoning: "high",
+				}));
+				const videoId = String(
+					requiredRow(
+						await host.repository.pool.query("SELECT video_id FROM host_publications WHERE revision_id=$1", [
+							third,
+						]),
+					).video_id,
+				);
+				const path = `/projects/${projectId}/review?video=${videoId}`;
+				const review = await json(path);
+				assert.equal(review.currentVideoId, videoId);
+				assert.equal(review.revisionId, third);
+				assert.equal(review.durationFrames, 48);
+				assert.equal((await call(path, "GET", undefined, false)).status, 401);
+				const body = {
+					action: "edit",
+					text: "Redesign the opening title",
+					reviewVideoId: videoId,
+					expectedRevisionId: third,
+					range: { startFrame: 12, endFrame: 13 },
+					idempotencyKey: "review-title",
+				};
+				const requests = `/sequences/${sequenceId}/requests`;
+				assert.equal(
+					(await call(requests, "POST", { ...body, reviewVideoId: initialPublication.video_id })).status,
+					400,
+				);
+				const queued = await json(requests, "POST", body, 202);
+				assert.equal((await json(requests, "POST", body, 202)).id, queued.id);
+				let turns = 0;
+				const agent = createAgentService({
+					repository: host.repository,
+					media: host.media,
+					driveStagingDirectory: directory,
+					connections: {
+						async assertBackground() {},
+						repository: {
+							async reserveUsage() {
+								return { async settle() {} };
+							},
+						},
+					},
+					model: {
+						async turn(input: unknown) {
+							assert.match(JSON.stringify(input), /data:image\/jpeg;base64/);
+							if (!turns++)
+								return {
+									text: JSON.stringify({
+										action: "frame",
+										frame: 18,
+										layers: [
+											{
+												startFrame: 0,
+												endFrame: 48,
+												motion: "fade",
+												elements: [
+													{ kind: "ellipse", x: 0.25, y: 0.25, width: 0.5, height: 0.5, color: "#ff9900" },
+												],
+											},
+										],
+									}),
+									inputTokens: 10,
+									outputTokens: 20,
+								};
+							assert.equal(JSON.stringify(input).match(/data:image\/jpeg;base64/g)?.length, 2);
+							return {
+								text: JSON.stringify({
+									action: "propose",
+									selections: [],
+									batch: [
+										{
+											type: "graphics",
+											layers: [
+												{
+													startFrame: 0,
+													endFrame: 48,
+													motion: "rise",
+													elements: [
+														{ kind: "rect", x: 0, y: 0, width: 1, height: 1, color: "#141414" },
+														{
+															kind: "text",
+															x: 0.1,
+															y: 0.5,
+															text: "Ebb & Flow < B",
+															font: "serif",
+															align: "left",
+															bold: true,
+															size: 0.12,
+															color: "#eeeeee",
+														},
+													],
+												},
+											],
+										},
+									],
+									explanation: "Replaced the opening title.",
+								}),
+								inputTokens: 10,
+								outputTokens: 20,
+							};
+						},
+					},
+				});
+				const titleRunner = new JobRunner({
+					repository: host.repository,
+					media: host.media,
+					renderer: host.renderer,
+					agent: agent.run,
+				});
+				const job = await host.repository.claim("review");
+				assert.ok(job);
+				await titleRunner.execute(job);
+				const updated = await json(path);
+				assert.equal((updated.job as { state: string }).state, "published", JSON.stringify(updated));
+				assert.notEqual(updated.currentVideoId, videoId);
+				const newest = await json(`/projects/${projectId}/review?video=${updated.currentVideoId}`);
+				assert.deepEqual(newest.job, updated.job);
+				const activity = await json(`/jobs/${queued.id}/activity`);
+				const events = activity.events as { label: string; tool: string | null }[];
+				assert.equal(events[0]?.label, "Queued");
+				assert.equal(events.at(-1)?.label, "Published");
+				for (const tool of [
+					"timeline.frame",
+					"model",
+					"graphics.preview",
+					"graphics.render",
+					"timeline.graphics",
+					"ffmpeg",
+					"video.publish",
+				])
+					assert.ok(
+						events.some((e) => e.tool === tool),
+						tool,
+					);
+				assert.doesNotMatch(JSON.stringify(activity), /base64|opening title|Ebb|mp4/);
+				const comments = (
+					await host.repository.pool.query(
+						"SELECT id,text,parent_id,timestamp_seconds FROM comments WHERE video_id=$1 ORDER BY created_at",
+						[videoId],
+					)
+				).rows;
+				assert.equal(comments.length, 2);
+				assert.equal(comments[0]?.timestamp_seconds, 0.5);
+				assert.equal(comments[1]?.parent_id, comments[0]?.id);
+				assert.equal(comments[1]?.text, "Replaced the opening title.");
+				const revised = await json(`/sequences/${sequenceId}/timeline`);
+				const placements = (revised.document as { clips: { duration: number; id: string }[] }).clips;
+				assert.equal(placements.length, 1);
+				assert.equal(placements[0]?.duration, 48);
+				assert.equal(placements[0]?.id, clip.id);
+				assert.equal((revised.document as { graphics: unknown[] }).graphics.length, 1);
+				const note = comments[0]?.id;
+				const follow = {
+					action: "ask",
+					text: "What did you change?",
+					origin: { commentId: note, parentId: note, videoId, revisionId: third },
+					expectedRevisionId: third,
+					range: { startFrame: 12, endFrame: 13 },
+					idempotencyKey: "review-ask",
+				};
+				assert.equal(
+					(
+						await call(requests, "POST", {
+							...follow,
+							origin: { ...follow.origin, videoId: initialPublication.video_id },
+						})
+					).status,
+					400,
+				);
+				await json(requests, "POST", follow, 202);
+				await execute("completed");
+				const thread = (
+					await host.repository.pool.query(
+						"SELECT parent_id FROM comments WHERE video_id=$1 AND parent_id=$2",
+						[videoId, note],
+					)
+				).rows;
+				assert.equal(thread.length, 2);
+				assert.equal((await json(path)).currentVideoId, updated.currentVideoId);
+			},
+		);
 		await t.test("published artifact is authenticated and byte-identical", async () => {
 			const path = `/artifacts/${String(artifact.id)}`;
 			assert.equal((await call(path, "GET", undefined, false)).status, 401);

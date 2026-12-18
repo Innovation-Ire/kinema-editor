@@ -1,7 +1,9 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "#/components/ui/button.tsx";
+import { Textarea } from "#/components/ui/textarea.tsx";
 import {
+	type EditorModel,
 	type EditorSession,
 	type EditorUpload,
 	type EditorUploadStatus,
@@ -34,6 +36,8 @@ export function EditorSources({
 	const [rootId, setRootId] = useState("");
 	const [path, setPath] = useState("");
 	const [name, setName] = useState("");
+	const [brief, setBrief] = useState("");
+	const readyCount = media.filter((asset) => asset.state === "ready").length;
 	const [selections, setSelections] = useState<{ id: string; mediaId: string; start: string; end: string }[]>(
 		[],
 	);
@@ -47,6 +51,26 @@ export function EditorSources({
 	const [hashProgress, setHashProgress] = useState(0);
 	const importAttempt = useRef<{ body: string; key: string } | null>(null);
 	const base = editorPath("projects", projectId);
+	const firstCut = useMutation({
+		mutationFn: async () => {
+			const model = await editorApi<EditorModel>("/model");
+			if (model.status !== "connected" || !model.backgroundAuthorized)
+				throw new Error("Connect ChatGPT and enable background work in Settings → Connections.");
+			if (!model.verifiedAt) await editorApi("/model/verify", { session, body: {} });
+			const body = { name: name.trim(), brief: brief.trim() };
+			const serialized = JSON.stringify(body);
+			if (attempt.current?.body !== serialized)
+				attempt.current = { body: serialized, key: crypto.randomUUID() };
+			return editorApi<{ id: string }>(`${base}/sequences`, {
+				session,
+				body: { ...body, idempotencyKey: attempt.current.key },
+			});
+		},
+		onSuccess: (result) => {
+			void client.invalidateQueries({ queryKey: editorKey(session) });
+			onCreated(result.id);
+		},
+	});
 	useEffect(() => () => controller.current?.abort(), []);
 	const invalidate = () => void client.invalidateQueries({ queryKey: editorKey(session) });
 	const transfer = async () => {
@@ -130,6 +154,38 @@ export function EditorSources({
 		<section className="space-y-4" aria-label="Source media and sequence creation">
 			<h2 className="text-regular font-semibold">New edit</h2>
 			<EditorError error={catalogue.error} />
+			{readyCount > 0 && selections.length === 0 && (
+				<form
+					className="space-y-2"
+					onSubmit={(event) => {
+						event.preventDefault();
+						if (!firstCut.isPending && name.trim() && brief.trim()) firstCut.mutate();
+					}}
+				>
+					<EditorField
+						label="Sequence name"
+						required
+						maxLength={200}
+						value={name}
+						onChange={(event) => setName(event.target.value)}
+					/>
+					<Textarea
+						aria-label="First cut brief"
+						rows={3}
+						required
+						maxLength={32000}
+						placeholder="Describe the cut you want…"
+						value={brief}
+						onChange={(event) => setBrief(event.target.value)}
+					/>
+					<Button type="submit" disabled={firstCut.isPending || !name.trim() || !brief.trim()}>
+						{firstCut.isPending
+							? "Starting…"
+							: `Make first cut from ${readyCount} file${readyCount === 1 ? "" : "s"}`}
+					</Button>
+					<EditorError error={firstCut.error} />
+				</form>
+			)}
 			{roots.length > 0 && (
 				<form
 					className="space-y-3"

@@ -22,6 +22,18 @@ This creates an empty 1080p24 sequence, queues a durable agent job, waits for pu
 
 The job captures the project's ready local originals at submission (up to 80). Kinema sends the connected model filenames, sampled frames and audio waveform images. Raw media stays local. Audio-only files over ten minutes are skipped. The model sees up to three frames per video and does not listen to sound. Identify soundtrack files and key audio cues in the brief. The agent decides shot selection, order, trims, timing, audio placement and gain. Kinema checks source fingerprints, inspected ranges, track conflicts and duration before rendering. The first cut allows three attempts within ten minutes and 100,000 model tokens. The existing per-project and per-requester allowances apply.
 
+## Edit from video comments
+
+On a published standalone cut, the owner can select **Request edit** under an existing comment. Kinema seeks to its timecode and copies the text into an editable draft. Submit the draft to run it. For a new request, choose **Request edit** above the comment field at the playhead or with a range selected. **Ask** sends a question. **Comment** leaves an ordinary note. The agent replies in the original thread. **Open latest cut** takes you to the result.
+
+Open **Activity** to follow the current stage, elapsed time, tool calls and results. Choose **Stop** to cancel. Earlier jobs show only the stages recorded at the time. The activity API excludes private model reasoning, prompts and footage.
+
+A timecoded request includes the source frame and current graphic layout. The agent can inspect other frames, preview a design, adjust timing, mix audio and composite editable graphics. First cuts also support graphics. Use **Editor → New edit** with a sequence name and brief to start from all ready local files.
+
+A `graphics` operation replaces the full list of up to 12 layers, ordered back to front. Each layer has `startFrame`, exclusive `endFrame`, `motion` (still, fade, rise or slide) and up to 32 text, rectangle, line or ellipse elements. Positions use fractions of the frame from the top left. Text uses a baseline. A solid rectangle behind text can cover an existing title. MP4 includes the rendered graphics. OTIO keeps them in Kinema metadata.
+
+For API requests, GET `/projects/PROJECT/review?video=VIDEO` for the published revision and current video. POST to the sequence requests route with `reviewVideoId` and a frame range to create a note, or `origin` with the video, revision, comment and root comment IDs to use an existing thread. A retry with the same idempotency key reuses the request.
+
 ## Run an edit
 
 Each CLI call prints JSON. Substitute actual IDs from the preceding response. Use a fresh idempotency key for each new action and reuse it only to retry that action. Source frames start at zero and end just before the out frame.
@@ -67,6 +79,7 @@ CLI paths omit `/api/editor`. Pass `-` as the POST body to read JSON from stdin.
 | POST | /sequences/ID/requests | Submit ask, edit or discussion with text, expectedRevisionId and idempotencyKey |
 | POST | /sequences/ID/restore | Restore revisionId with expectedRevisionId and idempotencyKey |
 | GET | /jobs/ID | Inspect state and artifactUrl |
+| GET | /jobs/ID/activity | Read the latest 200 steps and tool events |
 | POST | /jobs/ID/cancel | Cancel a running job |
 | POST | /jobs/ID/retry | Retry with a new idempotencyKey |
 | POST | /sequences/ID/exports/preflight | Check revisionId and format (mp4, otio or portable) |

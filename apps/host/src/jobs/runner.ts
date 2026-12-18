@@ -9,7 +9,7 @@ import {
 } from "../../../../shared/editor/schema.ts";
 import { applyEdits, validateSequence } from "../../../../shared/editor/sequence.ts";
 import type { Row } from "../db/pool.ts";
-import { HostError, type HostRepository, type Lease } from "../db/repository.ts";
+import { appendEvent, HostError, type HostRepository, type Lease } from "../db/repository.ts";
 import type { MediaService } from "../media/service.ts";
 import type { createRenderService } from "../render/core-adapter.ts";
 import type { Artifact } from "../render/service.ts";
@@ -70,6 +70,19 @@ export class JobRunner {
 		}, 1000);
 		try {
 			const request = job.request as Row;
+			const report = (status: string, tool: string) =>
+				appendEvent(repo.pool, String(request.project_id), "request.progress", {
+					requestId: request.id,
+					status,
+					tool,
+				});
+			const renderOptions = {
+				signal,
+				onProgress: (p: number) => {
+					progress = p;
+				},
+				onStage: report,
+			};
 			const context: JobContext = { userId: String(request.requester_id), lease: job.lease };
 			await repo.authorizeTool(job.lease, false);
 			const seq = (await repo.pool.query("SELECT * FROM host_sequences WHERE id=$1", [job.sequence_id]))
@@ -120,12 +133,7 @@ export class JobRunner {
 					);
 				let artifact: Artifact;
 				if (profile.format === "mp4")
-					artifact = await this.options.renderer.render(context, input, {
-						signal,
-						onProgress: (p) => {
-							progress = p;
-						},
-					});
+					artifact = await this.options.renderer.render(context, input, renderOptions);
 				else
 					artifact = await this.options.renderer.exportTimeline(context, input, {
 						portable: profile.format === "portable",
@@ -188,6 +196,19 @@ export class JobRunner {
 					explanation = outcome.explanation;
 					selections = outcome.selections;
 				}
+				for (const kind of new Set(operations.map((op) => op.type))) {
+					const labels = {
+						insert: "Adding clips",
+						remove: "Removing clips",
+						gain: "Adjusting audio",
+						trim: "Trimming clips",
+						move: "Moving clips",
+						split: "Splitting clips",
+						graphics: "Updating graphic layers",
+						restore: "Restoring revision",
+					};
+					await report(labels[kind], `timeline.${kind}`);
+				}
 				const referenced = new Set(document.clips.map((c) => c.mediaId));
 				for (const op of operations) {
 					if (op.type === "insert") for (const clip of op.clips) referenced.add(clip.mediaId);
@@ -213,6 +234,7 @@ export class JobRunner {
 				});
 			}
 			const snapshot = SequenceDocumentSchema.parse(candidate.snapshot);
+			await report("Loading media", "media.resolve");
 			const media = await Promise.all(
 				[...new Set(snapshot.clips.map((c) => c.mediaId))].map((id) =>
 					this.options.media.resolve(context, String(request.project_id), id),
@@ -225,12 +247,7 @@ export class JobRunner {
 			const artifact = await this.options.renderer.render(
 				context,
 				{ projectId: String(request.project_id), revisionId: String(candidate.id), document: snapshot },
-				{
-					signal,
-					onProgress: (p) => {
-						progress = p;
-					},
-				},
+				renderOptions,
 			);
 			signal.throwIfAborted();
 			const saved = await repo.recordArtifact(job.lease, {
@@ -248,6 +265,7 @@ export class JobRunner {
 				])
 			).rows.flatMap((r) => (r.video_id ? [String(r.video_id)] : []));
 			const frames = Math.max(0, ...snapshot.clips.map((c) => c.timelineStart + c.duration));
+			await report("Publishing video", "video.publish");
 			await repo.publish(job.lease, {
 				artifactId: String(saved.id),
 				body: explanation,

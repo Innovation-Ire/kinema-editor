@@ -19,6 +19,7 @@ import {
 	type PlayerElement,
 	type PlayerStore,
 	readPlayer,
+	retryLocalPlayback,
 	usePlayerSelector,
 } from "./player-store.ts";
 import "./player-surface.css";
@@ -294,7 +295,10 @@ export function PlayerSurface({
 				style={{ aspectRatio: String(aspectRatio) }}
 				onLoadedMetadata={() => {
 					const player = playerRef.current;
-					if (active.provider === "local" && player && resume) player.currentTime = resume.time;
+					if (active.provider === "local" && player && resume) {
+						player.currentTime = resume.time;
+						setResume(null);
+					}
 					setMediaKey((key) => key + 1);
 					sync();
 					store.set({ ready: true, storyboard: muxStoryboardUrl(active) });
@@ -312,19 +316,30 @@ export function PlayerSurface({
 					store.set({ started: true });
 					sync();
 				}}
+				onWaiting={() => store.set({ buffering: true })}
+				onCanPlay={() => store.set({ buffering: false })}
 				onPlaying={() => {
+					store.set({ buffering: false });
 					failures.current = 0;
 				}}
 				onPause={() => {
+					store.set({ buffering: false });
 					sync();
 					rememberBandwidth(playerRef.current);
 					if (pending.current) swapTo(pending.current);
 				}}
 				onEnded={sync}
 				onError={() => {
-					sync();
+					const player = playerRef.current;
+					const canRetry = !pending.current && failures.current < MAX_SESSION_RETRIES;
+					if (canRetry && active.provider === "local" && player)
+						retryLocalPlayback(nativeVideo(player), store);
+					else {
+						store.set({ buffering: false });
+						sync();
+					}
 					if (pending.current) swapTo(pending.current);
-					else if (failures.current < MAX_SESSION_RETRIES) {
+					else if (canRetry) {
 						failures.current += 1;
 						onPlaybackError();
 					}

@@ -166,6 +166,55 @@ test("native software render: mixed-rate A–B–gap–A with independent audio 
 		assert.ok(first > second + 20);
 		assert.ok(gap < 20);
 		assert.ok(Math.abs(first - repeated) < 2);
+		const graphic = await renderer.render(
+			{},
+			{
+				projectId: "project",
+				revisionId: "layered",
+				document: {
+					...document,
+					graphics: [
+						{
+							startFrame: 52,
+							endFrame: 68,
+							motion: "still",
+							elements: [{ kind: "rect", x: 0, y: 0, width: 0.5, height: 1, color: "#ffffff" }],
+						},
+						{
+							startFrame: 55,
+							endFrame: 65,
+							motion: "slide",
+							elements: [
+								{ kind: "ellipse", x: 0.65, y: 0.4, width: 0.1, height: 0.2, stroke: 0.02, color: "#ff9900" },
+								{ kind: "line", x: 0.5, y: 0.1, x2: 0.9, y2: 0.9, stroke: 0.01, color: "#66ff11" },
+							],
+						},
+					],
+				},
+			},
+		);
+		assert.equal(graphic.validation.frames, 96);
+		assert.equal(graphic.validation.audio, true);
+		const layeredStats = await run("ffmpeg", [
+			"-v",
+			"error",
+			"-i",
+			graphic.path,
+			"-vf",
+			"select='eq(n,51)+eq(n,52)+eq(n,60)+eq(n,67)+eq(n,68)',signalstats,metadata=print:file=-",
+			"-an",
+			"-f",
+			"null",
+			"-",
+		]);
+		const brightness = [...layeredStats.matchAll(/lavfi.signalstats.YAVG=([\d.]+)/g)].map((match) =>
+			Number(match[1]),
+		);
+		assert.deepEqual(
+			brightness.map((y) => y > 115 && y < 140),
+			[false, true, true, true, false],
+			JSON.stringify(brightness),
+		);
 		const playback = await media.playback(
 			{},
 			"project",

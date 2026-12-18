@@ -51,6 +51,7 @@ export const EditorRequestSchema = z
 		expectedRevisionId: id.nullable(),
 		range: EditorRangeSchema.optional(),
 		origin: EditorOriginSchema.optional(),
+		reviewVideoId: id.optional(),
 		annotation: annotationSchema.optional(),
 		annotationFrame: frame.optional(),
 		followUpRequestId: id.optional(),
@@ -72,6 +73,19 @@ export const EditorRevisionSchema = z
 		summary: z.string(),
 	})
 	.strict();
+export const EditorActivitySchema = z
+	.object({
+		startedAt: z.string(),
+		events: z
+			.array(
+				z
+					.object({ id, at: z.string(), label: z.string().max(120), tool: z.string().max(48).nullable() })
+					.strict(),
+			)
+			.max(200),
+	})
+	.strict();
+export type EditorActivity = z.infer<typeof EditorActivitySchema>;
 export const EditorJobSchema = z
 	.object({
 		id,
@@ -136,6 +150,18 @@ export const EditorModelSchema = z
 		message: z.string().nullable(),
 	})
 	.strict();
+export const EditorReviewSchema = z
+	.object({
+		sequenceId: id,
+		revisionId: id,
+		currentVideoId: id,
+		durationFrames: frame.positive(),
+		frameRate: RationalRateSchema,
+		job: EditorJobSchema.nullable(),
+		model: EditorModelSchema,
+	})
+	.strict();
+export type EditorReview = z.infer<typeof EditorReviewSchema>;
 export const EditorSequenceSchema = z
 	.object({
 		id,
@@ -247,6 +273,17 @@ export const EDITOR_OPERATIONS: readonly EditorOperation[] = [
 		response: EditorSequenceSchema,
 	}),
 	operation({
+		id: "editor.review",
+		method: "GET",
+		path: "/editor/projects/:id/review",
+		authorization: scoped("project", "read"),
+		summary: "Find a cut in the video comments panel",
+		description:
+			"Resolve the video query parameter to its published revision, latest video and most recent agent job for this review.",
+		status: 200,
+		response: EditorReviewSchema.nullable(),
+	}),
+	operation({
 		id: "editor.get_timeline",
 		method: "GET",
 		path: "/editor/sequences/:id/timeline",
@@ -304,6 +341,16 @@ export const EDITOR_OPERATIONS: readonly EditorOperation[] = [
 			"Resolve the job's project server-side and recheck access before returning progress or authorized result links.",
 		status: 200,
 		response: EditorJobSchema,
+	}),
+	operation({
+		id: "editor.job_activity",
+		method: "GET",
+		path: "/editor/jobs/:id/activity",
+		authorization: scoped("job", "read"),
+		summary: "Read job activity",
+		description: "Read the latest 200 stages, tool calls and results in chronological order.",
+		status: 200,
+		response: EditorActivitySchema,
 	}),
 	operation({
 		id: "editor.cancel_job",

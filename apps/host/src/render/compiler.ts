@@ -1,9 +1,12 @@
+import { dirname, join } from "node:path";
+import type { SequenceDocument as Timeline } from "../../../../shared/editor/schema.ts";
 import { MediaError, type MediaRecord, type Rate } from "../media/contracts.ts";
 import { FFMPEG_BASE, INPUT_SECURITY } from "../media/process.ts";
 
 /** Structural contract shared with shared/editor; callers validate with the core validator first. */
 export type SequenceDocument = {
 	version: number;
+	graphics?: Timeline["graphics"];
 	width: number;
 	height: number;
 	frameRate: Rate;
@@ -178,6 +181,36 @@ export function compileRender(
 	filters.push(
 		`${videoParts.join("")}concat=n=${videoParts.length}:v=1:a=0,fps=${rate},trim=end_frame=${frames}[video]`,
 	);
+	let outputVideo = "[video]";
+	for (const [index, layer] of (document.graphics ?? []).entries()) {
+		const { startFrame, endFrame, motion } = layer;
+		if (!integer(startFrame, 0, frames - 1) || !integer(endFrame, startFrame + 1, frames))
+			throw new MediaError("invalid_graphic", "Invalid graphic timing.");
+		const duration = endFrame - startFrame;
+		const fade = Math.min(Math.round(fps * 0.25), Math.floor(duration / 3));
+		const animate = motion !== "still" && fade > 0;
+		const transition = animate
+			? `,fade=t=in:s=0:n=${fade}:alpha=1,fade=t=out:s=${duration - fade}:n=${fade}:alpha=1`
+			: "";
+		const offset = animate ? `max(0,1-(n-1-${startFrame})/${fade})^2` : "0";
+		args.push(
+			...INPUT_SECURITY,
+			"-loop",
+			"1",
+			"-framerate",
+			rate,
+			"-i",
+			join(dirname(output), `graphic-${index}.png`),
+		);
+		filters.push(
+			`[${inputs.size + index}:v]trim=end_frame=${duration},format=rgba${transition},setpts=PTS-STARTPTS+${startFrame}[layer${index}]`,
+		);
+		const next = `[composite${index}]`;
+		filters.push(
+			`${outputVideo}[layer${index}]overlay=x='${motion === "slide" ? `-W*0.05*${offset}` : "0"}':y='${motion === "rise" ? `H*0.05*${offset}` : "0"}':eof_action=pass:enable='between(n,${startFrame},${endFrame - 1})'${next}`,
+		);
+		outputVideo = next;
+	}
 	const sampleCount = convertBoundary(frames, document.frameRate, {
 		numerator: document.sampleRate,
 		denominator: 1,
@@ -209,7 +242,7 @@ export function compileRender(
 		filters.push(
 			`${audioParts.join("")}amix=inputs=${audioParts.length}:duration=longest:normalize=0,apad,atrim=end_sample=${sampleCount}[audio]`,
 		);
-	args.push("-filter_complex", filters.join(";"), "-map", "[video]");
+	args.push("-filter_complex", filters.join(";"), "-map", outputVideo);
 	if (audioParts.length)
 		args.push(
 			"-map",

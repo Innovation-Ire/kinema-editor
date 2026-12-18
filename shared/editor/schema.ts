@@ -44,6 +44,52 @@ export const MediaDescriptorSchema = z
 	})
 	.strict();
 export type MediaDescriptor = z.infer<typeof MediaDescriptorSchema>;
+const unit = z.number().finite().min(0).max(1);
+const size = z.number().finite().positive().max(1);
+const paint = z.object({
+	x: unit,
+	y: unit,
+	color: z.string().regex(/^#[0-9a-f]{6}$/i),
+	opacity: unit.optional(),
+});
+const bounds = paint.extend({ width: size, height: size });
+export const GraphicsSchema = z
+	.array(
+		z
+			.object({
+				startFrame: frame,
+				endFrame: positive,
+				motion: z.enum(["still", "fade", "rise", "slide"]),
+				elements: z
+					.array(
+						z.discriminatedUnion("kind", [
+							bounds.extend({ kind: z.literal("rect") }).strict(),
+							bounds.extend({ kind: z.literal("ellipse"), stroke: size.optional() }).strict(),
+							paint.extend({ kind: z.literal("line"), x2: unit, y2: unit, stroke: size }).strict(),
+							paint
+								.extend({
+									kind: z.literal("text"),
+									text: z
+										.string()
+										.trim()
+										.min(1)
+										.max(100)
+										.regex(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u),
+									font: z.enum(["sans", "serif", "mono"]),
+									bold: z.boolean(),
+									align: z.enum(["left", "center", "right"]),
+									size: z.number().min(0.01).max(0.5),
+									tracking: z.number().min(0).max(0.2).optional(),
+								})
+								.strict(),
+						]),
+					)
+					.min(1)
+					.max(32),
+			})
+			.strict(),
+	)
+	.max(12);
 export const SequenceDocumentSchema = z
 	.object({
 		version: z.literal(1),
@@ -53,6 +99,7 @@ export const SequenceDocumentSchema = z
 		sampleRate: positive.max(384000),
 		startTimecode: z.string(),
 		dropFrame: z.boolean(),
+		graphics: GraphicsSchema.optional(),
 		tracks: z.array(TrackSchema).max(3),
 		clips: z.array(ClipPlacementSchema).max(10000),
 	})
@@ -94,6 +141,7 @@ export const EditOperationSchema = z.discriminatedUnion("type", [
 		.strict(),
 	z.object({ type: z.literal("remove"), clipId: id, mode: z.enum(["ripple", "preserve"]) }).strict(),
 	z.object({ type: z.literal("gain"), clipId: id, gainDb: z.number().finite().min(-96).max(24) }).strict(),
+	z.object({ type: z.literal("graphics"), layers: GraphicsSchema }).strict(),
 	z.object({ type: z.literal("restore"), document: SequenceDocumentSchema }).strict(),
 ]);
 export type EditOperation = z.infer<typeof EditOperationSchema>;

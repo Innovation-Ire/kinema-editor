@@ -145,6 +145,18 @@ it("concrete edit ports validate the real shared batch schema without publishing
 	});
 	expect(f.mutations).toContain(true);
 });
+it("reads all picture shots in one overview turn and omits the owner-only restore schema", async () => {
+	const f = setup("edit", [{ action: "overview" }, { action: "reply", text: "Inspected the cut." }]);
+	await f.agent.run(
+		f.request,
+		fixture(),
+		{ id: "job", workerId: "worker", fence: "1" },
+		new AbortController().signal,
+	);
+	expect(f.seen).toHaveLength(2);
+	expect(JSON.stringify(f.seen[1]).match(/data:image\/jpeg;base64/g)).toHaveLength(3);
+	expect(JSON.stringify(f.seen[0])).not.toContain("restore");
+});
 it("concrete ports reject forbidden restore payloads", async () => {
 	const f = setup("edit", [
 		{
@@ -221,6 +233,14 @@ it("retains indexed source resolution, targeted inspection and validation when a
 });
 
 it("lets the agent choose a first cut, correct an unseen range and mix verified local sources", async () => {
+	const graphics = [
+		{
+			startFrame: 0,
+			endFrame: 32,
+			motion: "rise",
+			elements: [{ kind: "line", x: 0.2, y: 0.75, x2: 0.8, y2: 0.75, color: "#eeff00", stroke: 0.005 }],
+		},
+	];
 	const audio = [{ source: 3, track: "music", at: 0, gainDb: -6, end: 4, reason: "Score under picture" }];
 	const f = setup("edit", [
 		{ picture: [{ source: 1, start: 1, end: 5, reason: "Unseen" }], audio, explanation: "First draft" },
@@ -230,6 +250,7 @@ it("lets the agent choose a first cut, correct an unseen range and mix verified 
 				{ source: 1, start: 48, end: 50.5, reason: "Close" },
 			],
 			audio,
+			graphics,
 			explanation: "Wide to close",
 		},
 	]);
@@ -259,6 +280,7 @@ it("lets the agent choose a first cut, correct an unseen range and mix verified 
 					{ mediaId: "music", timelineStart: 0, duration: 96, sourceOut: 192000, gainDb: -6 },
 				],
 			},
+			{ type: "graphics", layers: graphics },
 		],
 		explanation: "Wide to close",
 	});

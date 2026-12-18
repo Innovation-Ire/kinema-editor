@@ -156,7 +156,7 @@ export function VideoPage({
 		}
 		return <LoadingPage />;
 	}
-	return <ReviewPage teamSlug={teamSlug} data={data} search={search} />;
+	return <ReviewPage key={data.video.id} teamSlug={teamSlug} data={data} search={search} />;
 }
 
 /* The page's shape before the video arrives: the header, the dark column
@@ -168,7 +168,9 @@ function LoadingPage() {
 			<PageHeader className="after:opacity-100" title={undefined} />
 			<div className="flex min-h-0 flex-1 max-md:flex-col">
 				<div className="dark flex min-w-0 flex-1 flex-col bg-black max-md:flex-none">
-					<div className={cn("min-h-0 w-full", isPhone ? "aspect-video" : "flex-1")} />
+					<div className={cn("grid min-h-0 w-full place-items-center", isPhone ? "aspect-video" : "flex-1")}>
+						<output className="text-small text-muted-foreground">Loading video…</output>
+					</div>
 					<div className="h-(--timeline-height) px-3">
 						<div className="mt-4 h-1 rounded-full bg-foreground/10" />
 					</div>

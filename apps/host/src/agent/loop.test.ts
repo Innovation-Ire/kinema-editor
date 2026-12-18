@@ -120,6 +120,61 @@ describe("bounded host agent", () => {
 		});
 		expect(f.operations.every((op) => op === "model")).toBe(true);
 	});
+	it("allows reading timeline frames but rejects new graphics in Ask", async () => {
+		const f = fixture([
+			{ action: "frame", frame: 23 },
+			{ action: "frame", frame: 12, layers: [] },
+		]);
+		const calls: number[] = [];
+		f.ports.frame = async (frame) => {
+			calls.push(frame);
+			return { clipId: "shown", image: "/9j/" };
+		};
+		await expect(runAgent({ ...request, action: "ask" }, f.model, f.ports, signal())).rejects.toThrow(
+			"Invalid frame request",
+		);
+		expect(calls).toEqual([23]);
+	});
+	it("proposes multiple timed previews in one turn and reuses their exact design", async () => {
+		const layers = [
+			{
+				startFrame: 0,
+				endFrame: 48,
+				motion: "fade",
+				elements: [{ kind: "rect", x: 0, y: 0, width: 1, height: 1, color: "#eeeeee" }],
+			},
+		];
+		const f = fixture([
+			{ action: "frame", frames: [12, 24], layers },
+			{
+				action: "propose",
+				batch: [{ type: "graphics", usePreview: true }],
+				selections: [],
+				explanation: "Titles",
+			},
+		]);
+		const frames: number[] = [];
+		f.ports.frame = async (frame) => {
+			frames.push(frame);
+			return { clipId: "shown", image: "/9j/" };
+		};
+		f.ports.validateBatch = async (_request, batch) => {
+			expect(batch).toEqual([{ type: "graphics", layers }]);
+			return { batch: { pictureOnly: true }, sources: [] };
+		};
+		const result = await runAgent(request, f.model, f.ports, signal());
+		expect(frames).toEqual([12, 24]);
+		expect(result.kind).toBe("candidate");
+	});
+	it("reports exhausted usage before an over-budget action can run", async () => {
+		const f = fixture([search]);
+		const result = await runAgent(request, f.model, f.ports, signal(), {
+			...DEFAULT_AGENT_LIMITS,
+			modelTokens: 15,
+		});
+		expect(result).toMatchObject({ kind: "clarification" });
+		expect(f.operations).not.toContain("search");
+	});
 	it("enforces locked choices even when the model guesses a filename", async () => {
 		const f = fixture([search, { action: "inspect", assetId: "decoy" }]);
 		await expect(
