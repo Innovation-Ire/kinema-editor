@@ -9,7 +9,7 @@ if (!["--acceptance", "--unit-only"].includes(mode))
 	throw new Error("Usage: test.ts [--acceptance|--unit-only]");
 
 // Use configured or approved workspace tools without hiding optional native coverage.
-for (const tool of ["FFMPEG", "FFPROBE"] as const) {
+for (const tool of ["FFMPEG", "FFPROBE", "PG_DUMP", "PG_RESTORE"] as const) {
 	const nativePath = resolve(`.hoplite/native/bin/${tool.toLowerCase()}`);
 	const configured =
 		process.env[`KINEMA_TEST_${tool}`] ??
@@ -30,11 +30,13 @@ if (mode === "--acceptance") {
 		throw new Error(
 			"Native acceptance requires HOST_TEST_DATABASE_URL; use --unit-only for optional component tests.",
 		);
-	for (const name of ["FFMPEG", "FFPROBE"] as const) {
+	for (const name of ["FFMPEG", "FFPROBE", "PG_DUMP", "PG_RESTORE"] as const) {
 		const executable = process.env[`KINEMA_TEST_${name}`];
 		if (!executable)
 			throw new Error(`Native acceptance requires KINEMA_TEST_${name} or installed workspace tools.`);
-		const result = spawnSync(executable, ["-version"], { encoding: "utf8" });
+		const result = spawnSync(executable, [name.startsWith("PG_") ? "--version" : "-version"], {
+			encoding: "utf8",
+		});
 		if (result.error || result.status !== 0) throw new Error(`Native acceptance cannot execute ${name}.`);
 	}
 	const pool = new pg.Pool({
@@ -49,7 +51,7 @@ if (mode === "--acceptance") {
 		await pool.end();
 	}
 	process.stdout.write(
-		"Acceptance prerequisites verified: PostgreSQL connection, FFmpeg and ffprobe. Database/native tests enabled.\n",
+		"Acceptance prerequisites verified: PostgreSQL connection, dump/restore tools, FFmpeg and ffprobe. Database/native tests enabled.\n",
 	);
 } else {
 	process.stdout.write("Unit-only mode: optional database/native tests may skip; not acceptance evidence.\n");

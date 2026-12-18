@@ -11,7 +11,7 @@ import type { HostConfig } from "./config.ts";
 import { createPool, type Pool, requiredRow } from "./db/pool.ts";
 
 const database = process.env.HOST_TEST_DATABASE_URL;
-const tools = process.env.KINEMA_TEST_NATIVE_BIN;
+const tool = (name: string) => process.env[`KINEMA_TEST_${name.toUpperCase()}`] ?? name;
 const runtimeUrl = process.env.HOST_TEST_RUNTIME_ROOT
 	? pathToFileURL(join(process.env.HOST_TEST_RUNTIME_ROOT, "apps/host/src/runtime.ts"))
 	: new URL("./runtime.ts", import.meta.url);
@@ -23,11 +23,10 @@ type Runtime = {
 };
 
 test("isolated backup restores project identity and authenticated original seeking at preserved paths", {
-	skip: !database || !tools,
+	skip: !database,
 	timeout: 120000,
 }, async (t) => {
 	assert.ok(database);
-	assert.ok(tools);
 	const { createRuntime } = (await import(runtimeUrl.href)) as {
 		createRuntime(config: HostConfig): Promise<Runtime>;
 	};
@@ -59,8 +58,8 @@ test("isolated backup restores project identity and authenticated original seeki
 		setupToken: "s".repeat(32),
 		assetsDir: state,
 		mediaRoots: [approved],
-		ffmpeg: join(tools, "ffmpeg"),
-		ffprobe: join(tools, "ffprobe"),
+		ffmpeg: tool("ffmpeg"),
+		ffprobe: tool("ffprobe"),
 	});
 	let cookie = "",
 		csrf = "";
@@ -91,7 +90,7 @@ test("isolated backup restores project identity and authenticated original seeki
 		await mkdir(approved, { recursive: true, mode: 0o700 });
 		await mkdir(state, { mode: 0o700 });
 		const source = join(approved, "full-original.mp4");
-		await run(join(tools, "ffmpeg"), [
+		await run(tool("ffmpeg"), [
 			"-nostdin",
 			"-v",
 			"error",
@@ -138,7 +137,7 @@ test("isolated backup restores project identity and authenticated original seeki
 		assert.ok(before.video_id);
 		await host.close();
 		host = undefined;
-		await run(join(tools, "pg_dump"), [
+		await run(tool("pg_dump"), [
 			"--format=custom",
 			`--file=${join(directory, "database.dump")}`,
 			connection(sourceName),
@@ -148,7 +147,7 @@ test("isolated backup restores project identity and authenticated original seeki
 		await rm(join(directory, "retired-source"), { recursive: true, force: true });
 		await admin.query(`DROP DATABASE ${sourceName}`);
 		created.splice(created.indexOf(sourceName), 1);
-		await run(join(tools, "pg_restore"), [
+		await run(tool("pg_restore"), [
 			"--exit-on-error",
 			"--no-owner",
 			`--dbname=${connection(restoredName)}`,
@@ -208,7 +207,7 @@ test("isolated backup restores project identity and authenticated original seeki
 		});
 		assert.equal(playback.status, 206);
 		assert.equal((await playback.arrayBuffer()).byteLength, 32);
-		const probe = await run(join(tools, "ffprobe"), [
+		const probe = await run(tool("ffprobe"), [
 			"-v",
 			"error",
 			"-show_entries",
