@@ -7,12 +7,13 @@ import { test } from "node:test";
 import { currentTeam, defaultTeam, ensureDefaultTeam } from "../../../worker/bootstrap.ts";
 import { getDb } from "../../../worker/db/client.ts";
 import { migrate } from "../db/migrate.ts";
-import { createPool, type Pool } from "../db/pool.ts";
+import { createPool, type Pool, type Queryable, type Row } from "../db/pool.ts";
+import { HostRepository } from "../db/repository.ts";
 import { SessionService } from "../security/sessions.ts";
 import { LegacyDatabase } from "./database.ts";
 import { maintainLegacyStores } from "./maintenance.ts";
 import { PostgresObjectStore } from "./objects.ts";
-import { createLegacyService } from "./service.ts";
+import { createLegacyService, mapAgentComments } from "./service.ts";
 import { postgresSql } from "./sql.ts";
 import { PostgresWatcherIndex } from "./watcher.ts";
 
@@ -601,10 +602,110 @@ test("existing review handlers on PostgreSQL: drawings, replies, queries, versio
 			0,
 		);
 		assert.equal(await objects.head(`attachments/${video.id}/${start.attachment.id}/drawing.png`), undefined);
+		const repository = new HostRepository(pool);
+		const sequence = await repository.createSequence(second.session.userId, {
+			projectId: String(folder.id),
+			name: "Reply mapping",
+			width: 320,
+			height: 180,
+			rateNum: 24,
+			rateDen: 1,
+			startTimecode: "00:00:00:00",
+			audioSampleRate: 48000,
+		});
+		const root = (
+			await request(
+				"/comments",
+				"POST",
+				{
+					videoId: video.id,
+					text: "Explain this cut",
+				},
+				second,
+			)
+		).comment;
+		const submitted = await repository.submit({
+			projectId: String(folder.id),
+			sequenceId: String(sequence.id),
+			requesterId: second.session.userId,
+			action: "ask",
+			idempotencyKey: "reply-mapping",
+			instructions: "Explain this cut",
+			expectedRevisionId: null,
+			originalVideoId: video.id,
+			originCommentId: root.id,
+		});
+		const linked = (await repository.getRequest(second.session.userId, String(submitted.id))).job as Row;
+		const listed = (await request(`/comments?video=${video.id}`, "GET", undefined, second)).data;
+		const botReply = listed.find((entry: any) => entry.author.id === "kinema-agent");
+		assert.equal(botReply.agentJobId, linked.id);
+		assert.equal(listed.find((entry: any) => entry.id === root.id).agentJobId, undefined);
+		assert.equal(
+			(await request(`/comments/${botReply.id}`, "GET", undefined, second)).comment.agentJobId,
+			linked.id,
+		);
+		const expanded = (await request(`/comments/${root.id}?expand=replies`, "GET", undefined, second)).comment;
+		assert.equal(expanded.replies.data[0].agentJobId, linked.id);
+		const expandedVideo = (await request(`/videos/${video.id}?expand=comments`, "GET", undefined, second))
+			.video;
+		assert.equal(
+			expandedVideo.comments.data.find((entry: any) => entry.id === botReply.id).agentJobId,
+			linked.id,
+		);
+		const hits = (await request("/search?q=received&types=comments", "GET", undefined, second)).data;
+		assert.equal(hits.find((entry: any) => entry.comment?.id === botReply.id)?.comment.agentJobId, linked.id);
+		await repository.cancel(second.session.userId, String(submitted.id));
+		assert.equal(
+			(await request(`/comments/${botReply.id}`, "GET", undefined, second)).comment.agentJobId,
+			linked.id,
+		);
 	} finally {
 		await pool?.end();
 		await admin.query(`DROP SCHEMA ${schema} CASCADE`);
 		await admin.end();
 		await rm(directory, { recursive: true, force: true });
 	}
+});
+
+test("bot comment job mapping batches list, expanded reply, video and search shapes", async () => {
+	const bot = (id: string, videoId = "video") => ({
+		id,
+		videoId,
+		parentId: "root",
+		author: { id: "kinema-agent" },
+		text: "Received",
+	});
+	const human = { ...bot("human"), author: { id: "owner" } };
+	const payload = {
+		data: [human, bot("one"), { type: "comment", comment: bot("two") }],
+		comment: { ...human, replies: { data: [bot("one"), bot("unlinked")] } },
+		video: { comments: { data: [bot("two"), bot("one", "other-video")] } },
+	};
+	const calls: unknown[][] = [];
+	const db: Queryable = {
+		async query<T extends Row = Row>(sql: string, args: unknown[] = []) {
+			assert.match(sql, /JOIN host_replies/);
+			assert.match(sql, /JOIN host_jobs/);
+			assert.match(sql, /c.author_id='kinema-agent'/);
+			assert.match(sql, /v.project_id=q.project_id/);
+			calls.push(args);
+			return {
+				rows: [
+					{ id: "one", video_id: "video", job_id: "job-one" },
+					{ id: "two", video_id: "video", job_id: "job-two" },
+				] as unknown as T[],
+				rowCount: 2,
+			};
+		},
+	};
+	assert.equal(await mapAgentComments(db, payload), true);
+	assert.deepEqual(calls, [[["one", "two", "unlinked"]]]);
+	assert.equal((payload.data[1] as Record<string, unknown>).agentJobId, "job-one");
+	assert.equal((payload.comment.replies.data[0] as Record<string, unknown>).agentJobId, "job-one");
+	assert.equal((payload.video.comments.data[0] as Record<string, unknown>).agentJobId, "job-two");
+	assert.ok(!("agentJobId" in human));
+	assert.ok(!("agentJobId" in payload.comment.replies.data[1]!));
+	assert.ok(!("agentJobId" in payload.video.comments.data[1]!));
+	assert.equal(await mapAgentComments(db, { data: [human] }), false);
+	assert.equal(calls.length, 1);
 });

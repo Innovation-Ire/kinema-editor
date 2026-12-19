@@ -21,6 +21,7 @@ import {
 } from "#/lib/queries/editor.ts";
 import { useDocumentTitle } from "#/lib/use-document-title.ts";
 import type { Annotation } from "#shared/annotations.ts";
+import { messageJobId } from "./activity.ts";
 import { EditorError, EditorSelect } from "./editor-controls.tsx";
 import { EditorConversation } from "./editor-conversation.tsx";
 import { EditorExport } from "./editor-export.tsx";
@@ -212,12 +213,23 @@ function EditorSequenceView({
 	if (!revision && !sequence.revisions.length && sequence.jobs.length)
 		return (
 			<section className="mx-auto w-full max-w-xl space-y-4 p-page-gutter">
-				{sequence.messages.map((message) => (
-					<p key={message.id}>{message.text}</p>
-				))}
-				{sequence.jobs.slice(-1).map((job) => (
-					<JobActivity key={job.id} job={job} session={session} />
-				))}
+				{sequence.messages.map((message) => {
+					const jobId = messageJobId(message, sequence.jobs);
+					return (
+						<article key={message.id} className="space-y-2 rounded-lg bg-inset p-3">
+							<p className="text-small font-medium">{message.agent ? "Kinema Agent" : message.author}</p>
+							<p className="whitespace-pre-wrap break-words text-small">{message.text}</p>
+							{jobId && <JobActivity key={jobId} jobId={jobId} session={session} />}
+						</article>
+					);
+				})}
+				{sequence.jobs
+					.filter(
+						(job) => !sequence.messages.some((message) => messageJobId(message, sequence.jobs) === job.id),
+					)
+					.map((job) => (
+						<JobActivity key={job.id} job={job} session={session} />
+					))}
 				<EditorError error={error} />
 			</section>
 		);

@@ -2,7 +2,8 @@ import { Hono } from "hono";
 import { describe, expect, it, vi } from "vitest";
 import type { SequenceDocument } from "../../../shared/editor/schema.ts";
 import { applyEdits } from "../../../shared/editor/sequence.ts";
-import type { Pool } from "./db/pool.ts";
+import { EditorActivitySchema } from "../../../shared/operations/editor.ts";
+import type { Pool, QueryResult } from "./db/pool.ts";
 import { HostError, HostRepository } from "./db/repository.ts";
 import {
 	durationFrames,
@@ -129,44 +130,46 @@ describe("host editor HTTP boundaries", () => {
 			end_seconds: 1.5,
 			source_project_id: options.foreign ? "other" : "project",
 		};
-		const query = vi.fn(async (sql: string, values?: unknown[]) => ({
-			rows: sql.includes("FROM unnest")
-				? options.missing
-					? []
-					: (values?.[0] as string[]).map(() => ({ ...select }))
-				: sql.includes("FROM stringouts")
-					? [{ id: "stringout" }]
-					: sql.includes("FROM stringout_items")
-						? [{ ...select }, { ...select }]
-						: sql.includes("FROM host_jobs j JOIN host_requests")
-							? [{ id: "job", request_id: "request", state: "queued", revision_id: "r", progress: 0 }]
-							: sql.includes("INSERT INTO host_discussion")
-								? [
-										{
-											id: "discussion",
-											sequence_id: values?.[1],
-											author_id: values?.[2],
-											revision_id: values?.[3],
-											body: values?.[4],
-										},
-									]
-								: sql.includes("FROM host_media")
-									? [{ id: "a", video_id: "video-a" }]
-									: sql.includes("FROM host_sequences")
-										? [{ id: "seq", project_id: "project", name: "Cut" }]
-										: sql.includes("FROM users")
-											? [{ id: "owner" }]
-											: sql.includes("FROM projects")
-												? [{ id: "project" }]
-												: sql.includes("FROM host_owner")
-													? options.owner === false
-														? []
-														: [{ user_id: "owner" }]
-													: sql.includes("FROM host_revisions")
-														? [{ id: "r", sequence_id: "seq", snapshot: document }]
-														: [],
-			rowCount: 1,
-		}));
+		const query = vi.fn(
+			async (sql: string, values?: unknown[]): Promise<QueryResult> => ({
+				rows: sql.includes("FROM unnest")
+					? options.missing
+						? []
+						: (values?.[0] as string[]).map(() => ({ ...select }))
+					: sql.includes("FROM stringouts")
+						? [{ id: "stringout" }]
+						: sql.includes("FROM stringout_items")
+							? [{ ...select }, { ...select }]
+							: sql.includes("FROM host_jobs j JOIN host_requests")
+								? [{ id: "job", request_id: "request", state: "queued", revision_id: "r", progress: 0 }]
+								: sql.includes("INSERT INTO host_discussion")
+									? [
+											{
+												id: "discussion",
+												sequence_id: values?.[1],
+												author_id: values?.[2],
+												revision_id: values?.[3],
+												body: values?.[4],
+											},
+										]
+									: sql.includes("FROM host_media")
+										? [{ id: "a", video_id: "video-a" }]
+										: sql.includes("FROM host_sequences")
+											? [{ id: "seq", project_id: "project", name: "Cut" }]
+											: sql.includes("FROM users")
+												? [{ id: "owner" }]
+												: sql.includes("FROM projects")
+													? [{ id: "project" }]
+													: sql.includes("FROM host_owner")
+														? options.owner === false
+															? []
+															: [{ user_id: "owner" }]
+														: sql.includes("FROM host_revisions")
+															? [{ id: "r", sequence_id: "seq", snapshot: document }]
+															: [],
+				rowCount: 1,
+			}),
+		);
 		const pool = { query, connect: async () => ({ query, release() {} }), end: async () => {} } as Pool;
 		const repository = new HostRepository(pool);
 		const submit = vi.spyOn(repository, "submit");
@@ -192,6 +195,129 @@ describe("host editor HTTP boundaries", () => {
 		registerEditorRoutes(app, services);
 		return { app, submit, query, select, services };
 	}
+	it("reloads only the authorized request's public activity", async () => {
+		const { app, query } = fixture();
+		const original = query.getMockImplementation();
+		if (!original) throw new Error("Missing fixture query");
+		query.mockImplementation(async (sql, values) => {
+			if (sql.includes("FROM host_jobs WHERE id"))
+				return {
+					rows: [
+						{
+							request_id: `request-${values?.[0]}`,
+							sequence_id: "seq",
+							created_at: new Date(0),
+							state: "running",
+							fence: "1",
+						},
+					],
+					rowCount: 1,
+				};
+			if (sql.includes("FROM host_events")) {
+				expect(sql).toContain("data->>'requestId'=j.request_id");
+				expect(sql).toContain("j.sequence_id=$2 AND r.project_id=$3");
+				expect(values).toEqual([values?.[0], "seq", "project"]);
+				return {
+					rows: [
+						{
+							created_at: new Date(0),
+							state: "running",
+							fence: "1",
+							events: [
+								{
+									id: `request-${values?.[0]}`,
+									created_at: new Date(0),
+									type: "request.progress",
+									tool: "model.turn",
+									call_id: `request-${values?.[0]}`,
+									activity_state: "running",
+									fence: "1",
+									status: "private provider text",
+									args: "private",
+								},
+							],
+						},
+					],
+					rowCount: 1,
+				};
+			}
+			return original(sql, values);
+		});
+		const one = EditorActivitySchema.parse(await (await app.request("/api/editor/jobs/one/activity")).json());
+		const two = EditorActivitySchema.parse(await (await app.request("/api/editor/jobs/two/activity")).json());
+		expect(one.events[0]).toMatchObject({
+			callId: "request-one",
+			label: "Preparing a response",
+			state: "running",
+		});
+		expect(two.events[0]?.callId).toBe("request-two");
+		expect(await (await app.request("/api/editor/jobs/one/activity")).json()).toEqual(one);
+		expect(JSON.stringify(one)).not.toContain("private");
+	});
+	it("uses the current snapshot when cancellation or takeover follows the authorization lookup", async () => {
+		for (const terminal of ["cancelled", "running"]) {
+			const { app, query } = fixture();
+			const original = query.getMockImplementation();
+			if (!original) throw new Error("Missing fixture query");
+			query.mockImplementation(async (sql, values) => {
+				if (sql.includes("FROM host_jobs WHERE id"))
+					return { rows: [{ sequence_id: "seq", state: "running", fence: "1" }], rowCount: 1 };
+				if (sql.includes("FROM host_events")) {
+					expect(sql).toContain("SELECT j.created_at,j.state,j.fence");
+					return {
+						rows: [
+							{
+								created_at: new Date(0),
+								state: terminal,
+								fence: "2",
+								events: [
+									{
+										id: "1",
+										created_at: new Date(0),
+										type: "request.progress",
+										tool: "media.search",
+										call_id: "call",
+										activity_state: "running",
+										fence: "1",
+									},
+								],
+							},
+						],
+						rowCount: 1,
+					};
+				}
+				return original(sql, values);
+			});
+			const response = await app.request("/api/editor/jobs/job/activity");
+			expect(response.status).toBe(200);
+			const activity = EditorActivitySchema.parse(await response.json());
+			expect(activity.events[0]?.state).toBe("cancelled");
+		}
+	});
+
+	it("denies activity before reading events after project access is revoked", async () => {
+		const { app, query } = fixture({ owner: false });
+		const original = query.getMockImplementation();
+		if (!original) throw new Error("Missing fixture query");
+		query.mockImplementation(async (sql, values) =>
+			sql.includes("FROM host_jobs WHERE id")
+				? {
+						rows: [
+							{
+								request_id: "request",
+								sequence_id: "seq",
+								created_at: new Date(0),
+								state: "running",
+								fence: "1",
+							},
+						],
+						rowCount: 1,
+					}
+				: original(sql, values),
+		);
+		expect((await app.request("/api/editor/jobs/job/activity")).status).toBe(403);
+		expect(query.mock.calls.some(([sql]) => sql.includes("FROM host_events"))).toBe(false);
+	});
 	it("rejects unverified model requests before queuing inference", async () => {
 		const { app, submit } = fixture();
 		const response = await app.request("/api/editor/sequences/seq/requests", {

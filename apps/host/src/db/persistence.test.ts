@@ -120,3 +120,154 @@ test("required rows fail closed rather than asserting missing data exists", () =
 	assert.throws(() => requiredRow({ rows: [], rowCount: 0 }), /required row is missing/);
 	assert.deepEqual(requiredRow({ rows: [{ id: "present" }], rowCount: 1 }), { id: "present" });
 });
+
+function replyFixture(action: Submission["action"] = "ask", video = true) {
+	let request: Row | undefined;
+	let reply: Row | undefined;
+	let jobState = "running";
+	const writes: { sql: string; args: unknown[] }[] = [];
+	const db = fake((sql, args) => {
+		if (sql.startsWith("SELECT id FROM users")) return [{ id: "user" }];
+		if (sql.startsWith("SELECT id FROM projects")) return [{ id: "project" }];
+		if (sql.startsWith("SELECT user_id FROM host_owner")) return [{ user_id: "user" }];
+		if (sql.startsWith("SELECT * FROM host_sequences")) return [{ id: "sequence" }];
+		if (sql.startsWith("SELECT id FROM videos")) return [{ id: "video" }];
+		if (sql.startsWith("SELECT id,parent_id FROM comments")) return [{ id: "origin", parent_id: "root" }];
+		if (sql.startsWith("SELECT id FROM comments")) return [{ id: "root" }];
+		if (sql.startsWith("SELECT * FROM host_requests")) return request ? [request] : [];
+		if (sql.startsWith("SELECT * FROM host_replies")) return reply ? [reply] : [];
+		if (sql.startsWith("SELECT * FROM host_jobs")) {
+			if (sql.includes("worker_id=$2") && jobState !== "running") return [];
+			return [{ id: "job", request_id: request?.id, kind: action, state: jobState }];
+		}
+		if (/^(INSERT|UPDATE|WITH cursor)/.test(sql)) writes.push({ sql, args });
+		if (sql.startsWith("INSERT INTO host_requests")) {
+			request = {
+				id: args[0],
+				project_id: args[1],
+				requester_id: args[3],
+				action: args[4],
+				input_hash: args[6],
+				original_video_id: args[10],
+				parent_comment_id: args[11],
+				origin_comment_id: args[14],
+			};
+			return [request];
+		}
+		if (sql.startsWith("INSERT INTO host_replies"))
+			reply = {
+				request_id: args[0],
+				comment_id: args[1],
+				body: args[2],
+				result: JSON.parse(String(args[3])),
+			};
+		if (sql.startsWith("UPDATE host_replies")) {
+			assert.equal(args[0], reply?.request_id);
+			reply = { ...reply, body: args[1], result: JSON.parse(String(args[2])) };
+		}
+		if (sql.startsWith("UPDATE host_jobs SET state='cancelled'")) jobState = "cancelled";
+		if (sql.startsWith("UPDATE host_jobs SET state=$2")) jobState = String(args[1]);
+		return [];
+	});
+	const input: Submission = {
+		projectId: "project",
+		sequenceId: "sequence",
+		requesterId: "user",
+		action,
+		idempotencyKey: "reply",
+		instructions: "Please review",
+		expectedRevisionId: null,
+		...(video ? { originalVideoId: "video", originCommentId: "origin" } : {}),
+	};
+	return { repository: new HostRepository(db.pool), input, writes, reply: () => reply, calls: db.calls };
+}
+
+const replyLease = { id: "job", workerId: "worker", fence: "1" };
+
+test("submission acknowledges once in the normalized origin thread and finalizes the same reply", async () => {
+	const fixture = replyFixture();
+	const request = await fixture.repository.submit(fixture.input);
+	const acknowledgement = { ...fixture.reply() };
+	assert.match(String(acknowledgement.body), /without making changes/);
+	assert.equal((await fixture.repository.submit(fixture.input)).id, request.id);
+	assert.equal(fixture.writes.filter(({ sql }) => sql.startsWith("INSERT INTO host_replies")).length, 1);
+	const comment = fixture.writes.find(({ sql }) => sql.startsWith("INSERT INTO comments"));
+	assert.equal(comment?.args[2], "root");
+	await fixture.repository.finish(replyLease, "completed", "Here is the answer.");
+	assert.equal(fixture.reply()?.comment_id, acknowledgement.comment_id);
+	assert.equal(fixture.reply()?.body, "Here is the answer.");
+	assert.equal(fixture.writes.filter(({ sql }) => sql.startsWith("INSERT INTO comments")).length, 1);
+	assert.deepEqual(
+		fixture.writes
+			.filter(({ sql }) => sql.startsWith("INSERT INTO events"))
+			.map(({ args }) => [args[0], args[2], args[3]]),
+		[
+			["comment.created", acknowledgement.comment_id, request.id],
+			["comment.updated", acknowledgement.comment_id, request.id],
+		],
+	);
+	await assert.rejects(fixture.repository.finish(replyLease, "completed", "Duplicate"), /lease expired/);
+});
+
+test("composer replies persist without creating video comments and retain failure outcomes", async () => {
+	const fixture = replyFixture("ask", false);
+	await fixture.repository.submit(fixture.input);
+	assert.equal(fixture.reply()?.comment_id, null);
+	await fixture.repository.finish(replyLease, "failed", "Unable to complete this request.", {
+		code: "failed",
+	});
+	assert.equal(fixture.reply()?.body, "Unable to complete this request.");
+	assert.deepEqual(fixture.reply()?.result, { code: "failed" });
+	assert.ok(
+		!fixture.writes.some(
+			({ sql }) => sql.startsWith("INSERT INTO comments") || sql.startsWith("INSERT INTO events"),
+		),
+	);
+});
+
+test("cancellation updates the acknowledgement once and fences late worker replies", async () => {
+	const fixture = replyFixture("edit");
+	const request = await fixture.repository.submit(fixture.input);
+	const commentId = fixture.reply()?.comment_id;
+	await fixture.repository.cancel("user", String(request.id));
+	await fixture.repository.cancel("user", String(request.id));
+	assert.equal(fixture.reply()?.comment_id, commentId);
+	assert.equal(fixture.reply()?.body, "This request was cancelled.");
+	assert.deepEqual(fixture.reply()?.result, { code: "cancelled" });
+	assert.equal(fixture.writes.filter(({ sql }) => sql.startsWith("UPDATE host_replies")).length, 1);
+	await assert.rejects(fixture.repository.finish(replyLease, "failed", "Late error"), /cancelled/);
+	assert.equal(fixture.reply()?.body, "This request was cancelled.");
+});
+
+test("restore and export submissions do not gain editor acknowledgements", async () => {
+	for (const action of ["restore", "export"] as const) {
+		const fixture = replyFixture(action);
+		await fixture.repository.submit(fixture.input);
+		assert.equal(fixture.reply(), undefined);
+		assert.ok(!fixture.writes.some(({ sql }) => sql.startsWith("INSERT INTO comments")));
+	}
+});
+
+test("reply-producing transactions acquire legacy ordering before any row or stack locks", async () => {
+	const db = fake();
+	const repository = new HostRepository(db.pool);
+	const operations = [
+		() => repository.submit(replyFixture().input),
+		() => repository.claim("worker"),
+		() => repository.finish(replyLease, "failed", "Failed"),
+		() => repository.cancel("user", "request"),
+		() =>
+			repository.publish(replyLease, {
+				artifactId: "artifact",
+				body: "Done",
+				title: "Cut",
+				durationSeconds: 1,
+				sourceVideoIds: [],
+			}),
+	];
+	for (const operation of operations) {
+		db.calls.length = 0;
+		await operation().catch(() => {});
+		assert.deepEqual(db.calls.slice(0, 2), ["BEGIN", "SELECT pg_advisory_xact_lock(1381191254)"]);
+	}
+});

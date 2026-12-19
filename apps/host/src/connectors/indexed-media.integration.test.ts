@@ -11,7 +11,7 @@ import type { HostConfig } from "../config.ts";
 import { PostgresMediaRepository } from "../db/media.ts";
 import { migrate } from "../db/migrate.ts";
 import { createPool } from "../db/pool.ts";
-import type { HostRepository } from "../db/repository.ts";
+import { HostRepository } from "../db/repository.ts";
 import { IndexedMediaService, LegacyLifecycle } from "../legacy/lifecycle.ts";
 import { createToolRunner } from "../media/process.ts";
 import { MediaService } from "../media/service.ts";
@@ -130,15 +130,7 @@ test("agent inspects and validates watched originals independently of staging im
 				},
 			],
 		};
-		const request = {
-			id: "request",
-			project_id: "project",
-			requester_id: "owner",
-			action: "edit",
-			instructions: "Inspect the watched shot; trim it to twelve frames only if its image is blue.",
-			original_revision_id: "revision",
-		};
-		const repository = { pool, authorizeTool: async () => request } as unknown as HostRepository;
+		const repository = new HostRepository(pool);
 		const batch = [{ type: "trim", clipId: "shot", sourceIn: 0, sourceOut: 12, mode: "preserve" }];
 		const invoke = async (
 			assetId: string,
@@ -146,6 +138,29 @@ test("agent inspects and validates watched originals independently of staging im
 			selectedDocument = document,
 			agentMedia: MediaService<AgentContext> = media,
 		) => {
+			const sequence = await repository.createSequence("owner", {
+				projectId: "project",
+				name: "Indexed-media security fixture",
+				width: selectedDocument.width,
+				height: selectedDocument.height,
+				rateNum: selectedDocument.frameRate.numerator,
+				rateDen: selectedDocument.frameRate.denominator,
+				startTimecode: selectedDocument.startTimecode,
+				dropFrame: selectedDocument.dropFrame,
+				audioSampleRate: selectedDocument.sampleRate,
+			});
+			const request = await repository.submit({
+				projectId: "project",
+				sequenceId: String(sequence.id),
+				requesterId: "owner",
+				action: "edit",
+				idempotencyKey: randomUUID(),
+				instructions: "Inspect the watched shot; trim it to twelve frames only if its image is blue.",
+				expectedRevisionId: null,
+			});
+			const job = await repository.claim("indexed-media-test", 300);
+			assert.ok(job, "The integration request must acquire a real job lease");
+			assert.equal(job.request_id, request.id);
 			const actions: unknown[] = [
 				{ action: "search", query: "watched" },
 				...(inspect ? [{ action: "inspect", assetId }] : []),
@@ -215,9 +230,19 @@ test("agent inspects and validates watched originals independently of staging im
 				const result = await runtime.agent(
 					request,
 					selectedDocument,
-					{ id: "job", workerId: "worker", fence: "1" },
+					job.lease,
 					new AbortController().signal,
 				);
+				const activity = (await repository.events("owner", "project", "0", 1000)).filter(
+					(event) =>
+						event.type === "request.progress" &&
+						(event.data as { requestId?: string }).requestId === request.id,
+				);
+				assert.ok(activity.length > 0, "The real lease must persist observable agent activity");
+				for (const event of activity) {
+					assert.equal((event.data as { jobId: string }).jobId, job.lease.id);
+					assert.equal((event.data as { fence: string }).fence, job.lease.fence);
+				}
 				return { result, seen };
 			} finally {
 				await runtime.close();

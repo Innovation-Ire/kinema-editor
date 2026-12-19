@@ -132,8 +132,65 @@ test("native PostgreSQL restart, concurrency, fencing, atomic publication and re
 			originalVideoId: "source-video",
 			parentCommentId: "original-comment",
 		};
+		const legacyWriter = await pool.connect();
+		const botWriter = await pool.connect();
+		let pending: Promise<unknown> | undefined;
+		try {
+			await legacyWriter.query("BEGIN");
+			await legacyWriter.query("SELECT pg_advisory_xact_lock(1381191254)");
+			const pid = requiredRow(await botWriter.query("SELECT pg_backend_pid() AS pid")).pid;
+			const blockedRepository = new HostRepository({
+				query: pool.query.bind(pool),
+				end: async () => {},
+				connect: async () => ({ query: botWriter.query.bind(botWriter), release: () => {} }),
+			});
+			pending = blockedRepository.submit(base);
+			let blocked = false;
+			for (let attempt = 0; attempt < 200; attempt++) {
+				blocked =
+					requiredRow(await pool.query("SELECT cardinality(pg_blocking_pids($1))>0 AS blocked", [pid]))
+						.blocked === true;
+				if (blocked) break;
+				await new Promise((resolve) => setTimeout(resolve, 10));
+			}
+			assert.equal(blocked, true, "bot submission must wait for the legacy event writer");
+			assert.equal(
+				requiredRow(
+					await pool.query("SELECT count(*) AS count FROM host_requests WHERE idempotency_key='one'"),
+				).count,
+				"0",
+			);
+			const before = requiredRow(
+				await legacyWriter.query(
+					"INSERT INTO events(team_id,type,created_at,project_id,data) VALUES('team','comment.updated',0,'project','{}') RETURNING id",
+				),
+			);
+			await legacyWriter.query("COMMIT");
+			await pending;
+			const after = requiredRow(
+				await pool.query(
+					"SELECT e.id FROM events e JOIN host_replies r ON r.comment_id=e.comment_id JOIN host_requests q ON q.id=r.request_id WHERE q.idempotency_key='one'",
+				),
+			);
+			assert.ok(BigInt(String(after.id)) > BigInt(String(before.id)));
+		} finally {
+			await legacyWriter.query("ROLLBACK");
+			await pending?.catch(() => {});
+			legacyWriter.release();
+			botWriter.release();
+		}
 		const [first, retry] = await Promise.all([repository.submit(base), repository.submit(base)]);
 		assert.equal(first.id, retry.id);
+		const acknowledgement = requiredRow(
+			await pool.query("SELECT * FROM host_replies WHERE request_id=$1", [first.id]),
+		);
+		assert.match(String(acknowledgement.body), /received your edit request/);
+		assert.equal(
+			requiredRow(
+				await pool.query("SELECT count(*) AS count FROM host_replies WHERE request_id=$1", [first.id]),
+			).count,
+			"1",
+		);
 		await assert.rejects(repository.submit({ ...base, instructions: "different" }), /different input/);
 		await repository.submit({ ...base, idempotencyKey: "two" });
 		const [claim1, claim2] = await Promise.all([
@@ -239,7 +296,12 @@ test("native PostgreSQL restart, concurrency, fencing, atomic publication and re
 			).detail,
 			provenance,
 		);
-		assert.equal(requiredRow(await pool.query("SELECT count(*) AS count FROM host_replies")).count, "1");
+		assert.equal(requiredRow(await pool.query("SELECT count(*) AS count FROM host_replies")).count, "2");
+		assert.equal(
+			requiredRow(await pool.query("SELECT comment_id FROM host_replies WHERE request_id=$1", [first.id]))
+				.comment_id,
+			acknowledgement.comment_id,
+		);
 		const reply = requiredRow(
 			await pool.query(
 				"SELECT c.* FROM comments c JOIN host_replies r ON r.comment_id=c.id WHERE r.request_id=$1",
@@ -249,6 +311,15 @@ test("native PostgreSQL restart, concurrency, fencing, atomic publication and re
 		assert.equal(reply.video_id, "source-video");
 		assert.equal(reply.parent_id, "original-comment");
 		assert.equal(reply.author_id, "kinema-agent");
+		assert.equal(reply.text, "Done");
+		const replyEvents = (
+			await pool.query("SELECT type,data FROM events WHERE comment_id=$1 ORDER BY id", [reply.id])
+		).rows;
+		assert.deepEqual(
+			replyEvents.map((event) => event.type),
+			["comment.created", "comment.updated"],
+		);
+		assert.ok(replyEvents.every((event) => (event.data as { requestId: unknown }).requestId === first.id));
 		assert.equal(
 			requiredRow(await pool.query("SELECT raw_id FROM video_links WHERE cut_id=$1", [publication.video_id]))
 				.raw_id,
@@ -325,7 +396,19 @@ test("native PostgreSQL restart, concurrency, fencing, atomic publication and re
 		assert.equal(origin.origin_comment_id, "cut-reply");
 		assert.equal(origin.parent_comment_id, "cut-comment");
 		assert.equal(origin.origin_revision_id, revision.id);
+		const originReply = requiredRow(
+			await pool.query(
+				"SELECT c.* FROM comments c JOIN host_replies r ON r.comment_id=c.id WHERE r.request_id=$1",
+				[origin.id],
+			),
+		);
+		assert.equal(originReply.parent_id, "cut-comment");
+		assert.notEqual(originReply.id, acknowledgement.comment_id);
 		await repository.cancel(owner, String(origin.id));
+		assert.equal(
+			requiredRow(await pool.query("SELECT text FROM comments WHERE id=$1", [reply.id])).text,
+			"Done",
+		);
 		await assert.rejects(
 			repository.submit({
 				...originInput,
@@ -377,7 +460,43 @@ test("native PostgreSQL restart, concurrency, fencing, atomic publication and re
 		const cancelled = await repository.claim("cancel-worker");
 		assert.ok(cancelled);
 		await repository.cancel(owner, String(cancelling.id));
+		await repository.cancel(owner, String(cancelling.id));
 		await assert.rejects(repository.heartbeat(cancelled.lease, 0.5), /cancelled/);
+		await assert.rejects(repository.finish(cancelled.lease, "failed", "Late failure"), /cancelled/);
+		const cancellationReply = requiredRow(
+			await pool.query("SELECT * FROM host_replies WHERE request_id=$1", [cancelling.id]),
+		);
+		assert.equal(cancellationReply.body, "This request was cancelled.");
+		assert.deepEqual(cancellationReply.result, { code: "cancelled" });
+		assert.equal(
+			requiredRow(
+				await pool.query(
+					"SELECT count(*) AS count FROM events WHERE comment_id=$1 AND type='comment.updated'",
+					[cancellationReply.comment_id],
+				),
+			).count,
+			"1",
+		);
+		const composer = await repository.submit({
+			projectId: "project",
+			sequenceId: String(sequence.id),
+			requesterId: owner,
+			action: "ask",
+			idempotencyKey: "composer-question",
+			instructions: "Explain the current cut",
+			expectedRevisionId: String(revision.id),
+		});
+		const composerReply = requiredRow(
+			await pool.query("SELECT * FROM host_replies WHERE request_id=$1", [composer.id]),
+		);
+		assert.equal(composerReply.comment_id, null);
+		assert.match(String(composerReply.body), /without making changes/);
+		const failed = await repository.claim("failed-worker");
+		assert.ok(failed);
+		await repository.finish(failed.lease, "failed", "The request could not be completed.", {
+			code: "provider_unavailable",
+		});
+		await assert.rejects(repository.finish(failed.lease, "failed", "Duplicate failure"), /lease expired/);
 		// Closing every connection simulates a host restart, without resetting persisted state.
 		await pool.end();
 		pool = createPool(url.toString());
@@ -386,6 +505,14 @@ test("native PostgreSQL restart, concurrency, fencing, atomic publication and re
 			requiredRow(await pool.query("SELECT state FROM host_requests WHERE id=$1", [ask.id])).state,
 			"completed",
 		);
+		const restoredReply = (await repository.getRequest(owner, String(composer.id))).reply as Record<
+			string,
+			unknown
+		>;
+		assert.equal(restoredReply.body, "The request could not be completed.");
+		assert.equal(restoredReply.comment_id, null);
+		assert.deepEqual(restoredReply.result, { code: "provider_unavailable" });
+		assert.equal((await repository.getRequest(owner, String(cancelling.id))).state, "cancelled");
 		const events = await repository.events(owner, "project", "0");
 		assert.ok(events.length > 0);
 		assert.ok(

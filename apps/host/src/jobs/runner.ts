@@ -8,8 +8,9 @@ import {
 	SequenceDocumentSchema,
 } from "../../../../shared/editor/schema.ts";
 import { applyEdits, validateSequence } from "../../../../shared/editor/sequence.ts";
+import { appendAgentProgress, createActivityObserver, createJobActivityObserver } from "../agent/activity.ts";
 import type { Row } from "../db/pool.ts";
-import { appendEvent, HostError, type HostRepository, type Lease } from "../db/repository.ts";
+import { type Action, HostError, type HostRepository, type Lease } from "../db/repository.ts";
 import type { MediaService } from "../media/service.ts";
 import type { createRenderService } from "../render/core-adapter.ts";
 import type { Artifact } from "../render/service.ts";
@@ -70,12 +71,37 @@ export class JobRunner {
 		}, 1000);
 		try {
 			const request = job.request as Row;
-			const report = (status: string, tool: string) =>
-				appendEvent(repo.pool, String(request.project_id), "request.progress", {
-					requestId: request.id,
-					status,
-					tool,
-				});
+			const activityRequest = {
+				id: String(request.id),
+				projectId: String(request.project_id),
+				requesterId: String(request.requester_id),
+				action: request.action as Action,
+			};
+			const observe = createJobActivityObserver(repo, job.lease, activityRequest, signal);
+			const stageLabels: Record<string, string> = {
+				"graphics.render": "Rendering graphics",
+				ffmpeg: "Rendering and checking video",
+				"media.resolve": "Loading project media",
+				"timeline.insert": "Adding selected clips",
+				"timeline.remove": "Removing clips",
+				"timeline.gain": "Adjusting audio",
+				"timeline.trim": "Trimming clips",
+				"timeline.move": "Moving clips",
+				"timeline.split": "Splitting clips",
+				"timeline.graphics": "Updating graphics",
+				"timeline.restore": "Restoring a revision",
+			};
+			const report = async (_status: string, tool: string) => {
+				signal.throwIfAborted();
+				if (!Object.hasOwn(stageLabels, tool)) return;
+				const status = stageLabels[tool];
+				if (status) await appendAgentProgress(repo.pool, job.lease, activityRequest, { status, tool });
+			};
+			const publish = createActivityObserver(signal, async (event) => {
+				// Publication records its terminal event atomically and closes the lease.
+				if (event.state === "success") return;
+				await appendAgentProgress(repo.pool, job.lease, activityRequest, event);
+			});
 			const renderOptions = {
 				signal,
 				onProgress: (p: number) => {
@@ -133,7 +159,9 @@ export class JobRunner {
 					);
 				let artifact: Artifact;
 				if (profile.format === "mp4")
-					artifact = await this.options.renderer.render(context, input, renderOptions);
+					artifact = await observe("ffmpeg", () =>
+						this.options.renderer.render(context, input, renderOptions),
+					);
 				else
 					artifact = await this.options.renderer.exportTimeline(context, input, {
 						portable: profile.format === "portable",
@@ -244,10 +272,12 @@ export class JobRunner {
 				snapshot,
 				media.map((m) => m.descriptor),
 			);
-			const artifact = await this.options.renderer.render(
-				context,
-				{ projectId: String(request.project_id), revisionId: String(candidate.id), document: snapshot },
-				renderOptions,
+			const artifact = await observe("ffmpeg", () =>
+				this.options.renderer.render(
+					context,
+					{ projectId: String(request.project_id), revisionId: String(candidate.id), document: snapshot },
+					renderOptions,
+				),
 			);
 			signal.throwIfAborted();
 			const saved = await repo.recordArtifact(job.lease, {
@@ -265,15 +295,16 @@ export class JobRunner {
 				])
 			).rows.flatMap((r) => (r.video_id ? [String(r.video_id)] : []));
 			const frames = Math.max(0, ...snapshot.clips.map((c) => c.timelineStart + c.duration));
-			await report("Publishing video", "video.publish");
-			await repo.publish(job.lease, {
-				artifactId: String(saved.id),
-				body: explanation,
-				title: String(seq.name),
-				durationSeconds: (frames * snapshot.frameRate.denominator) / snapshot.frameRate.numerator,
-				sourceVideoIds: sources,
-				result: { selections },
-			});
+			await publish("video.publish", () =>
+				repo.publish(job.lease, {
+					artifactId: String(saved.id),
+					body: explanation,
+					title: String(seq.name),
+					durationSeconds: (frames * snapshot.frameRate.denominator) / snapshot.frameRate.numerator,
+					sourceVideoIds: sources,
+					result: { selections },
+				}),
+			);
 		} catch (error) {
 			if (signal.aborted) return;
 			const message =

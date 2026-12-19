@@ -9,12 +9,13 @@ import { PostgresDownloadSink } from "../connectors/download.ts";
 import type { AgentModel } from "../connectors/model.ts";
 import type { ConnectionService } from "../connectors/service.ts";
 import type { Row } from "../db/pool.ts";
-import { appendEvent, HostError, type HostRepository, type Lease } from "../db/repository.ts";
+import { HostError, type HostRepository, type Lease } from "../db/repository.ts";
 import type { MediaRecord } from "../media/contracts.ts";
 import type { MediaService } from "../media/service.ts";
 import { type MusicService, sharedMusicService } from "../music/service.ts";
 import { previewGraphics } from "../render/graphics.ts";
 import { SceneError, sceneSvg } from "../render/scene.ts";
+import { appendAgentProgress, createActivityObserver, observePorts } from "./activity.ts";
 import { firstCut } from "./first-cut.ts";
 import {
 	type AgentOutcome,
@@ -91,11 +92,15 @@ export function createAgentService(options: AgentServiceOptions) {
 			};
 			const report = async (status: string, tool?: string) => {
 				await authorize(false);
-				await appendEvent(options.repository.pool, request.projectId, "request.progress", {
-					requestId: request.id,
-					status,
-					tool,
-				});
+				await appendAgentProgress(options.repository.pool, lease, request, { status, tool });
+			};
+			const observe = createActivityObserver(signal, async (event) => {
+				if (event.state !== "cancelled") await authorize(false);
+				await appendAgentProgress(options.repository.pool, lease, request, event);
+			});
+			const model: AgentModel = {
+				turn: (history, instructions, turnSignal) =>
+					observe("model.turn", () => options.model.turn(history, instructions, turnSignal)),
 			};
 			const resolve = async (assetId: string): Promise<MediaRecord> => {
 				await authorize(false);
@@ -238,7 +243,8 @@ export function createAgentService(options: AgentServiceOptions) {
 				return { clipId: target.id, frame, image: image.toString("base64") };
 			};
 			const point = z.object({ startFrame: z.number().int().nonnegative() }).safeParse(row.selected_range);
-			if (point.success) request.preview = await getFrame(point.data.startFrame);
+			if (point.success)
+				request.preview = await observe("timeline.frame", () => getFrame(point.data.startFrame));
 			const ports: AgentPorts<EditOperation[]> = {
 				frame: getFrame,
 				musicSearch: async (_request, query, page) => {
@@ -450,12 +456,13 @@ export function createAgentService(options: AgentServiceOptions) {
 					return { batch, sources };
 				},
 			};
+			const observedPorts = observePorts(ports, observe);
 			if (row.firstCutMedia !== undefined) {
 				if (document.clips.length)
 					throw new HostError("invalid_action", "First cut requires an empty sequence.");
-				return firstCut(request, row.firstCutMedia, options, context, ports, signal);
+				return firstCut(request, row.firstCutMedia, { ...options, model }, context, observedPorts, signal);
 			}
-			return runAgent(request, options.model, ports, signal);
+			return runAgent(request, model, observedPorts, signal);
 		},
 	};
 }

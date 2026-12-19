@@ -80,6 +80,7 @@ export type EditorMessage = {
 	action: EditorAction;
 	revisionId: string;
 	requestId?: string;
+	jobId?: string;
 	resultRevisionId?: string;
 	range?: EditorRange;
 	origin?: EditorOrigin;

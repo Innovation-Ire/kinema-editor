@@ -25,7 +25,7 @@ import { getDb } from "../../../worker/db/client.ts";
 import { users } from "../../../worker/db/schema.ts";
 import type { AppEnv } from "../../../worker/http.ts";
 import { errorBody, isErrorCode } from "../../../worker/http.ts";
-import type { Pool } from "../db/pool.ts";
+import type { Pool, Queryable } from "../db/pool.ts";
 import { HostError } from "../db/repository.ts";
 import type { AuthenticatedSession, SessionService } from "../security/sessions.ts";
 import { bindAttachmentStorage, receiveAttachment } from "./attachment-storage.ts";
@@ -65,6 +65,51 @@ const disabled = (c: import("hono").Context<AppEnv>) =>
 		},
 		501,
 	);
+
+/** Enrich only comments already authorized by the existing review handlers. */
+export async function mapAgentComments(db: Queryable, value: unknown): Promise<boolean> {
+	const comments: Record<string, unknown>[] = [];
+	const visit = (item: unknown) => {
+		if (!item || typeof item !== "object") return;
+		if (Array.isArray(item)) {
+			for (const entry of item) visit(entry);
+			return;
+		}
+		const row = item as Record<string, unknown>;
+		const author = row.author as { id?: unknown } | undefined;
+		if (
+			author?.id === "kinema-agent" &&
+			typeof row.id === "string" &&
+			typeof row.videoId === "string" &&
+			typeof row.text === "string" &&
+			"parentId" in row
+		)
+			comments.push(row);
+		for (const entry of Object.values(row)) visit(entry);
+	};
+	visit(value);
+	if (!comments.length) return false;
+	const jobs = (
+		await db.query(
+			`SELECT c.id,c.video_id,j.id AS job_id FROM comments c
+   JOIN host_replies r ON r.comment_id=c.id
+   JOIN host_requests q ON q.id=r.request_id
+   JOIN host_jobs j ON j.request_id=q.id
+   JOIN videos v ON v.id=c.video_id AND v.project_id=q.project_id
+   WHERE c.id=ANY($1::text[]) AND c.author_id='kinema-agent'`,
+			[[...new Set(comments.map((comment) => comment.id))]],
+		)
+	).rows;
+	const byId = new Map(jobs.map((job) => [job.id, job]));
+	let changed = false;
+	for (const comment of comments) {
+		const job = byId.get(comment.id);
+		if (!job || job.video_id !== comment.videoId) continue;
+		comment.agentJobId = job.job_id;
+		changed = true;
+	}
+	return changed;
+}
 
 /** Mount at /; the existing handlers retain their /api paths and contracts. */
 export function createLegacyService(options: LegacyOptions) {
@@ -225,13 +270,25 @@ export function createLegacyService(options: LegacyOptions) {
 			if (objects)
 				bindAttachmentStorage(c.env, { store: objects, db: client, session, origin: sessions.origin });
 			// The child router receives a real ExecutionContext; await side effects before releasing its transaction.
-			const response = await routes.fetch(c.req.raw, c.env, {
+			let response = await routes.fetch(c.req.raw, c.env, {
 				waitUntil: (work: Promise<unknown>) => {
 					background.push(work);
 				},
 				passThroughOnException: () => {},
 			} as ExecutionContext);
 			await Promise.all(background);
+			if (
+				response.ok &&
+				/^\/api\/(comments|videos|search)(?:\/|$)/.test(c.req.path) &&
+				response.headers.get("content-type")?.includes("application/json")
+			) {
+				const body: unknown = await response.clone().json();
+				if (await mapAgentComments(client, body)) {
+					const headers = new Headers(response.headers);
+					headers.delete("content-length");
+					response = new Response(JSON.stringify(body), { status: response.status, headers });
+				}
+			}
 			if (response.status >= 400) await client.query("ROLLBACK");
 			else {
 				await client.query("SELECT 1");

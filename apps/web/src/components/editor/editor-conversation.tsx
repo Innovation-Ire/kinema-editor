@@ -15,9 +15,10 @@ import {
 } from "#/lib/queries/editor.ts";
 import type { Annotation } from "#shared/annotations.ts";
 import type { Comment } from "#shared/contract.ts";
+import { messageJobId } from "./activity.ts";
 import { EditorCommentActionsContext } from "./editor-comment-actions.tsx";
 import { EditorError, EditorField } from "./editor-controls.tsx";
-import { activeJob, JobActivity } from "./job-activity.tsx";
+import { JobActivity } from "./job-activity.tsx";
 
 export function EditorConversation({
 	onConnections,
@@ -134,51 +135,55 @@ export function EditorConversation({
 		<section className="flex h-full min-h-0 flex-col gap-4" aria-label="Project conversation">
 			<div className="min-h-0 flex-1 space-y-4 overflow-y-auto">
 				<div className="space-y-4" role="log" aria-label="Conversation history">
-					{sequence.messages.map((message) => (
-						<article key={message.id} className="space-y-2 rounded-lg bg-inset p-3">
-							<div className="flex flex-wrap justify-between gap-2 text-mini text-muted-foreground">
-								<span className="font-medium text-foreground">
-									{message.agent ? "Kinema Agent" : message.author}
-								</span>
-								<span>
-									{message.action === "edit"
-										? "Edit request"
-										: message.action === "ask"
-											? "Ask"
-											: "Discussion"}
-								</span>
-							</div>
-							<p className="whitespace-pre-wrap break-words text-small">{message.text}</p>
-							<div className="flex flex-wrap gap-2">
-								<Button
-									type="button"
-									size="xs"
-									variant="ghost"
-									onClick={() => onRevision(message.resultRevisionId ?? message.revisionId)}
-								>
-									{message.resultRevisionId ? "View resulting cut" : "View original revision"}
-								</Button>
-								{message.requestId && (
+					{sequence.messages.map((message) => {
+						const jobId = messageJobId(message, sequence.jobs);
+						return (
+							<article key={message.id} className="space-y-2 rounded-lg bg-inset p-3">
+								<div className="flex flex-wrap justify-between gap-2 text-mini text-muted-foreground">
+									<span className="font-medium text-foreground">
+										{message.agent ? "Kinema Agent" : message.author}
+									</span>
+									<span>
+										{message.action === "edit"
+											? "Edit request"
+											: message.action === "ask"
+												? "Ask"
+												: "Discussion"}
+									</span>
+								</div>
+								<p className="whitespace-pre-wrap break-words text-small">{message.text}</p>
+								{jobId && <JobActivity key={jobId} session={session} jobId={jobId} />}
+								<div className="flex flex-wrap gap-2">
 									<Button
 										type="button"
 										size="xs"
 										variant="ghost"
-										onClick={() => {
-											setFollowUp(message.requestId);
-											setOrigin(message.origin);
-											setStart("");
-											setEnd("");
-											if (message.resultRevisionId) onRevision(message.resultRevisionId);
-											setText("");
-											textarea.current?.focus();
-										}}
+										onClick={() => onRevision(message.resultRevisionId ?? message.revisionId)}
 									>
-										Follow up
+										{message.resultRevisionId ? "View resulting cut" : "View original revision"}
 									</Button>
-								)}
-							</div>
-						</article>
-					))}
+									{message.requestId && (
+										<Button
+											type="button"
+											size="xs"
+											variant="ghost"
+											onClick={() => {
+												setFollowUp(message.requestId);
+												setOrigin(message.origin);
+												setStart("");
+												setEnd("");
+												if (message.resultRevisionId) onRevision(message.resultRevisionId);
+												setText("");
+												textarea.current?.focus();
+											}}
+										>
+											Follow up
+										</Button>
+									)}
+								</div>
+							</article>
+						);
+					})}
 				</div>
 				{comments.length > 0 && (
 					<div className="space-y-1 border-t border-border pt-3">
@@ -247,9 +252,6 @@ export function EditorConversation({
 					}
 				}}
 			>
-				{sequence.jobs.filter(activeJob).map((job) => (
-					<JobActivity key={job.id} session={session} job={job} />
-				))}
 				<SegmentedControl<EditorAction>
 					aria-label="Message intent"
 					disabled={command.isPending}

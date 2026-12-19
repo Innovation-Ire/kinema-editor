@@ -697,8 +697,8 @@ test("integrated host: real PostgreSQL, verified upload, native render, edits, r
 				assert.deepEqual(newest.job, updated.job);
 				const activity = await json(`/jobs/${queued.id}/activity`);
 				const events = activity.events as { label: string; tool: string | null }[];
-				assert.equal(events[0]?.label, "Queued");
-				assert.equal(events.at(-1)?.label, "Published");
+				assert.equal(events[0]?.label, "Request received — queued");
+				assert.equal(events.at(-1)?.label, "New cut ready for review");
 				for (const tool of [
 					"timeline.frame",
 					"model",

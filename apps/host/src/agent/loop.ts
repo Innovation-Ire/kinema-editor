@@ -192,9 +192,7 @@ export async function meteredTurn(
 	request: AgentRequest,
 	ports: Pick<AgentPorts<unknown>, "recordUsage" | "status">,
 ) {
-	const { text, inputTokens, outputTokens } = await model.turn(history, instructions, signal, () =>
-		ports.status(request, "Writing animation code", signal, "graphics.program"),
-	);
+	const { text, inputTokens, outputTokens } = await model.turn(history, instructions, signal);
 	const tokens = inputTokens + outputTokens;
 	if (![inputTokens, outputTokens, tokens].every((n) => Number.isSafeInteger(n) && n >= 0))
 		throw new Error("Missing model usage");
