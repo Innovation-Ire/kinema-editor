@@ -47,6 +47,7 @@ type Activity = {
 	tool: string | null;
 	callId?: string;
 	state?: State;
+	currentState?: "error" | "cancelled";
 };
 const iso = (value: unknown) => (value instanceof Date ? value.toISOString() : String(value));
 
@@ -68,7 +69,16 @@ export function publicActivity(rows: Row[], job: Row): Activity[] {
 			// The atomic publication event completes only this attempt's pending publish calls.
 			for (const callId of publishing) {
 				const call = calls.get(callId);
-				if (call) call.state = "success";
+				if (call) {
+					const completed = {
+						...call,
+						id: String(row.id),
+						at: iso(row.created_at),
+						state: "success" as const,
+					};
+					events.push(completed);
+					calls.set(callId, completed);
+				}
 			}
 			publishing.clear();
 		}
@@ -83,22 +93,20 @@ export function publicActivity(rows: Row[], job: Row): Activity[] {
 			}
 			event.callId = row.call_id;
 			event.state = state as State;
-			if (state === "running") {
-				if (job.state === "failed") event.state = "error";
-				else if (
-					["cancelled", "completed", "awaiting_clarification"].includes(String(job.state)) ||
-					(row.fence != null && String(row.fence) !== String(job.fence))
-				)
-					event.state = "cancelled";
-			}
-			const previous = calls.get(row.call_id);
-			if (previous) {
-				previous.state = event.state;
-				continue;
-			}
 			calls.set(row.call_id, event);
 		}
 		events.push(event);
+	}
+	// Snapshot-only closure has no observed terminal timestamp; keep it separate from history.
+	for (const [callId, call] of calls) {
+		if (call.state !== "running") continue;
+		const source = rows.findLast((row) => row.call_id === callId);
+		if (job.state === "failed") call.currentState = "error";
+		else if (
+			["cancelled", "completed", "awaiting_clarification"].includes(String(job.state)) ||
+			(source?.fence != null && String(source.fence) !== String(job.fence))
+		)
+			call.currentState = "cancelled";
 	}
 	return events;
 }

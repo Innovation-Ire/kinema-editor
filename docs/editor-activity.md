@@ -19,6 +19,9 @@ validating an edit, and request/publication stages. Each observed operation has 
 unique call ID and running, success, error, or cancelled state. Writes revalidate the
 lease, request identity, and project permission. Cancelled and superseded attempts
 cannot append new progress; terminal projection closes any interrupted running calls.
+Observed start and terminal updates retain their own timestamps. Publication completion
+uses its atomic event time; snapshot-only interruption is a separate current state,
+never a fabricated timestamped terminal update.
 
 Only allowlisted labels and lifecycle metadata are returned. Raw arguments, results,
 provider reasoning, prompts, credentials, paths, and transcript/media payloads are not

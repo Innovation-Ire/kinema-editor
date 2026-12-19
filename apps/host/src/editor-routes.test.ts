@@ -291,7 +291,7 @@ describe("host editor HTTP boundaries", () => {
 			const response = await app.request("/api/editor/jobs/job/activity");
 			expect(response.status).toBe(200);
 			const activity = EditorActivitySchema.parse(await response.json());
-			expect(activity.events[0]?.state).toBe("cancelled");
+			expect(activity.events[0]).toMatchObject({ state: "running", currentState: "cancelled" });
 		}
 	});
 

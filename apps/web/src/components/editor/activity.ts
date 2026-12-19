@@ -1,5 +1,12 @@
-import type { EditorActivity } from "../../../../../shared/operations/editor.ts";
-import type { EditorJob, EditorMessage } from "../../lib/queries/editor.ts";
+import type { z } from "zod";
+import type {
+	EditorActivity,
+	EditorJobSchema,
+	EditorMessageSchema,
+} from "../../../../../shared/operations/editor.ts";
+
+type EditorJob = z.infer<typeof EditorJobSchema>;
+type EditorMessage = z.infer<typeof EditorMessageSchema>;
 
 export function activeJob(job?: EditorJob | null) {
 	return (
@@ -34,10 +41,10 @@ export function activitySteps(events: EditorActivity["events"], jobState: Editor
 		const previous = event.callId ? calls.get(event.callId) : undefined;
 		if (previous) {
 			previous.label = update.label;
-			previous.state = update.state ?? previous.state;
+			previous.state = event.currentState ?? update.state ?? previous.state;
 			previous.updates.push(update);
 		} else {
-			const step = { ...update, updates: [update] };
+			const step = { ...update, state: event.currentState ?? update.state, updates: [update] };
 			steps.push(step);
 			if (event.callId) calls.set(event.callId, step);
 		}

@@ -85,11 +85,12 @@ export const EditorActivitySchema = z
 						label: z.string().max(120),
 						tool: z.string().max(48).nullable().optional(),
 						state: z.enum(["running", "success", "error", "cancelled"]).optional(),
+						currentState: z.enum(["error", "cancelled"]).optional(),
 						callId: id.optional(),
 					})
 					.strict(),
 			)
-			.max(200),
+			.max(400),
 	})
 	.strict();
 export type EditorActivity = z.infer<typeof EditorActivitySchema>;
