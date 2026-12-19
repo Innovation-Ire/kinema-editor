@@ -79,10 +79,18 @@ export const EditorActivitySchema = z
 		events: z
 			.array(
 				z
-					.object({ id, at: z.string(), label: z.string().max(120), tool: z.string().max(48).nullable() })
+					.object({
+						id,
+						at: z.string(),
+						label: z.string().max(120),
+						tool: z.string().max(48).nullable().optional(),
+						state: z.enum(["running", "success", "error", "cancelled"]).optional(),
+						currentState: z.enum(["error", "cancelled"]).optional(),
+						callId: id.optional(),
+					})
 					.strict(),
 			)
-			.max(200),
+			.max(400),
 	})
 	.strict();
 export type EditorActivity = z.infer<typeof EditorActivitySchema>;
@@ -121,6 +129,7 @@ export const EditorMessageSchema = z
 		action: z.enum(["discussion", "ask", "edit"]),
 		revisionId: z.union([id, z.literal("")]),
 		requestId: id.optional(),
+		jobId: id.optional(),
 		resultRevisionId: id.optional(),
 		range: EditorRangeSchema.optional(),
 		origin: EditorOriginSchema.optional(),

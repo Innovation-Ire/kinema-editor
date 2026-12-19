@@ -17,6 +17,7 @@ import {
 	EditorSourceChoiceSchema,
 	editorOperationById,
 } from "../../../shared/operations/editor.ts";
+import { publicActivity } from "./agent/public-activity.ts";
 import { type Queryable, type Row, transaction } from "./db/pool.ts";
 import {
 	appendEvent,
@@ -315,7 +316,7 @@ export function registerEditorRoutes(app: Hono<Env>, services: EditorRouteServic
 		).rows;
 		const requests = (
 			await repo.pool.query(
-				"SELECT r.*,u.name AS author,q.body AS reply_body,q.created_at AS reply_created_at,j.profile FROM host_requests r JOIN users u ON u.id=r.requester_id LEFT JOIN host_replies q ON q.request_id=r.id JOIN host_jobs j ON j.request_id=r.id WHERE r.sequence_id=$1 ORDER BY r.created_at,r.id",
+				"SELECT r.*,u.name AS author,q.body AS reply_body,q.created_at AS reply_created_at,j.profile,j.id AS job_id FROM host_requests r JOIN users u ON u.id=r.requester_id LEFT JOIN host_replies q ON q.request_id=r.id JOIN host_jobs j ON j.request_id=r.id WHERE r.sequence_id=$1 ORDER BY r.created_at,r.id",
 				[seq.id],
 			)
 		).rows;
@@ -346,14 +347,15 @@ export function registerEditorRoutes(app: Hono<Env>, services: EditorRouteServic
 					? {
 							videoId: String(r.original_video_id),
 							parentId: String(r.parent_comment_id),
-							commentId: String(object(object(r.profile).origin).commentId ?? r.parent_comment_id),
-							revisionId: String(r.original_revision_id),
+							commentId: String(r.origin_comment_id ?? r.parent_comment_id),
+							revisionId: String(r.origin_revision_id ?? r.original_revision_id),
 						}
 					: undefined;
 			const base = {
 				action: r.action === "ask" ? "ask" : "edit",
 				revisionId: String(r.original_revision_id ?? ""),
 				requestId: String(r.id),
+				jobId: String(r.job_id),
 				...(r.target_revision_id ? { resultRevisionId: String(r.target_revision_id) } : {}),
 				...(origin ? { origin } : {}),
 				...(r.selected_range ? { range: r.selected_range } : {}),
@@ -396,13 +398,14 @@ export function registerEditorRoutes(app: Hono<Env>, services: EditorRouteServic
 		).rows[0];
 		const commentRows = (
 			await repo.pool.query(
-				"SELECT c.*,u.name AS author_name,u.email AS author_email FROM comments c JOIN users u ON u.id=c.author_id WHERE c.video_id IN (SELECT p.video_id FROM host_publications p JOIN host_revisions r ON r.id=p.revision_id WHERE r.sequence_id=$1) ORDER BY c.created_at,c.id",
+				"SELECT c.*,u.name AS author_name,u.email AS author_email,j.id AS agent_job_id FROM comments c JOIN users u ON u.id=c.author_id LEFT JOIN host_replies q ON q.comment_id=c.id LEFT JOIN host_jobs j ON j.request_id=q.request_id WHERE c.video_id IN (SELECT p.video_id FROM host_publications p JOIN host_revisions r ON r.id=p.revision_id WHERE r.sequence_id=$1) ORDER BY c.created_at,c.id",
 				[seq.id],
 			)
 		).rows;
 		const comments = commentRows.map((row) => ({
 			id: String(row.id),
 			videoId: String(row.video_id),
+			...(row.agent_job_id ? { agentJobId: String(row.agent_job_id) } : {}),
 			parentId: row.parent_id ?? null,
 			author: {
 				id: String(row.author_id),
@@ -471,43 +474,32 @@ export function registerEditorRoutes(app: Hono<Env>, services: EditorRouteServic
 	});
 	app.get("/api/editor/jobs/:id/activity", async (c) => {
 		const job = (
-			await repo.pool.query("SELECT request_id,sequence_id,created_at FROM host_jobs WHERE id=$1", [
-				id.parse(c.req.param("id")),
-			])
+			await repo.pool.query(
+				"SELECT request_id,sequence_id,created_at,state,fence FROM host_jobs WHERE id=$1",
+				[id.parse(c.req.param("id"))],
+			)
 		).rows[0];
 		if (!job) throw new HostError("not_found", "Job not found", 404);
-		const seq = await access(c.get("session").userId, String(job.sequence_id));
-		const stages: Record<string, string> = {
-			"request.queued": "Queued",
-			"request.working": "Loading timeline",
-			"request.rendering": "Preparing render",
-			"request.cancelled": "Stopped",
-			"request.failed": "Failed",
-			"request.awaiting_clarification": "Needs input",
-			"request.completed": "Complete",
-			"revision.published": "Published",
-		};
-		const rows = (
-			await repo.pool.query(
-				`SELECT id,created_at,type,data->>'status' AS status,data->>'tool' AS tool FROM host_events
- WHERE project_id=$1 AND data->>'requestId'=$2 ORDER BY id DESC LIMIT 200`,
-				[seq.project_id, job.request_id],
-			)
-		).rows;
-		return c.json({
-			startedAt: iso(job.created_at),
-			events: rows.reverse().flatMap((row) => {
-				const label = row.type === "request.progress" ? row.status : stages[String(row.type)];
-				if (typeof label !== "string" || label.length > 120) return [];
-				return [
-					{
-						id: String(row.id),
-						at: iso(row.created_at),
-						label,
-						tool: typeof row.tool === "string" && /^[a-z.]{1,48}$/.test(row.tool) ? row.tool : null,
-					},
-				];
-			}),
+		return transaction(repo.pool, async (db) => {
+			const seq = await sequence(db, c.get("session").userId, String(job.sequence_id));
+			// State, fence, and events must describe the same committed snapshot.
+			const snapshot = (
+				await db.query(
+					`SELECT j.created_at,j.state,j.fence,(
+ SELECT COALESCE(jsonb_agg(e ORDER BY e.id::bigint),'[]'::jsonb) FROM (
+  SELECT id::text AS id,created_at,type,data->>'tool' AS tool,data->>'callId' AS call_id,
+   data->>'state' AS activity_state,data->>'fence' AS fence FROM host_events
+  WHERE project_id=$3 AND data->>'requestId'=j.request_id ORDER BY host_events.id DESC LIMIT 200
+ ) e) AS events FROM host_jobs j JOIN host_requests r ON r.id=j.request_id
+ WHERE j.id=$1 AND j.sequence_id=$2 AND r.project_id=$3`,
+					[c.req.param("id"), seq.id, seq.project_id],
+				)
+			).rows[0];
+			if (!snapshot) throw new HostError("not_found", "Job not found", 404);
+			return c.json({
+				startedAt: iso(snapshot.created_at),
+				events: publicActivity(snapshot.events as Row[], snapshot),
+			});
 		});
 	});
 	app.get("/api/editor/jobs/:id", async (c) => {

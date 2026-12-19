@@ -153,6 +153,8 @@ export class HostRepository {
 			throw new HostError("invalid_request", "Invalid request size", 400);
 		const hash = submissionHash(input);
 		return transaction(this.pool, async (db) => {
+			// Match legacy writes: global event ordering before job, sequence, or stack locks.
+			await db.query("SELECT pg_advisory_xact_lock(1381191254)");
 			await assertProjectAccess(db, input.requesterId, input.projectId, input.action);
 			await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [
 				`submission:${input.requesterId}:${input.idempotencyKey}`,
@@ -326,6 +328,16 @@ export class HostRepository {
 					input.action === "export" ? (input.targetRevisionId ?? expectedRevisionId) : null,
 				],
 			);
+			if (input.action === "ask" || input.action === "edit") {
+				await this.reply(
+					db,
+					row,
+					input.action === "ask"
+						? "I've received your question. I'll review the project without making changes and keep you updated here."
+						: "I've received your edit request. I'll review it and keep you updated here.",
+					{},
+				);
+			}
 			await appendEvent(db, input.projectId, "request.queued", { requestId: id });
 			return row;
 		});
@@ -334,6 +346,8 @@ export class HostRepository {
 	async claim(workerId: string, leaseSeconds = 60): Promise<(Row & { lease: Lease }) | null> {
 		if (!workerId || leaseSeconds < 5 || leaseSeconds > 3600) throw new Error("Invalid lease");
 		return transaction(this.pool, async (db) => {
+			// Match legacy writes: global event ordering before job, sequence, or stack locks.
+			await db.query("SELECT pg_advisory_xact_lock(1381191254)");
 			await db.query("SELECT pg_advisory_xact_lock(1381191252)");
 			const job = (
 				await db.query(`SELECT j.* FROM host_jobs j WHERE NOT j.cancel_requested
@@ -634,21 +648,48 @@ export class HostRepository {
 	}
 
 	private async reply(db: Client, request: Row, body: string, result: unknown): Promise<void> {
-		let commentId: string | null = null;
-		if (request.original_video_id) {
-			commentId = randomUUID();
-			await db.query(
-				`INSERT INTO comments(id,video_id,parent_id,author_id,text,timestamp_seconds,resolved,created_at,updated_at)
+		// Submission or the locked request row serializes every reply mutation.
+		const existing = (await db.query("SELECT * FROM host_replies WHERE request_id=$1", [request.id])).rows[0];
+		let commentId = existing?.comment_id ? String(existing.comment_id) : null;
+		const now = Date.now();
+		if (existing) {
+			await db.query("UPDATE host_replies SET body=$2,result=$3::jsonb WHERE request_id=$1", [
+				request.id,
+				body,
+				JSON.stringify(result),
+			]);
+			if (commentId)
+				await db.query("UPDATE comments SET text=$2,updated_at=$3 WHERE id=$1", [commentId, body, now]);
+		} else {
+			if (request.original_video_id) {
+				commentId = randomUUID();
+				await db.query(
+					`INSERT INTO comments(id,video_id,parent_id,author_id,text,timestamp_seconds,resolved,created_at,updated_at)
     VALUES($1,$2,$3,'kinema-agent',$4,0,false,$5,$5)`,
-				[commentId, request.original_video_id, request.parent_comment_id, body, Date.now()],
+					[commentId, request.original_video_id, request.parent_comment_id, body, now],
+				);
+			}
+			await db.query(
+				"INSERT INTO host_replies(request_id,comment_id,body,result) VALUES($1,$2,$3,$4::jsonb)",
+				[request.id, commentId, body, JSON.stringify(result)],
 			);
 		}
-		await db.query("INSERT INTO host_replies(request_id,comment_id,body,result) VALUES($1,$2,$3,$4::jsonb)", [
-			request.id,
-			commentId,
-			body,
-			JSON.stringify(result),
-		]);
+		if (commentId) {
+			await db.query(
+				`INSERT INTO events(team_id,type,created_at,project_id,video_id,comment_id,actor_user_id,data)
+    SELECT p.team_id,$1,$2,p.id,v.id,$3,'kinema-agent',
+     jsonb_build_object('requestId',$4::text,'_videoKind',v.kind)
+    FROM videos v JOIN projects p ON p.id=v.project_id WHERE v.id=$5 AND p.id=$6`,
+				[
+					existing ? "comment.updated" : "comment.created",
+					now,
+					commentId,
+					request.id,
+					request.original_video_id,
+					request.project_id,
+				],
+			);
+		}
 	}
 
 	async publish(
@@ -665,6 +706,8 @@ export class HostRepository {
 		if (!Number.isFinite(input.durationSeconds) || input.durationSeconds <= 0)
 			throw new HostError("invalid_duration", "Published duration must be positive", 400);
 		return transaction(this.pool, async (db) => {
+			// Match legacy writes: global event ordering before job, sequence, or stack locks.
+			await db.query("SELECT pg_advisory_xact_lock(1381191254)");
 			// A committed publication is returned on retry; it is never applied twice.
 			const done = (
 				await db.query(
@@ -792,6 +835,8 @@ export class HostRepository {
 		result: unknown = {},
 	): Promise<void> {
 		await transaction(this.pool, async (db) => {
+			// Match legacy writes: global event ordering before job, sequence, or stack locks.
+			await db.query("SELECT pg_advisory_xact_lock(1381191254)");
 			const { job, request } = await this.fenced(db, lease);
 			if (state !== "failed")
 				await assertProjectAccess(
@@ -821,6 +866,8 @@ export class HostRepository {
 
 	async cancel(userId: string, requestId: string): Promise<void> {
 		await transaction(this.pool, async (db) => {
+			// Match legacy writes: global event ordering before job, sequence, or stack locks.
+			await db.query("SELECT pg_advisory_xact_lock(1381191254)");
 			const job = (await db.query("SELECT * FROM host_jobs WHERE request_id=$1 FOR UPDATE", [requestId]))
 				.rows[0];
 			const request = (await db.query("SELECT * FROM host_requests WHERE id=$1 FOR UPDATE", [requestId]))
@@ -835,6 +882,8 @@ export class HostRepository {
 			await db.query("UPDATE host_requests SET state='cancelled',updated_at=clock_timestamp() WHERE id=$1", [
 				requestId,
 			]);
+			if (request.action === "ask" || request.action === "edit")
+				await this.reply(db, request, "This request was cancelled.", { code: "cancelled" });
 			await appendEvent(db, String(request.project_id), "request.cancelled", { requestId });
 		});
 	}

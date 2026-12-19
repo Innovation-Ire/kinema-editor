@@ -1,5 +1,6 @@
 import { type ComponentProps, memo, type ReactNode, useContext, useState } from "react";
 import { EditorCommentActionsContext } from "#/components/editor/editor-comment-actions.tsx";
+import { CommentJobActivity } from "#/components/editor/job-activity.tsx";
 import {
 	ArrowRightIcon,
 	ArrowUUpLeftIcon,
@@ -195,7 +196,7 @@ function RowActions({
 							Reply
 						</DropdownMenuItem>
 					) : null}
-					{editorActions && !optimistic && !comment.author.via && (
+					{editorActions && !optimistic && !comment.author.via && !comment.agentJobId && (
 						<>
 							<DropdownMenuItem onClick={() => editorActions.ask(comment)}>
 								<RobotIcon />
@@ -396,6 +397,7 @@ export function CommentRow({
 						<CommentText text={comment.text} />
 					</p>
 				)}
+				{comment.agentJobId && <CommentJobActivity jobId={comment.agentJobId} videoId={comment.videoId} />}
 				{comment.attachments?.length ? (
 					<CommentAttachments videoId={comment.videoId} attachments={comment.attachments} />
 				) : null}
@@ -422,6 +424,7 @@ export function CommentRow({
 					!isReply &&
 					!optimistic &&
 					!via &&
+					!comment.agentJobId &&
 					!comment.resolved &&
 					comment.text && (
 						<Button
@@ -487,7 +490,9 @@ export const CommentThreadRow = memo(function CommentThreadRow({
 	const { comment, replies } = thread;
 	const [open, setOpen] = useState<boolean | null>(null);
 	const [replying, setReplying] = useState(false);
-	const expanded = open ?? (expandedDefault || (selected && !comment.resolved));
+	const expanded =
+		open ??
+		(expandedDefault || (selected && !comment.resolved) || replies.some((reply) => !!reply.agentJobId));
 	const canReply = !isOptimisticComment(comment);
 	const startReply = canReply
 		? () => {

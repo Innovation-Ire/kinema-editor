@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { activeJob } from "#/components/editor/activity.ts";
 import { EditorError } from "#/components/editor/editor-controls.tsx";
-import { activeJob, JobActivity } from "#/components/editor/job-activity.tsx";
 import {
 	type PlayerStore,
 	type TimeSpan,
@@ -98,15 +98,20 @@ export function useReviewAgent(
 			};
 			const input = JSON.stringify(body);
 			if (attempt.current?.input !== input) attempt.current = { input, key: crypto.randomUUID() };
-			return editorApi<EditorJob>(`${editorPath("sequences", review.sequenceId)}/requests`, {
-				session,
-				body: { ...body, idempotencyKey: attempt.current.key },
-			});
+			return editorApi<{ id: string; state?: string }>(
+				`${editorPath("sequences", review.sequenceId)}/requests`,
+				{
+					session,
+					body: { ...body, idempotencyKey: attempt.current.key },
+				},
+			);
 		},
-		onSuccess: async (result, retryId) => {
-			await client.cancelQueries({ queryKey: key });
-			client.setQueryData<EditorReview | null>(key, (old) => (old ? { ...old, job: result } : old));
-			void client.invalidateQueries({ queryKey: key });
+		onSuccess: async (_result, retryId) => {
+			await Promise.all([
+				client.invalidateQueries({ queryKey: key }),
+				client.invalidateQueries({ queryKey: commentsKey(video.id) }),
+				...(session ? [client.invalidateQueries({ queryKey: editorKey(session) })] : []),
+			]);
 			if (retryId) return;
 			setNote(undefined);
 			setText("");
@@ -161,31 +166,19 @@ export function useReviewAgent(
 						Open latest cut
 					</Button>
 				)}
-				{job ? (
-					<JobActivity
-						key={job.id}
-						session={session}
-						job={job}
-						playback={current ? playback : undefined}
-						retry={
-							current &&
-							mode === "discussion" && (
-								<Button
-									type="button"
-									size="xs"
-									variant="secondary"
-									disabled={send.isPending}
-									onClick={() => send.mutate(job.id)}
-								>
-									{send.isPending ? "Retrying…" : "Retry"}
-								</Button>
-							)
-						}
-					/>
-				) : (
-					<output className="text-small">{playback}</output>
+				<output className="text-small">{playback}</output>
+				{busy && <p className="text-mini text-muted-foreground">Follow progress in the agent’s reply.</p>}
+				{job?.canRetry && current && mode === "discussion" && (
+					<Button
+						type="button"
+						size="xs"
+						variant="secondary"
+						disabled={send.isPending}
+						onClick={() => send.mutate(job.id)}
+					>
+						{send.isPending ? "Retrying…" : "Retry"}
+					</Button>
 				)}
-				{!busy && job?.message && <output className="text-small">{job.message}</output>}
 				<ToggleGroup<EditorAction>
 					aria-label="Message intent"
 					underline

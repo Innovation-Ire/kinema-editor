@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { media as descriptors, fixture } from "../../../../shared/editor/test-fixtures.ts";
-import type { ModelInput } from "../connectors/model.ts";
+import type { AgentModel, ModelInput } from "../connectors/model.ts";
 import type { ConnectionService } from "../connectors/service.ts";
 import type { HostRepository } from "../db/repository.ts";
 import type { MediaRecord } from "../media/contracts.ts";
@@ -30,12 +30,23 @@ function setup(
 	const seen = inputs as ModelInput[][];
 	let thumbnails = 0;
 	let remoteSearch = false;
-	const repository = {
-		pool: {
-			async query() {
+	const progress: Record<string, unknown>[] = [];
+	const pool = {
+		async query(sql: string, values: unknown[] = []) {
+			if (sql.includes("INSERT INTO host_events")) {
+				progress.push(JSON.parse(String(values[2])));
 				return { rows: [], rowCount: 1 };
-			},
+			}
+			if (sql.includes("FROM host_jobs")) return { rows: [{ request_id: request.id }], rowCount: 1 };
+			if (sql.includes("FROM host_requests")) return { rows: [request], rowCount: 1 };
+			return { rows: [{ id: "authorized" }], rowCount: 1 };
 		},
+		async connect() {
+			return { query: pool.query, release() {} };
+		},
+	};
+	const repository = {
+		pool,
 		async authorizeTool(_lease: unknown, mutation: boolean) {
 			mutations.push(mutation);
 			if (action === "ask" && mutation) throw new Error("Ask is read-only");
@@ -105,6 +116,12 @@ function setup(
 			},
 		},
 	} as unknown as ConnectionService;
+	const model: AgentModel = {
+		async turn(input) {
+			seen.push(structuredClone(input) as ModelInput[]);
+			return { text: JSON.stringify(actions.shift()), inputTokens: 120000, outputTokens: 10 };
+		},
+	};
 	const agent = createAgentService({
 		repository,
 		media,
@@ -112,15 +129,12 @@ function setup(
 		music,
 		connections,
 		driveStagingDirectory: "/unused-fixture",
-		model: {
-			async turn(input) {
-				seen.push(structuredClone(input) as ModelInput[]);
-				return { text: JSON.stringify(actions.shift()), inputTokens: 120000, outputTokens: 10 };
-			},
-		},
+		model,
 	});
 	return {
 		agent,
+		model,
+		progress,
 		media,
 		repository,
 		connections,
@@ -472,6 +486,8 @@ it("authorized music edit imports selected media with durable and project checks
 		selections: [selected],
 	});
 	expect(f.calls).toEqual(["search", "import"]);
+	for (const tool of ["music.search", "music.import"])
+		expect(lifecycle(f, tool).map((event) => event.state)).toEqual(["running", "success"]);
 	expect(f.mutations).toContain(true);
 	expect(projectActions).toEqual(["read", "import"]);
 	expect(document).toEqual(before);
@@ -531,4 +547,130 @@ it("selected music cannot be proposed as picture", async () => {
 		"clarification",
 	);
 	expect(JSON.stringify(f.seen.at(-1))).toContain("only be placed as audio");
+});
+
+function lifecycle(f: ReturnType<typeof setup>, tool: string) {
+	return f.progress.filter((event) => event.callId && event.tool === tool);
+}
+
+it("persists paired real model, search and inspection activity without exposing model or media data", async () => {
+	const f = setup("ask", [
+		{ action: "search", query: "private-search-value" },
+		{ action: "inspect", assetId: "A" },
+		{ action: "reply", text: "private-model-output" },
+	]);
+	const original = f.model.turn;
+	f.model.turn = async (...args) => {
+		expect(args[3]).toBeUndefined();
+		return original(...args);
+	};
+	await f.agent.run(f.request, fixture(), musicLease, new AbortController().signal);
+	for (const [tool, count] of [
+		["model.turn", 3],
+		["media.search", 1],
+		["media.inspect", 1],
+	] as const) {
+		const events = lifecycle(f, tool);
+		expect(events).toHaveLength(count * 2);
+		for (let i = 0; i < events.length; i += 2) {
+			expect(events[i]).toMatchObject({ state: "running", requestId: "request", jobId: "job", fence: "1" });
+			expect(events[i + 1]).toMatchObject({ state: "success", callId: events[i]?.callId });
+		}
+	}
+	const publicData = JSON.stringify(f.progress);
+	for (const secret of [
+		"private-search-value",
+		"private-model-output",
+		"A local transcript",
+		"base64",
+		"Writing animation code",
+	])
+		expect(publicData).not.toContain(secret);
+});
+
+it("persists frame and selected-original activity and validates a reviewable proposal", async () => {
+	const f = setup("edit", [
+		{ action: "frame", frame: 1 },
+		{ action: "search", query: "camera" },
+		{ action: "inspect", assetId: "A" },
+		{
+			action: "import",
+			selection: {
+				assetId: "A",
+				fingerprint: "hash-a",
+				startFrame: 0,
+				endFrame: 24,
+				reason: "Visible evidence",
+			},
+		},
+		{
+			action: "propose",
+			batch: [{ type: "gain", clipId: "music", gainDb: -12 }],
+			selections: [],
+			explanation: "Lower music",
+		},
+	]);
+	expect((await f.agent.run(f.request, fixture(), musicLease, new AbortController().signal)).kind).toBe(
+		"candidate",
+	);
+	for (const tool of ["timeline.frame", "media.import", "timeline.validate"])
+		expect(lifecycle(f, tool).map((event) => event.state)).toEqual(["running", "success"]);
+});
+
+it("records failed operations with a safe label, never arbitrary error details", async () => {
+	const f = setup("ask", [{ action: "search", query: "camera" }]);
+	f.connections.repository.candidates = async () => {
+		throw new Error("private-token file:///sensitive/path");
+	};
+	await expect(f.agent.run(f.request, fixture(), musicLease, new AbortController().signal)).rejects.toThrow(
+		"private-token",
+	);
+	expect(lifecycle(f, "media.search").map((event) => event.state)).toEqual(["running", "error"]);
+	expect(JSON.stringify(f.progress)).not.toContain("private-token");
+	expect(JSON.stringify(f.progress)).not.toContain("sensitive/path");
+});
+
+it("records cancellation instead of success when a provider returns after abort", async () => {
+	const f = setup("ask", []);
+	const controller = new AbortController();
+	f.model.turn = async () => {
+		controller.abort();
+		return { text: '{"action":"reply","text":"Late answer"}', inputTokens: 1, outputTokens: 1 };
+	};
+	await expect(f.agent.run(f.request, fixture(), musicLease, controller.signal)).rejects.toThrow();
+	expect(lifecycle(f, "model.turn").map((event) => event.state)).toEqual(["running", "cancelled"]);
+	expect(JSON.stringify(f.progress)).not.toContain("Late answer");
+});
+
+it("observes first-cut model turns, including clarification without a timeline change", async () => {
+	const f = setup("edit", [{ clarify: "Choose a subject" }]);
+	const outcome = await f.agent.run(
+		{ ...f.request, original_revision_id: null, firstCutMedia: ["A"] },
+		{ ...fixture(), clips: [] },
+		musicLease,
+		new AbortController().signal,
+	);
+	expect(outcome.kind).toBe("clarification");
+	expect(lifecycle(f, "model.turn").map((event) => event.state)).toEqual(["running", "success"]);
+});
+
+it("keeps simultaneous request and lease identities isolated", async () => {
+	const left = setup("ask", [{ action: "reply", text: "Left answer" }]);
+	const right = setup("ask", [{ action: "reply", text: "Right answer" }]);
+	right.request.id = "other-request";
+	await Promise.all([
+		left.agent.run(left.request, fixture(), musicLease, new AbortController().signal),
+		right.agent.run(
+			right.request,
+			fixture(),
+			{ ...musicLease, id: "other-job", fence: "2" },
+			new AbortController().signal,
+		),
+	]);
+	for (const event of left.progress)
+		expect(event).toMatchObject({ requestId: "request", jobId: "job", fence: "1" });
+	for (const event of right.progress)
+		expect(event).toMatchObject({ requestId: "other-request", jobId: "other-job", fence: "2" });
+	const leftIds = new Set(lifecycle(left, "model.turn").map((event) => event.callId));
+	for (const event of lifecycle(right, "model.turn")) expect(leftIds.has(event.callId)).toBe(false);
 });

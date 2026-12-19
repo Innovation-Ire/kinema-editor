@@ -558,6 +558,7 @@ export const commentSchema = lazySchema(() =>
 			folderId: id,
 			parentId: id.nullable().describe("The comment this replies to; null for a top-level note."),
 			author: commentAuthorSchema,
+			agentJobId: id.optional().describe("Standalone editor job associated with this bot reply."),
 			text: z.string(),
 			timestampSeconds: seconds.describe("Where in the video, seconds from the start."),
 			timecode: z
